@@ -28,13 +28,16 @@ All six slices of the plan's §10 build order:
 
 ### Backup and restore
 
-`compose.backup.yaml` mounts `${APP_BACKUP_PATH}` at `/backups`; the nightly run is one
+`compose.backup.yaml` mounts `${APP_BACKUP_PATH}` at `/backups`; each run is one
 verified copy, and older ones are pruned:
 
 ```sh
 docker compose -f compose.yaml -f compose.backup.yaml run --rm app \
   python manage.py backup_health_info /backups/2026-11-24T0310
 ```
+
+The manifest beside the copy records the app version, the `HEALTH_INFO_IMAGE` tag and
+`HEALTH_INFO_IMAGE_DIGEST` (empty when it is not set), so a backup names its image.
 
 `restore_health_info <backup> <destination>` re-checks a backup and writes
 `<destination>/db.sqlite3`; it never edits a live file. `<destination>` is a host path under
