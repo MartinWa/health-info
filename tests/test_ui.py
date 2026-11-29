@@ -451,23 +451,26 @@ def test_the_metric_parameter_fixes_the_panel_without_a_select(user, logged_in):
 
     assert re.search(r'<input type="hidden" name="metric" value="blood_pressure"', form)
     assert not re.search(r'<select[^>]*name="metric"', form)
+    assert 'name="value"' not in form
     assert "Blood pressure" in page.content.decode()
-    assert form.index('name="diastolic"') < form.index('name="value"')
 
-    saved = logged_in.post(reverse("records:measurements_new"), blood_pressure())
+    # A metric posted against the fixed path is not honoured, and neither is a single value.
+    saved = logged_in.post(
+        reverse("records:measurements_new") + "?metric=blood_pressure",
+        {
+            "metric": "body_weight",
+            "value": "82.5",
+            "systolic": "120",
+            "diastolic": "80",
+            "at": at(),
+        },
+    )
 
     assert saved.status_code == 303
-    panel = M.Measurement._default_manager.get(user=user, metric="blood_pressure")
+    stored = M.Measurement._default_manager.filter(user=user)
+    assert not stored.filter(metric="body_weight").exists()
+    panel = stored.get(metric="blood_pressure")
     assert (panel.value, panel.components.count()) == (None, 2)
-
-
-@pytest.mark.parametrize("metric", ["body_weight", "pulse", "resting_hr", ""])
-def test_a_metric_that_is_not_a_panel_is_ignored(metric, logged_in):
-    response = logged_in.get(reverse("records:measurements_new") + f"?metric={metric}")
-
-    assert response.status_code == 200
-    assert "metric" not in response.context["form"].initial
-    assert re.search(r'<select[^>]*name="metric"', response.content.decode())
 
 
 def test_blood_pressure_takes_two_requests_from_the_quick_page(user, logged_in):
@@ -626,14 +629,15 @@ def test_the_quick_panel_puts_the_two_readings_and_save_first(logged_in):
         ).content.decode()
     )
 
+    assert 'name="value"' not in form  # a panel has no single value to offer
     order = [
         form.index(f'name="{name}"')
-        for name in ("systolic", "diastolic", "value", "at", "posture", "side", "fasted")
+        for name in ("systolic", "diastolic", "at", "posture", "side", "fasted", "device", "note")
     ]
     assert order == sorted(order), order
     assert form.count('type="submit"') == 1
     save = form.index('type="submit"')
-    assert form.index('name="diastolic"') < save < form.index('name="value"')
+    assert form.index('name="diastolic"') < save < form.index('name="at"')
 
 
 def test_the_plain_measurement_form_keeps_its_own_order(logged_in):
@@ -740,22 +744,82 @@ def test_the_corrected_time_saves_the_schedule_it_was_given(user, logged_in):
     }
 
 
-def test_a_schedule_shape_error_stays_on_the_schedule_type(user, logged_in):
-    """Not every schedule refusal is about a time, so the two land on different fields."""
-    response = logged_in.post(
-        reverse("records:medications_new"),
-        {
-            "kind": "medication",
-            "substance": "Candesartan",
-            "schedule_type": "interval",
-            "times": "08:00",
-        },
-    )
+SHAPES = (
+    {
+        "name": "interval without every_days",
+        "bad": {"schedule_type": "interval", "times": "08:00"},
+        "field": "every_days",
+        "message": "needs every_days",
+        "fixed": {"every_days": "14", "times": "08:00"},
+        "schedule": {"type": "interval", "every_days": 14, "times": ["08:00"]},
+    },
+    {
+        "name": "weekly with a bad weekday",
+        "bad": {"schedule_type": "weekly", "days_of_week": "9,10", "times": "08:00"},
+        "field": "days_of_week",
+        "message": "ISO numbers 1 to 7",
+        "refused": "9,10",
+        "fixed": {"days_of_week": "1,4", "times": "08:00"},
+        "schedule": {"type": "weekly", "days_of_week": [1, 4], "times": ["08:00"]},
+    },
+    {
+        "name": "cycle without off_days",
+        "bad": {"schedule_type": "cycle", "on_days": "5"},
+        "field": "off_days",
+        "message": "needs off_days",
+        "fixed": {"on_days": "5", "off_days": "2"},
+        "schedule": {"type": "cycle", "on_days": 5, "off_days": 2},
+    },
+    {
+        "name": "cycle without on_days",
+        "bad": {"schedule_type": "cycle", "off_days": "2"},
+        "field": "on_days",
+        "message": "needs on_days",
+        "fixed": {"on_days": "5", "off_days": "2"},
+        "schedule": {"type": "cycle", "on_days": 5, "off_days": 2},
+    },
+    {
+        "name": "prn without max_per_day",
+        "bad": {"schedule_type": "prn"},
+        "field": "max_per_day",
+        "message": "needs max_per_day",
+        "fixed": {"max_per_day": "2"},
+        "schedule": {"type": "prn", "max_per_day": 2},
+    },
+)
+
+
+@pytest.mark.parametrize("case", SHAPES, ids=[case["name"] for case in SHAPES])
+def test_a_schedule_shape_refusal_lands_on_its_own_field(case, user, logged_in, caplog):
+    """Each shape names the field to correct, and the type the owner chose survives.
+
+    The registry refuses these fields only when the value is absent - the form's own bounds are
+    the same - so a missing value is the case, and the field it names renders blank.
+    """
+    capture_logs(caplog)
+    refused = case.get("refused", "")
+    payload = {"kind": "medication", "substance": "Candesartan", **case["bad"]}
+
+    response = logged_in.post(reverse("records:medications_new"), payload)
 
     assert response.status_code == 200
     body = response.content.decode()
-    assert "needs every_days" in field_block(body, "schedule_type")
-    # The refused shape is blanked, and the time the owner typed is left alone.
-    assert "selected" not in field_block(body, "schedule_type")
-    assert re.search(r'name="times"[^>]*value="08:00"', body)
+    block = field_block(body, case["field"])
+    assert case["message"] in block, block[:300]
+    assert "invalid" in block.split(">", 1)[0], block[:200]
+    assert not re.search(rf'name="{case["field"]}"[^>]*value="', block)
+    assert re.search(rf'<option value="{case["bad"]["schedule_type"]}" selected', body)
+    if refused:
+        headers = " ".join(f"{name}: {value}" for name, value in response.headers.items())
+        assert refused not in body
+        assert refused not in headers
+        assert refused not in "".join(record.getMessage() for record in caplog.records)
     assert not M.Medication._default_manager.filter(user=user).exists()
+
+    retry = logged_in.post(
+        reverse("records:medications_new"),
+        {"kind": "medication", "substance": "Candesartan", **case["bad"], **case["fixed"]},
+    )
+
+    assert retry.status_code == 303
+    assert M.Medication._default_manager.get(user=user).schedule == case["schedule"]

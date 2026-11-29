@@ -308,9 +308,18 @@ def test_the_app_container_is_given_the_image_so_the_manifest_can_name_it():
 
 
 def test_the_local_build_overlay_names_the_image_it_builds():
-    """An overlay that changes the image has to say so, or the manifest names another one."""
-    overlay = (settings.BASE_DIR / "compose.local-build.yaml").read_text(encoding="utf-8")
-    block = app_service(overlay)
+    """An overlay that changes the image has to say so, or the manifest names another one.
 
-    assert re.search(r"^\s+image:\s*health-info:local", block, re.M)
-    assert re.search(r"^\s+HEALTH_INFO_IMAGE:\s*health-info:local\s*$", environment_of(block), re.M)
+    A digest in the install's env file belongs to the published image: the overlay clears it,
+    so the local build records its own identity, while the base stack keeps the published one.
+    """
+    base = app_service((settings.BASE_DIR / "compose.yaml").read_text(encoding="utf-8"))
+    overlay = app_service(
+        (settings.BASE_DIR / "compose.local-build.yaml").read_text(encoding="utf-8")
+    )
+
+    assert not re.search(r"HEALTH_INFO_IMAGE_DIGEST", environment_of(base))
+    environment = environment_of(overlay)
+    assert re.search(r"^\s+image:\s*health-info:local", overlay, re.M)
+    assert re.search(r"^\s+HEALTH_INFO_IMAGE:\s*health-info:local\s*$", environment, re.M)
+    assert re.search(r'^\s+HEALTH_INFO_IMAGE_DIGEST:\s*""\s*$', environment, re.M)

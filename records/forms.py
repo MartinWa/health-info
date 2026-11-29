@@ -411,10 +411,10 @@ class MedicationForm(OwnerForm):
         try:
             schedule = self.build_schedule()
         except ValidationError as exc:
-            # A refused time is about the times field; every other shape error keeps the
-            # schedule type the owner chose, so a correction cannot silently change it.
-            coded = exc.error_list[0].code if exc.error_list else ""
-            self.add_error("times" if coded == "times" else "schedule_type", exc.messages[0])
+            # validate_schedule names the field to correct; only a structural refusal (an unknown
+            # type, an unreadable shape) has no field, and it keeps the schedule type.
+            code = exc.error_list[0].code if exc.error_list else ""
+            self.add_error(code if code in self.fields else "schedule_type", exc.messages[0])
             return cleaned
         previous_schedule = self.instance.schedule if self.instance.pk else {}
         previous_strength = self.instance.strength if self.instance.pk else None
@@ -603,12 +603,15 @@ class MeasurementForm(OwnerForm):
         self.fields["metric"].widget.attrs["data-panel-metrics"] = " ".join(
             code for code, metric in R.METRICS.items() if metric.use == frozenset({"panel"})
         )
+        self.fixed_metric = fixed_metric
         if self.panel_quick:
-            # The quick path is blood pressure only: a fixed metric cannot disagree with the
-            # layout, with or without JavaScript.
+            # The quick path is blood pressure only: the metric cannot disagree with the layout,
+            # and a panel has no single value, so that box is not offered at all.
             self.fields["metric"].widget = forms.HiddenInput()
+            self.fields["metric"].required = False
             self.initial.setdefault("metric", fixed_metric)
             self.fixed_metric_label = R.METRICS[fixed_metric].display
+            self.fields.pop("value", None)
             self.order_fields(["metric", "systolic", "diastolic"])
         # Read before binding: _post_clean overwrites instance.metric with the new choice.
         self._editing_panel = bool(self.instance.pk and self.instance.is_panel)
@@ -632,6 +635,9 @@ class MeasurementForm(OwnerForm):
             return []
 
     def clean_metric(self):
+        if self.fixed_metric:
+            # A posted metric is not honoured on the fixed path: the page is blood pressure.
+            return self.fixed_metric
         return R.resolve_metric(self.cleaned_data["metric"]).code
 
     def clean(self):

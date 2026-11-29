@@ -3,8 +3,10 @@ services:
   app:
     image: health-info:local
     environment:
-      # The overlay's own reference, so the manifest does not name the published image.
+      # The overlay's own reference, so the manifest does not name the published image, and no
+      # digest from the shared env file: the local build records its own identity.
       HEALTH_INFO_IMAGE: health-info:local
+      HEALTH_INFO_IMAGE_DIGEST: ""
     pull_policy: build
     build:
       context: .

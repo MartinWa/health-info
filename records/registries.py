@@ -436,30 +436,40 @@ def validate_schedule(data):
     if kind == "interval":
         every = data.get("every_days")
         if not isinstance(every, int) or isinstance(every, bool) or not 1 <= every <= 365:
-            raise ValidationError("An interval schedule needs every_days between 1 and 365.")
+            raise ValidationError(
+                "An interval schedule needs every_days between 1 and 365.", code="every_days"
+            )
         schedule["every_days"] = every
     elif kind == "weekly":
         days = data.get("days_of_week")
         if not isinstance(days, list) or not days:
-            raise ValidationError("A weekly schedule needs at least one weekday.")
+            raise ValidationError(
+                "A weekly schedule needs at least one weekday.", code="days_of_week"
+            )
         if any(
             not isinstance(day, int) or isinstance(day, bool) or not 1 <= day <= 7 for day in days
         ):
-            raise ValidationError("Weekdays are ISO numbers 1 to 7.")
+            raise ValidationError("Weekdays are ISO numbers 1 to 7.", code="days_of_week")
         schedule["days_of_week"] = sorted(set(days))
     elif kind == "cycle":
         on_days = data.get("on_days")
         off_days = data.get("off_days")
         if not isinstance(on_days, int) or isinstance(on_days, bool) or not 1 <= on_days <= 365:
-            raise ValidationError("A cycle schedule needs on_days between 1 and 365.")
+            raise ValidationError(
+                "A cycle schedule needs on_days between 1 and 365.", code="on_days"
+            )
         if not isinstance(off_days, int) or isinstance(off_days, bool) or not 0 <= off_days <= 365:
-            raise ValidationError("A cycle schedule needs off_days between 0 and 365.")
+            raise ValidationError(
+                "A cycle schedule needs off_days between 0 and 365.", code="off_days"
+            )
         schedule["on_days"] = on_days
         schedule["off_days"] = off_days
     elif kind == "prn":
         limit = data.get("max_per_day")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 24:
-            raise ValidationError("A PRN schedule needs max_per_day between 1 and 24.")
+            raise ValidationError(
+                "A PRN schedule needs max_per_day between 1 and 24.", code="max_per_day"
+            )
         schedule["max_per_day"] = limit
     times = data.get("times")
     if times is not None:
