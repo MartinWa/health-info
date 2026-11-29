@@ -570,3 +570,47 @@ def test_the_medication_form_carries_the_whole_schedule_builder(user, logged_in)
         "days_of_week": [1, 4],
         "times": ["08:00"],
     }
+
+
+def test_a_present_domain_drops_the_two_state_buttons_and_keeps_yes(user, logged_in):
+    M.Allergy._default_manager.create(user=user, substance="Pollen", source="owner")
+
+    response = logged_in.get(reverse("records:allergies_list") + "?source=client")
+
+    body = response.content.decode()
+    assert M.domain_state(user, "allergies") == "present"
+    assert response.context["rows"] == []  # the filter empties the table
+    assert "Not asked yet" not in body
+    assert 'value="none"' not in body
+    assert re.search(
+        rf'<a class="tap" href="{re.escape(reverse("records:allergies_new"))}"', body
+    ), body
+
+
+def test_the_two_readings_come_before_the_optional_fields_and_save_comes_last(logged_in):
+    body = logged_in.get(
+        reverse("records:measurements_new") + "?metric=blood_pressure"
+    ).content.decode()
+
+    order = [
+        body.index(f'name="{name}"')
+        for name in ("metric", "systolic", "diastolic", "device", "note")
+    ]
+    assert order == sorted(order), order
+    # The last submit on the page is this form's Save; the header menu has one of its own.
+    assert body.rindex('type="submit"') > body.index('name="diastolic"')
+
+
+def test_the_labs_list_states_its_own_domain_and_points_at_the_new_panel(user, logged_in):
+    unknown = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert "Not asked yet" in unknown
+    assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', unknown), (
+        unknown
+    )
+
+    M.Lab._default_manager.create(
+        user=user, panel="Lipids", analyte="LDL", value=2.5, collected_at=timezone.now()
+    )
+    present = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert "Not asked yet" not in present
+    assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', present)

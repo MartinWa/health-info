@@ -1,6 +1,8 @@
 """Shared configuration; installation values belong in the private environment."""
 
+import logging
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -116,13 +118,38 @@ SECURE_REFERRER_POLICY = "same-origin"
 MIGRATE_ON_START = env_bool("HEALTH_INFO_MIGRATE_ON_START", True)
 MIGRATION_LOCK_TIMEOUT = 300
 APP_VERSION = os.environ.get("HEALTH_INFO_VERSION", "development").strip() or "development"
+
+
+class NoQueryString(logging.Filter):
+    """A query string never reaches a log line: filters and searches carry health terms."""
+
+    def filter(self, record):
+        message = record.getMessage()
+        if "?" in message:
+            record.msg = re.sub(r"\?\S*", "", message)
+            record.args = ()
+        return True
+
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"concise": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "concise"}},
+    "filters": {"no_query_string": {"()": f"{__name__}.NoQueryString"}},
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "concise",
+            "filters": ["no_query_string"],
+        }
+    },
     "root": {"handlers": ["console"], "level": "INFO"},
     "loggers": {
+        # The middleware is the single access line.
         "records.request": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # runserver writes the whole request line, query string included. Silenced.
+        "django.server": {"handlers": [], "level": "CRITICAL", "propagate": False},
+        # A 4xx already has its access line; a 5xx keeps its traceback.
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
     },
 }

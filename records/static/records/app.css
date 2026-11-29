@@ -553,7 +553,7 @@ table.records tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 5
 table.records td { font-size: 14px; color: var(--ink-2); }
 table.records td a { font-weight: 500; }
 .row-actions { text-align: right; white-space: nowrap; }
-.row-actions a, .row-actions .inline { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; font-size: 13px; }
+.row-actions a, .row-actions .inline { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 6px; font-size: 13px; }
 .row-actions form { margin: 0; }
 
 @media (max-width: 700px) {

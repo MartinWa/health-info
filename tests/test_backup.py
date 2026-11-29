@@ -217,12 +217,13 @@ def test_prune_ignores_a_directory_without_a_valid_manifest(tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_manifest_records_the_image_digest(tmp_path, monkeypatch):
+def test_the_manifest_records_the_digest_the_image_was_pulled_by(tmp_path, monkeypatch):
     destination = tmp_path / "2026-11-24T0310"
     destination.mkdir()
     database = destination / backup.DATABASE_FILE
     backup.vacuum_into(database)
-    monkeypatch.setenv("HEALTH_INFO_IMAGE_DIGEST", "sha256:2f9c0c1e")
+    monkeypatch.setenv("HEALTH_INFO_IMAGE", "repo/app@sha256:2f9c0c1e")
+    monkeypatch.delenv("HEALTH_INFO_IMAGE_DIGEST", raising=False)
 
     manifest = backup.write_manifest(destination, database)
 
@@ -234,11 +235,26 @@ def test_the_manifest_records_the_image_digest(tmp_path, monkeypatch):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_image_digest_is_an_empty_string_when_it_is_not_set(tmp_path, monkeypatch):
+def test_the_explicit_digest_wins_over_the_one_in_the_reference(tmp_path, monkeypatch):
     destination = tmp_path / "2026-11-24T0310"
     destination.mkdir()
     database = destination / backup.DATABASE_FILE
     backup.vacuum_into(database)
+    monkeypatch.setenv("HEALTH_INFO_IMAGE", "repo/app@sha256:from-the-reference")
+    monkeypatch.setenv("HEALTH_INFO_IMAGE_DIGEST", "sha256:from-the-variable")
+
+    assert (
+        backup.write_manifest(destination, database)["image_digest"] == "sha256:from-the-variable"
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_plain_tag_records_no_digest(tmp_path, monkeypatch):
+    destination = tmp_path / "2026-11-24T0310"
+    destination.mkdir()
+    database = destination / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    monkeypatch.setenv("HEALTH_INFO_IMAGE", "health-info:local")
     monkeypatch.delenv("HEALTH_INFO_IMAGE_DIGEST", raising=False)
 
     backup.write_manifest(destination, database)

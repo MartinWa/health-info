@@ -205,6 +205,7 @@ SINGLETONS = {
             "subject": "sleep",
             "statement": "sentinel-claim",
             "observed_at": at(),
+            "importance": 3,
         },
     ),
 }
@@ -215,6 +216,11 @@ UI_FORMS = {
 }
 
 
+def sentinel_for(field):
+    """One value per field: long enough that a text field refuses it, named after the field."""
+    return f"{SENTINEL}-{field}-" + "x" * 260
+
+
 def ui_url(slug):
     if slug == "memory":
         return reverse("records:memory_new")
@@ -222,24 +228,30 @@ def ui_url(slug):
 
 
 @pytest.mark.parametrize("slug", sorted(UI_FORMS))
-def test_no_ui_form_puts_a_value_in_a_header_or_a_log(slug, user, logged_in, caplog):
+def test_no_ui_form_shows_a_refused_value_back(slug, user, logged_in, caplog):
+    """A field the form refuses comes back empty: the answer carries its value nowhere.
+
+    Each field gets its own sentinel, so a value the form kept (a save, or a field the user
+    may retype) cannot be mistaken for the one it refused.
+    """
     capture_logs(caplog)
     form_class, valid = UI_FORMS[slug]
+    refused = []
     for field in sorted(form_class(user=user).fields):
-        response = logged_in.post(ui_url(slug), {**valid, field: SENTINEL})
-        assert SENTINEL not in header_text(response), (slug, field)
+        sentinel = sentinel_for(field)
+        payload = {**valid, field: sentinel}
+        if slug == "medications":
+            # One ongoing course per field, so the overlap rule cannot refuse it for us.
+            payload["substance"] = f"medication {field}"
+        response = logged_in.post(ui_url(slug), payload)
         assert response.status_code in (200, 303), (slug, field, response.status_code)
+        body = response.content.decode()
+        assert sentinel not in header_text(response), (slug, field)
+        if field_block(body, field).startswith(" invalid"):
+            refused.append(field)
+            assert sentinel not in body, (slug, field)
+    assert refused, slug  # a form that refuses nothing would make this sweep a no-op
     assert [line for line in logged_text(caplog) if SENTINEL in line] == []
-
-
-@pytest.mark.parametrize("slug", sorted(UI_FORMS))
-def test_a_refused_ui_value_is_not_shown_back(slug, user, logged_in):
-    form_class, valid = UI_FORMS[slug]
-    for field in sorted(form_class(user=user).fields):
-        response = logged_in.post(ui_url(slug), {**valid, field: SENTINEL})
-        assert SENTINEL not in header_text(response), (slug, field)
-        if response.status_code == 200:
-            assert SENTINEL not in error_text(response), (slug, field)
 
 
 def field_block(body, name):
@@ -251,13 +263,8 @@ def field_block(body, name):
     )
 
 
-def test_a_refused_choice_names_no_value_in_its_errors_headers_or_logs(logged_in, caplog):
-    """The input may show back what the user typed; the refusal beside it may not.
-
-    A select cannot re-render an unknown option at all, so this is the one field where the
-    whole body is free of the value - the claim here is the narrower one: the error block,
-    the headers and the log never carry it, and the refusal stays on its field.
-    """
+def test_a_refused_choice_is_unknown_value_and_is_not_shown_back(logged_in, caplog):
+    """The refused value is gone from the page, not only from the message beside it."""
     capture_logs(caplog)
 
     response = logged_in.post(
@@ -266,10 +273,11 @@ def test_a_refused_choice_names_no_value_in_its_errors_headers_or_logs(logged_in
     )
 
     assert response.status_code == 200
-    assert SENTINEL not in error_text(response)
+    body = response.content.decode()
+    assert SENTINEL not in body
     assert SENTINEL not in header_text(response)
     assert [line for line in logged_text(caplog) if SENTINEL in line] == []
-    block = field_block(response.content.decode(), "status")
+    block = field_block(body, "status")
     assert block.startswith(" invalid"), block[:200]
     assert "Unknown value." in block
 
@@ -294,7 +302,7 @@ def test_a_checkin_saves_the_one_rating_it_was_given(user, logged_in):
     assert {name: getattr(checkin, name) for name in RATINGS[1:]} == dict.fromkeys(RATINGS[1:])
 
 
-LABS = (
+LAB_FIELDS = (
     "panel",
     "collected_at",
     "lab_name",
@@ -304,23 +312,59 @@ LABS = (
     "analyte-0-unit",
 )
 
-LAB_BODY = {
-    "panel": "Lipids",
-    "collected_at": at(),
-    "analyte-0-analyte": "LDL",
-    "analyte-0-value": "2.5",
-    "analyte-TOTAL_FORMS": "1",
-    "analyte-INITIAL_FORMS": "0",
-    "analyte-MIN_NUM_FORMS": "0",
-    "analyte-MAX_NUM_FORMS": "1000",
-}
+
+def lab_body(*rows):
+    """A panel form with one analyte row per dict, in the formset's own prefix."""
+    payload = {
+        "panel": "Lipids",
+        "collected_at": at(),
+        "analyte-TOTAL_FORMS": str(len(rows)),
+        "analyte-INITIAL_FORMS": "0",
+        "analyte-MIN_NUM_FORMS": "0",
+        "analyte-MAX_NUM_FORMS": "1000",
+    }
+    for index, row in enumerate(rows):
+        payload |= {f"analyte-{index}-{name}": value for name, value in row.items()}
+    return payload
 
 
-def test_no_lab_panel_field_puts_a_value_in_a_header_or_a_log(user, logged_in, caplog):
+def test_no_lab_panel_or_analyte_field_is_shown_back(user, logged_in, caplog):
+    """A refused analyte row is blanked like every other field, prefix and all."""
     capture_logs(caplog)
-    assert logged_in.post(reverse("records:labs_new"), LAB_BODY).status_code == 303
-    for field in LABS:
-        response = logged_in.post(reverse("records:labs_new"), {**LAB_BODY, field: SENTINEL})
-        assert SENTINEL not in header_text(response), field
+    body = lab_body({"analyte": "LDL", "value": "2.5"})
+    for field in LAB_FIELDS:
+        sentinel = sentinel_for(field)
+        response = logged_in.post(reverse("records:labs_new"), {**body, field: sentinel})
         assert response.status_code in (200, 303), (field, response.status_code)
+        whole = response.content.decode()
+        assert sentinel not in whole, field
+        assert sentinel not in header_text(response), field
     assert [line for line in logged_text(caplog) if SENTINEL in line] == []
+
+
+def test_a_refused_analyte_row_leaves_its_sibling_row_alone(user, logged_in):
+    refused = "not-a-number"
+    kept = f"{SENTINEL}-kept"
+    payload = lab_body({"analyte": "LDL", "value": "2.5"}, {"analyte": kept, "value": refused})
+
+    response = logged_in.post(reverse("records:labs_new"), payload)
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert re.search(rf'name="analyte-1-analyte"[^>]*value="{kept}"', body), "sibling row kept"
+    assert refused not in body, "the refused row is blanked"
+    assert refused not in header_text(response)
+    assert "Enter a number." in body
+
+
+def test_a_valid_panel_saves_every_row_it_was_given(user, logged_in):
+    response = logged_in.post(
+        reverse("records:labs_new"),
+        lab_body({"analyte": "LDL", "value": "2.5"}, {"analyte": "HDL", "value": "1.2"}),
+    )
+
+    assert response.status_code == 303
+    assert sorted(M.Lab._default_manager.filter(user=user).values_list("analyte", flat=True)) == [
+        "HDL",
+        "LDL",
+    ]

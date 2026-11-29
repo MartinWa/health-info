@@ -14,13 +14,13 @@ ELEMENT = re.compile(r"(a|button|label|span|input|select|textarea)[\w-]*$")
 SQUARE = (
     r"\.take-btn",
     r"\.card-link",
+    r"\.row-actions (a|\.inline)",
     r'div\[id\^="id_"\] label',
 )
 # Controls whose width comes from their text and padding; only the height is a number.
 HEIGHT_ONLY = (
     r"\.button",
     r"button\.tap",
-    r"\.row-actions (a|\.inline)",
     r"\.pager a",
     r"\.filters a",
     r"\.segmented (button|a)",

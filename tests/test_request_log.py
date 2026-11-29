@@ -5,6 +5,7 @@ import re
 
 from django.urls import reverse
 
+from health_info.settings.base import NoQueryString
 from records import views as V
 
 SENTINEL = "SECRETSENTINEL"
@@ -76,3 +77,36 @@ def test_a_view_that_raises_is_logged_as_a_500(caplog, logged_in, monkeypatch):
     assert len(lines) == 1
     assert lines[0].startswith(f"GET {reverse('records:dashboard')} 500 ")
     assert "sentinel-crash" not in response.content.decode()
+
+
+def test_the_log_filter_strips_a_query_string_from_a_record():
+    record = logging.LogRecord(
+        "django.request", logging.WARNING, __file__, 1, "Not Found: /search?q=%s", (SENTINEL,), None
+    )
+
+    assert NoQueryString().filter(record) is True
+
+    assert "?" not in record.getMessage()
+    assert SENTINEL not in record.getMessage()
+
+
+def test_no_request_line_in_any_logger_carries_a_query_string(caplog, logged_in):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.INFO, logger="records.request")
+    # Both of these refuse to propagate, so the capture handler is attached to each of them.
+    for name in ("django.server", "django.request"):
+        logging.getLogger(name).addHandler(caplog.handler)
+
+    logged_in.get(f"/nowhere?q={SENTINEL}")
+    logged_in.get(f"{reverse('records:search')}?q={SENTINEL}")
+    logged_in.get(f"{reverse('records:measurements_list')}?source=owner&q={SENTINEL}")
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(message.startswith("GET /search ") for message in messages), messages
+    assert [message for message in messages if SENTINEL in message] == []
+    assert [message for message in messages if "?" in message] == []
+
+
+def test_runserver_writes_no_access_line_of_its_own():
+    # The middleware is the single access line; an INFO access record cannot be emitted here.
+    assert logging.getLogger("django.server").getEffectiveLevel() >= logging.WARNING

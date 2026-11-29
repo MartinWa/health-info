@@ -54,6 +54,21 @@ class SafeErrors:
 
     def add_error(self, field, error):
         super().add_error(field, _without_values(error))
+        self._forget(field)
+
+    def _forget(self, field):
+        """A refused value goes too: the widget reads this copy, so it renders empty.
+
+        A formset row posts under its own prefix, so `analyte-0-value` is blanked as well.
+        """
+        if not field or not self.is_bound:
+            return
+        if not getattr(self, "_forgotten", False):
+            self.data = self.data.copy()
+            self._forgotten = True
+        for key in (self.add_prefix(field), field):
+            if key in self.data:
+                self.data[key] = ""
 
 
 class OwnerForm(SafeErrors, forms.ModelForm):
@@ -563,6 +578,8 @@ class MeasurementForm(OwnerForm):
         self.fields["metric"].widget.attrs["data-panel-metrics"] = " ".join(
             code for code, metric in R.METRICS.items() if metric.use == frozenset({"panel"})
         )
+        # The readings sit above the optional fields, so the quick path never scrolls to them.
+        self.order_fields(["metric", "systolic", "diastolic"])
         # Read before binding: _post_clean overwrites instance.metric with the new choice.
         self._editing_panel = bool(self.instance.pk and self.instance.is_panel)
         if self._editing_panel and not self.is_bound:

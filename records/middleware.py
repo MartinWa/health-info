@@ -48,17 +48,17 @@ class RequestLogMiddleware:
 
 
 class ContentSecurityPolicyMiddleware:
-    """The policy for every HTML answer, except the two public documents."""
+    """The policy for every HTML answer, the two public documents included.
+
+    The swagger page carries no executable inline script: its only inline block is a JSON data
+    block, which no policy executes, and the bootstrap loads from static.
+    """
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path in _public_document_paths():
-            # The swagger page carries an inline bootstrap script; script-src 'self' would
-            # block it. Its assets themselves are local.
-            return response
         if response.get("Content-Type", "").startswith(("text/html", "application/xhtml+xml")):
             response["Content-Security-Policy"] = CSP
         return response
