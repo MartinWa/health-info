@@ -12,6 +12,12 @@
     {% if form.non_field_errors %}
       <div class="errors" role="alert">{{ form.non_field_errors }}</div>
     {% endif %}
+    {% if form.panel_quick %}
+      <div class="field">
+        <span class="hint">Metric</span>
+        <p>{{ form.fixed_metric_label }}</p>
+      </div>
+    {% endif %}
     {% for field in form %}
       {% if field.is_hidden %}
         {{ field }}

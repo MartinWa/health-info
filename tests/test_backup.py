@@ -286,13 +286,31 @@ def app_service(compose):
     return match.group(1)
 
 
+ENVIRONMENT = re.compile(r"^\s+environment:\n((?:\s{6,}[^\n]*\n)+)", re.M)
+
+
+def environment_of(block):
+    """The service's environment mapping, comments included, without its deeper keys."""
+    match = ENVIRONMENT.search(block)
+    assert match, block
+    return match.group(1)
+
+
 def test_the_app_container_is_given_the_image_so_the_manifest_can_name_it():
     """The install's env file is not enough: a shell override must reach the container."""
-    compose = (settings.BASE_DIR / "compose.yaml").read_text(encoding="utf-8")
-    block = app_service(compose)
+    block = app_service((settings.BASE_DIR / "compose.yaml").read_text(encoding="utf-8"))
 
     assert re.search(r'^\s+image:\s*"\$\{HEALTH_INFO_IMAGE', block, re.M)
     assert re.search(r"^\s+env_file:", block, re.M)
-    environment = re.search(r"^\s+environment:\n((?:\s{6,}[^\n]*\n)+)", block, re.M)
-    assert environment, block
-    assert re.search(r"^\s+HEALTH_INFO_IMAGE:", environment.group(1), re.M)
+    assert re.search(
+        r'^\s+HEALTH_INFO_IMAGE:\s*"\$\{HEALTH_INFO_IMAGE', environment_of(block), re.M
+    )
+
+
+def test_the_local_build_overlay_names_the_image_it_builds():
+    """An overlay that changes the image has to say so, or the manifest names another one."""
+    overlay = (settings.BASE_DIR / "compose.local-build.yaml").read_text(encoding="utf-8")
+    block = app_service(overlay)
+
+    assert re.search(r"^\s+image:\s*health-info:local", block, re.M)
+    assert re.search(r"^\s+HEALTH_INFO_IMAGE:\s*health-info:local\s*$", environment_of(block), re.M)

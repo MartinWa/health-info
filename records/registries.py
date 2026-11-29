@@ -466,7 +466,7 @@ def validate_schedule(data):
         if not isinstance(times, list) or any(
             not isinstance(t, str) or not _TIME.match(t) for t in times
         ):
-            raise ValidationError("Times are 24-hour HH:MM values.")
+            raise ValidationError("Times are 24-hour HH:MM values.", code="times")
         schedule["times"] = sorted(set(times))
     if "with_food" in data:
         schedule["with_food"] = _check_member(data["with_food"], WITH_FOOD, "with_food value")

@@ -645,7 +645,7 @@ class MeasurementCreate(RecordCreate):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs["panel_quick"] = self._panel_quick() is not None
+        kwargs["fixed_metric"] = self._panel_quick().code if self._panel_quick() else None
         return kwargs
 
     def get_initial(self):
@@ -995,9 +995,9 @@ def set_domain_state(request, domain):
     if state not in ("unknown", "none"):
         raise Http404
     with transaction.atomic():
-        # A row written since the page loaded wins: "none" beside a record is a lie that only
-        # surfaces when the last row is deleted.
-        if state == "none" and M.domain_state(request.user, domain) == "present":
+        # A row written since the page loaded wins: an explicit state beside a record is a lie
+        # that only surfaces when the last row is deleted.
+        if M.domain_state(request.user, domain) == "present":
             return see_other(reverse(url_name))
         M.DomainState._default_manager.update_or_create(
             user=request.user, domain=domain, defaults={"state": state}

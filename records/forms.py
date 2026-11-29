@@ -411,7 +411,10 @@ class MedicationForm(OwnerForm):
         try:
             schedule = self.build_schedule()
         except ValidationError as exc:
-            self.add_error("schedule_type", exc.messages[0])
+            # A refused time is about the times field; every other shape error keeps the
+            # schedule type the owner chose, so a correction cannot silently change it.
+            coded = exc.error_list[0].code if exc.error_list else ""
+            self.add_error("times" if coded == "times" else "schedule_type", exc.messages[0])
             return cleaned
         previous_schedule = self.instance.schedule if self.instance.pk else {}
         previous_strength = self.instance.strength if self.instance.pk else None
@@ -592,16 +595,20 @@ class MeasurementForm(OwnerForm):
         fields = ["metric", "value", "at", "posture", "side", "fasted", "device", "note"]
         labels = {"value": "Value", "side": "Arm"}
 
-    def __init__(self, *args, user, panel_quick=False, **kwargs):
+    def __init__(self, *args, user, fixed_metric=None, **kwargs):
         super().__init__(*args, user=user, **kwargs)
         self.warnings = []
-        self.panel_quick = panel_quick
+        self.panel_quick = fixed_metric is not None
         # Which metrics are panels, for the script that drops the number box they cannot use.
         self.fields["metric"].widget.attrs["data-panel-metrics"] = " ".join(
             code for code, metric in R.METRICS.items() if metric.use == frozenset({"panel"})
         )
-        if panel_quick:
-            # Opened from the quick path: the readings and Save sit above the optional fields.
+        if self.panel_quick:
+            # The quick path is blood pressure only: a fixed metric cannot disagree with the
+            # layout, with or without JavaScript.
+            self.fields["metric"].widget = forms.HiddenInput()
+            self.initial.setdefault("metric", fixed_metric)
+            self.fixed_metric_label = R.METRICS[fixed_metric].display
             self.order_fields(["metric", "systolic", "diastolic"])
         # Read before binding: _post_clean overwrites instance.metric with the new choice.
         self._editing_panel = bool(self.instance.pk and self.instance.is_panel)

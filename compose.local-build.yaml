@@ -2,6 +2,9 @@
 services:
   app:
     image: health-info:local
+    environment:
+      # The overlay's own reference, so the manifest does not name the published image.
+      HEALTH_INFO_IMAGE: health-info:local
     pull_policy: build
     build:
       context: .
