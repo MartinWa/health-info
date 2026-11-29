@@ -1,16 +1,37 @@
 """One log line per request: method, path, status and duration - never the query string."""
 
+import json
 import logging
 import re
 
+import pytest
 from django.urls import reverse
 
-from health_info.settings.base import NoQueryString
+from health_info.settings.base import NeedsTraceback, NoQueryString
+from records import api as A
 from records import views as V
 
 SENTINEL = "SECRETSENTINEL"
 
 LINE = re.compile(r"^(GET|POST) (\S+) (\d{3}) \d+\.\dms$")
+
+
+@pytest.fixture
+def capture_into(caplog):
+    """Attach the capture handler to a logger that does not propagate, and detach it again."""
+    attached = []
+
+    def attach(*names):
+        caplog.set_level(logging.INFO)
+        for name in names:
+            logger = logging.getLogger(name)
+            logger.addHandler(caplog.handler)
+            attached.append(logger)
+        return caplog
+
+    yield attach
+    for logger in attached:
+        logger.removeHandler(caplog.handler)
 
 
 def request_lines(caplog):
@@ -90,12 +111,10 @@ def test_the_log_filter_strips_a_query_string_from_a_record():
     assert SENTINEL not in record.getMessage()
 
 
-def test_no_request_line_in_any_logger_carries_a_query_string(caplog, logged_in):
-    caplog.set_level(logging.INFO)
+def test_no_request_line_in_any_logger_carries_a_query_string(capture_into, caplog, logged_in):
     caplog.set_level(logging.INFO, logger="records.request")
     # Both of these refuse to propagate, so the capture handler is attached to each of them.
-    for name in ("django.server", "django.request"):
-        logging.getLogger(name).addHandler(caplog.handler)
+    capture_into("django.server", "django.request")
 
     logged_in.get(f"/nowhere?q={SENTINEL}")
     logged_in.get(f"{reverse('records:search')}?q={SENTINEL}")
@@ -110,3 +129,75 @@ def test_no_request_line_in_any_logger_carries_a_query_string(caplog, logged_in)
 def test_runserver_writes_no_access_line_of_its_own():
     # The middleware is the single access line; an INFO access record cannot be emitted here.
     assert logging.getLogger("django.server").getEffectiveLevel() >= logging.WARNING
+
+
+def test_a_handled_500_is_one_access_line_and_no_status_only_record(
+    capture_into, caplog, api, monkeypatch
+):
+    """The API layer answers 500 itself: django.request has no second line to add."""
+    caplog.set_level(logging.INFO, logger="records.request")
+    capture_into("django.request")
+    api.post(
+        "/api/v1/goals",
+        data=json.dumps({"metric": "body_weight", "direction": "decrease", "target": 88}),
+        content_type="application/json",
+    )
+
+    def explode(schema, obj, warnings=(), with_envelope=True):
+        raise RuntimeError("sentinel-crash")
+
+    monkeypatch.setattr(A, "render", explode)
+    response = api.get("/api/v1/goals")
+
+    assert response.status_code == 500
+    lines = [record.getMessage() for record in caplog.records if record.name == "records.request"]
+    assert (
+        len([line for line in lines if line.endswith(" 500" + " " + line.rsplit(" ", 1)[1])]) == 1
+    )
+    assert [line for line in lines if line.startswith("GET /api/v1/goals 500 ")], lines
+    status_only = [
+        record
+        for record in caplog.records
+        if record.name == "django.request" and record.exc_info is None
+    ]
+    assert status_only == []
+
+
+def test_an_unhandled_500_keeps_one_traceback_record(capture_into, caplog, logged_in, monkeypatch):
+    caplog.set_level(logging.INFO, logger="records.request")
+    capture_into("django.request")
+
+    def explode(request, template, context=None, **kwargs):
+        raise RuntimeError("sentinel-crash")
+
+    monkeypatch.setattr(V, "render", explode)
+    logged_in.raise_request_exception = False
+
+    response = logged_in.get(reverse("records:dashboard"))
+
+    assert response.status_code == 500
+    handler = [
+        record
+        for record in caplog.records
+        if record.name == "django.request" and record.exc_info is not None
+    ]
+    assert len(handler) == 1, [record.getMessage() for record in caplog.records]
+    assert NeedsTraceback().filter(handler[0]) is True
+
+
+def test_the_traceback_filter_drops_a_status_only_record():
+    status_only = logging.LogRecord(
+        "django.request", logging.ERROR, __file__, 1, "Internal Server Error: /", None, None
+    )
+    raised = logging.LogRecord(
+        "django.request",
+        logging.ERROR,
+        __file__,
+        1,
+        "Internal Server Error: /",
+        None,
+        (RuntimeError, RuntimeError("boom"), None),
+    )
+
+    assert NeedsTraceback().filter(status_only) is False
+    assert NeedsTraceback().filter(raised) is True

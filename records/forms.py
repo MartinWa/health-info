@@ -39,10 +39,23 @@ def _without_values(error):
     return ValidationError([_safe_message(item) for item in error.error_list])
 
 
+def _renderings(value):
+    """The ways one param can appear once the message is formatted."""
+    forms = {str(value)}
+    isoformat = getattr(value, "isoformat", None)
+    if isoformat is not None:
+        forms.add(isoformat())
+    return forms
+
+
 def _safe_message(error):
     text = str(error)
     echoed = [
-        str(value) for value in (error.params or {}).values() if value not in (None, "", [], {})
+        form
+        for value in (error.params or {}).values()
+        if value not in (None, "", [], {})
+        for form in _renderings(value)
+        if form
     ]
     if error.code in R.SAFE_MESSAGES and any(value in text for value in echoed):
         return ValidationError(R.SAFE_MESSAGES[error.code], code=error.code)
@@ -54,7 +67,11 @@ class SafeErrors:
 
     def add_error(self, field, error):
         super().add_error(field, _without_values(error))
-        self._forget(field)
+        if field:
+            self._forget(field)
+        # _post_clean hands the whole error dict to add_error(None, …): its keys are the fields.
+        for name in getattr(error, "error_dict", ()):
+            self._forget(name)
 
     def _forget(self, field):
         """A refused value goes too: the widget reads this copy, so it renders empty.
@@ -544,6 +561,10 @@ class LabAnalyteForm(SafeErrors, forms.ModelForm):
                 field.widget.attrs.setdefault("inputmode", "decimal")
 
 
+# The two numbers of a panel are typed into fields named after the component's metric.
+FIELD_OF = {"systolic_bp": "systolic", "diastolic_bp": "diastolic"}
+
+
 class MeasurementForm(OwnerForm):
     """Every measurement in one form: one number, or a blood pressure pair as a panel.
 
@@ -571,15 +592,17 @@ class MeasurementForm(OwnerForm):
         fields = ["metric", "value", "at", "posture", "side", "fasted", "device", "note"]
         labels = {"value": "Value", "side": "Arm"}
 
-    def __init__(self, *args, user, **kwargs):
+    def __init__(self, *args, user, panel_quick=False, **kwargs):
         super().__init__(*args, user=user, **kwargs)
         self.warnings = []
+        self.panel_quick = panel_quick
         # Which metrics are panels, for the script that drops the number box they cannot use.
         self.fields["metric"].widget.attrs["data-panel-metrics"] = " ".join(
             code for code, metric in R.METRICS.items() if metric.use == frozenset({"panel"})
         )
-        # The readings sit above the optional fields, so the quick path never scrolls to them.
-        self.order_fields(["metric", "systolic", "diastolic"])
+        if panel_quick:
+            # Opened from the quick path: the readings and Save sit above the optional fields.
+            self.order_fields(["metric", "systolic", "diastolic"])
         # Read before binding: _post_clean overwrites instance.metric with the new choice.
         self._editing_panel = bool(self.instance.pk and self.instance.is_panel)
         if self._editing_panel and not self.is_bound:
@@ -592,6 +615,14 @@ class MeasurementForm(OwnerForm):
             # format that field renders in, so a browser that submits it back untouched
             # matches it and the stale-minute check below can fire.
             self.initial["at_default"] = self.fields["at"].widget.format_value(self.initial["at"])
+
+    def _range(self, field, metric, value):
+        """A refused range is about one field, so its message and blanking land on that field."""
+        try:
+            return R.check_value(metric, value)
+        except ValidationError as error:
+            self.add_error(field, error)
+            return []
 
     def clean_metric(self):
         return R.resolve_metric(self.cleaned_data["metric"]).code
@@ -611,11 +642,11 @@ class MeasurementForm(OwnerForm):
         }
         value = cleaned.get("value")
         # A zero is a reading, not an empty field, so it takes the range check too.
-        self.warnings = R.check_value(metric, value) if value is not None else []
+        self.warnings = self._range("value", metric, value) if value is not None else []
         self.warnings += [
             warning
             for code, number in entered.items()
-            for warning in R.check_value(R.METRICS[code], number)
+            for warning in self._range(FIELD_OF[code], R.METRICS[code], number)
         ]
         if "panel" in metric.use:
             if value is not None:

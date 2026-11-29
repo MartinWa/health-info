@@ -643,12 +643,22 @@ class MeasurementCreate(RecordCreate):
     success_url_name = "records:measurements_detail"
     cancel_url_name = "records:measurements_list"
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["panel_quick"] = self._panel_quick() is not None
+        return kwargs
+
     def get_initial(self):
         initial = super().get_initial()
-        metric = R.METRICS.get(self.request.GET.get("metric", ""))
-        if metric is not None and metric.use == frozenset({"panel"}):
+        metric = self._panel_quick()
+        if metric is not None:
             initial["metric"] = metric.code
         return initial
+
+    def _panel_quick(self):
+        """The panel metric named by ?metric=, which is how the quick path opens this form."""
+        metric = R.METRICS.get(self.request.GET.get("metric", ""))
+        return metric if metric is not None and metric.use == frozenset({"panel"}) else None
 
 
 RESOURCE_VIEWS["measurements"]["new"] = MeasurementCreate.as_view()
@@ -984,9 +994,14 @@ def set_domain_state(request, domain):
     state = request.POST.get("state")
     if state not in ("unknown", "none"):
         raise Http404
-    M.DomainState._default_manager.update_or_create(
-        user=request.user, domain=domain, defaults={"state": state}
-    )
+    with transaction.atomic():
+        # A row written since the page loaded wins: "none" beside a record is a lie that only
+        # surfaces when the last row is deleted.
+        if state == "none" and M.domain_state(request.user, domain) == "present":
+            return see_other(reverse(url_name))
+        M.DomainState._default_manager.update_or_create(
+            user=request.user, domain=domain, defaults={"state": state}
+        )
     audit(request.user, "domain_state", "records.DomainState", detail={"state": state})
     return see_other(reverse(url_name))
 

@@ -16,7 +16,11 @@ REGISTRY_VERSION = 1
 
 # Codes whose Django message interpolates the refused value; the API and the UI swap in the
 # text instead, so a value never comes back in an error.
-SAFE_MESSAGES = {"invalid_choice": "Unknown value.", "invalid": "Invalid value."}
+SAFE_MESSAGES = {
+    "invalid_choice": "Unknown value.",
+    "invalid": "Invalid value.",
+    "ambiguous_timezone": "That time does not exist in the account time zone, or occurs twice.",
+}
 
 
 def choices(values):

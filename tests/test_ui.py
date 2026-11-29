@@ -587,18 +587,63 @@ def test_a_present_domain_drops_the_two_state_buttons_and_keeps_yes(user, logged
     ), body
 
 
-def test_the_two_readings_come_before_the_optional_fields_and_save_comes_last(logged_in):
-    body = logged_in.get(
-        reverse("records:measurements_new") + "?metric=blood_pressure"
-    ).content.decode()
+def record_form(body):
+    """The record form's own markup, so the header's sign-out form is never counted."""
+    start = body.index('<form method="post" class="record-form')
+    return body[start : body.index("</form>", start)]
+
+
+def test_the_quick_panel_puts_the_two_readings_and_save_first(logged_in):
+    form = record_form(
+        logged_in.get(
+            reverse("records:measurements_new") + "?metric=blood_pressure"
+        ).content.decode()
+    )
 
     order = [
-        body.index(f'name="{name}"')
-        for name in ("metric", "systolic", "diastolic", "device", "note")
+        form.index(f'name="{name}"')
+        for name in ("systolic", "diastolic", "value", "at", "posture", "side", "fasted")
     ]
     assert order == sorted(order), order
-    # The last submit on the page is this form's Save; the header menu has one of its own.
-    assert body.rindex('type="submit"') > body.index('name="diastolic"')
+    assert form.count('type="submit"') == 1
+    save = form.index('type="submit"')
+    assert form.index('name="diastolic"') < save < form.index('name="value"')
+
+
+def test_the_plain_measurement_form_keeps_its_own_order(logged_in):
+    form = record_form(logged_in.get(reverse("records:measurements_new")).content.decode())
+
+    order = [
+        form.index(f'name="{name}"')
+        for name in ("metric", "value", "at", "posture", "side", "fasted", "device", "note")
+    ]
+    assert order == sorted(order), order
+    # The panel reorder belongs to the quick path alone.
+    assert form.index('name="note"') < form.index('name="systolic"')
+    assert form.count('type="submit"') == 1
+
+
+def test_a_record_written_after_the_page_load_is_never_called_none(user, logged_in):
+    url = reverse("records:state", args=["allergies"])
+    page = logged_in.get(reverse("records:allergies_list"))
+    assert "Not asked yet" in page.content.decode()  # the page said the domain was unasked
+    M.Allergy._default_manager.create(user=user, substance="Pollen")
+
+    response = logged_in.post(url, {"state": "none"})
+
+    assert response.status_code == 303
+    assert M.domain_state(user, "allergies") == "present"
+    assert not M.DomainState._default_manager.filter(user=user, domain="allergies").exists()
+    assert not M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
+
+
+def test_an_unasked_domain_still_stores_none_and_audits_it(user, logged_in):
+    response = logged_in.post(reverse("records:state", args=["allergies"]), {"state": "none"})
+
+    assert response.status_code == 303
+    assert M.domain_state(user, "allergies") == "none"
+    assert M.DomainState._default_manager.get(user=user, domain="allergies").state == "none"
+    assert M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
 
 
 def test_the_labs_list_states_its_own_domain_and_points_at_the_new_panel(user, logged_in):

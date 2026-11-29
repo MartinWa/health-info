@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import re
 import sqlite3
 
 import pytest
@@ -276,3 +277,22 @@ def test_check_copy_rejects_a_copy_whose_foreign_keys_are_broken(tmp_path, user,
 
     with pytest.raises(backup.BackupError, match="foreign_key_check"):
         backup.check_copy(database)
+
+
+def app_service(compose):
+    """The app service's own block: its key plus every line indented under it."""
+    match = re.search(r"^  app:[^\n]*\n((?:[ \t]+[^\n]*\n|\n)+)", compose, re.M)
+    assert match, "compose.yaml no longer has an app service"
+    return match.group(1)
+
+
+def test_the_app_container_is_given_the_image_so_the_manifest_can_name_it():
+    """The install's env file is not enough: a shell override must reach the container."""
+    compose = (settings.BASE_DIR / "compose.yaml").read_text(encoding="utf-8")
+    block = app_service(compose)
+
+    assert re.search(r'^\s+image:\s*"\$\{HEALTH_INFO_IMAGE', block, re.M)
+    assert re.search(r"^\s+env_file:", block, re.M)
+    environment = re.search(r"^\s+environment:\n((?:\s{6,}[^\n]*\n)+)", block, re.M)
+    assert environment, block
+    assert re.search(r"^\s+HEALTH_INFO_IMAGE:", environment.group(1), re.M)

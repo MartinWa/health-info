@@ -36,8 +36,10 @@ docker compose -f compose.yaml -f compose.backup.yaml run --rm app \
   python manage.py backup_health_info /backups/2026-11-24T0310
 ```
 
-The manifest beside the copy records the app version and the image reference, plus its
-digest: `HEALTH_INFO_IMAGE=…@sha256:…` is enough, `HEALTH_INFO_IMAGE_DIGEST` only overrides it.
+The manifest beside the copy records the app version and the image reference Compose ran
+(`compose.yaml` passes `HEALTH_INFO_IMAGE` into the container, so a shell override wins over
+`.env`), plus its digest: `HEALTH_INFO_IMAGE=…@sha256:…` is enough, `HEALTH_INFO_IMAGE_DIGEST`
+only overrides it.
 
 `restore_health_info <backup> <destination>` re-checks a backup and writes
 `<destination>/db.sqlite3`; it never edits a live file. `<destination>` is a host path under
