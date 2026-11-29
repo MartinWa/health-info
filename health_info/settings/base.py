@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "records.apps.RecordsConfig",
 ]
 MIDDLEWARE = [
+    "records.middleware.RequestLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "records.middleware.ApiGuardMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -56,6 +57,7 @@ MIDDLEWARE = [
     "records.middleware.AccountTimezoneMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "records.middleware.ContentSecurityPolicyMiddleware",
 ]
 ROOT_URLCONF = "health_info.urls"
 WSGI_APPLICATION = "health_info.wsgi.application"
@@ -117,6 +119,10 @@ APP_VERSION = os.environ.get("HEALTH_INFO_VERSION", "development").strip() or "d
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "formatters": {"concise": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "concise"}},
     "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "records.request": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
 }

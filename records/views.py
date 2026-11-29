@@ -634,6 +634,26 @@ def resource_views(slug, config):
 RESOURCE_VIEWS = {slug: resource_views(slug, config) for slug, config in RESOURCES.items()}
 
 
+class MeasurementCreate(RecordCreate):
+    """/measurements/new, with ?metric=blood_pressure opening the panel form."""
+
+    model = M.Measurement
+    form_class = F.MeasurementForm
+    title = "Add measurement"
+    success_url_name = "records:measurements_detail"
+    cancel_url_name = "records:measurements_list"
+
+    def get_initial(self):
+        initial = super().get_initial()
+        metric = R.METRICS.get(self.request.GET.get("metric", ""))
+        if metric is not None and metric.use == frozenset({"panel"}):
+            initial["metric"] = metric.code
+        return initial
+
+
+RESOURCE_VIEWS["measurements"]["new"] = MeasurementCreate.as_view()
+
+
 # --- Labs: one panel page per panel, analytes added in a single form --------------------
 
 

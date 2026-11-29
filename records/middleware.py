@@ -1,6 +1,8 @@
 """Timezone activation and the API-only body limit, cache headers and JSON errors."""
 
 import json
+import logging
+import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import RequestDataTooBig
@@ -10,6 +12,56 @@ from django.utils import timezone
 from records.models import Person
 
 API_BODY_LIMIT = 64 * 1024
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+)
+request_log = logging.getLogger("records.request")
+
+
+def _loggable(text):
+    """The path with its control characters escaped, so a decoded %0a cannot start a line."""
+    return json.dumps(text, ensure_ascii=False)[1:-1]
+
+
+class RequestLogMiddleware:
+    """One line per request: method, path (never the query string), status and duration."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        started = time.monotonic()
+        status = 500
+        try:
+            response = self.get_response(request)
+            status = response.status_code
+            return response
+        finally:
+            request_log.info(
+                "%s %s %s %.1fms",
+                request.method,
+                _loggable(request.path),
+                status,
+                (time.monotonic() - started) * 1000,
+            )
+
+
+class ContentSecurityPolicyMiddleware:
+    """The policy for every HTML answer, except the two public documents."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path in _public_document_paths():
+            # The swagger page carries an inline bootstrap script; script-src 'self' would
+            # block it. Its assets themselves are local.
+            return response
+        if response.get("Content-Type", "").startswith(("text/html", "application/xhtml+xml")):
+            response["Content-Security-Policy"] = CSP
+        return response
 
 
 class AccountTimezoneMiddleware:

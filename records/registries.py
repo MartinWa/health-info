@@ -14,6 +14,10 @@ from django.core.exceptions import ValidationError
 
 REGISTRY_VERSION = 1
 
+# Codes whose Django message interpolates the refused value; the API and the UI swap in the
+# text instead, so a value never comes back in an error.
+SAFE_MESSAGES = {"invalid_choice": "Unknown value.", "invalid": "Invalid value."}
+
 
 def choices(values):
     """(code, label) pairs, so one tuple feeds models, forms and templates."""
@@ -317,10 +321,10 @@ METRICS = {
             (40, 250),
             (10, 300),
             ("log", "goal"),
-            "healthinfo",
+            "health-info",
             contexts=("fasted",),
         ),
-        _metric("blood_pressure", "", 0, None, None, ("panel",), "healthinfo"),
+        _metric("blood_pressure", "", 0, None, None, ("panel",), "health-info"),
         _metric(
             "systolic_bp",
             "mm[Hg]",
@@ -328,7 +332,7 @@ METRICS = {
             (50, 260),
             (20, 400),
             ("log",),
-            "healthinfo",
+            "health-info",
             paired="diastolic_bp",
             contexts=("posture", "side"),
         ),
@@ -339,11 +343,11 @@ METRICS = {
             (20, 160),
             (5, 250),
             ("log",),
-            "healthinfo",
+            "health-info",
             paired="systolic_bp",
             contexts=("posture", "side"),
         ),
-        _metric("pulse", "/min", 0, (25, 250), (10, 350), ("log",), "healthinfo"),
+        _metric("pulse", "/min", 0, (25, 250), (10, 350), ("log",), "health-info"),
         _metric(
             "body_fat_pct", "%", 1, (2, 70), (0.5, 85), ("log", "goal"), "external:open_wearables"
         ),

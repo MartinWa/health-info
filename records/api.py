@@ -55,13 +55,9 @@ def invalid_field(path: str, message: str, code: str = "invalid") -> Problem:
     return Problem(422, code, message, [{"path": path, "message": message}])
 
 
-# Codes whose Django message interpolates the submitted value.
-SAFE_MESSAGES = {"invalid_choice": "Unknown value.", "invalid": "Invalid value."}
-
-
 def _safe_error(error) -> str:
-    if error.code in SAFE_MESSAGES:
-        return SAFE_MESSAGES[error.code]
+    if error.code in R.SAFE_MESSAGES:
+        return R.SAFE_MESSAGES[error.code]
     return "; ".join(str(message) for message in error.messages)
 
 
@@ -1004,7 +1000,7 @@ def window(start: date | None, end: date | None, today: date) -> tuple[date, dat
     start = start or end - timedelta(days=DEFAULT_RANGE_DAYS - 1)
     if end < start:
         raise invalid_field("end", "The end date must be on or after the start date.")
-    if (end - start).days > MAX_RANGE_DAYS:
+    if (end - start).days >= MAX_RANGE_DAYS:
         raise invalid_field("end", "The date range must be 1830 days or less.")
     return start, end
 

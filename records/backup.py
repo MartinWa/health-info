@@ -80,6 +80,7 @@ def write_manifest(directory, database):
     manifest = {
         "app_version": settings.APP_VERSION,
         "image": os.environ.get("HEALTH_INFO_IMAGE", ""),
+        "image_digest": os.environ.get("HEALTH_INFO_IMAGE_DIGEST", ""),
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "database": {
             "file": DATABASE_FILE,

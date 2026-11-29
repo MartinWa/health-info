@@ -214,3 +214,49 @@ def test_prune_ignores_a_directory_without_a_valid_manifest(tmp_path):
     assert removed == []
     assert newer.exists()
     assert stranger.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_manifest_records_the_image_digest(tmp_path, monkeypatch):
+    destination = tmp_path / "2026-11-24T0310"
+    destination.mkdir()
+    database = destination / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    monkeypatch.setenv("HEALTH_INFO_IMAGE_DIGEST", "sha256:2f9c0c1e")
+
+    manifest = backup.write_manifest(destination, database)
+
+    assert manifest["image_digest"] == "sha256:2f9c0c1e"
+    assert {"app_version", "image", "image_digest", "created_at", "database", "counts"} <= set(
+        manifest
+    )
+    assert backup.verify(destination)["image_digest"] == "sha256:2f9c0c1e"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_image_digest_is_an_empty_string_when_it_is_not_set(tmp_path, monkeypatch):
+    destination = tmp_path / "2026-11-24T0310"
+    destination.mkdir()
+    database = destination / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    monkeypatch.delenv("HEALTH_INFO_IMAGE_DIGEST", raising=False)
+
+    backup.write_manifest(destination, database)
+
+    assert backup.verify(destination)["image_digest"] == ""
+
+
+@pytest.mark.django_db(transaction=True)
+def test_check_copy_rejects_a_copy_whose_foreign_keys_are_broken(tmp_path, user, make_row):
+    make_row("notes")
+    database = tmp_path / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    backup.check_copy(database)  # the copy of a healthy database passes both checks
+
+    # foreign_keys is off on a plain connection, so the orphan can land in the copy.
+    with contextlib.closing(sqlite3.connect(database)) as copy:
+        copy.execute("update records_note set user_id = 999999")
+        copy.commit()
+
+    with pytest.raises(backup.BackupError, match="foreign_key_check"):
+        backup.check_copy(database)

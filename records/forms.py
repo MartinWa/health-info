@@ -22,7 +22,41 @@ class LocalDateTimeInput(forms.DateTimeInput):
         super().__init__(attrs, format="%Y-%m-%dT%H:%M")
 
 
-class OwnerForm(forms.ModelForm):
+def _without_values(error):
+    """Django's own messages that interpolate the refused value lose it, keeping their code.
+
+    A message that names no value, e.g. "Enter a whole number.", is left exactly as it is.
+    """
+    if not isinstance(error, ValidationError):
+        return error
+    if hasattr(error, "error_dict"):
+        return ValidationError(
+            {
+                name: [_safe_message(item) for item in errors]
+                for name, errors in error.error_dict.items()
+            }
+        )
+    return ValidationError([_safe_message(item) for item in error.error_list])
+
+
+def _safe_message(error):
+    text = str(error)
+    echoed = [
+        str(value) for value in (error.params or {}).values() if value not in (None, "", [], {})
+    ]
+    if error.code in R.SAFE_MESSAGES and any(value in text for value in echoed):
+        return ValidationError(R.SAFE_MESSAGES[error.code], code=error.code)
+    return error
+
+
+class SafeErrors:
+    """Shared by every UI form, so no answer shows a refused value back."""
+
+    def add_error(self, field, error):
+        super().add_error(field, _without_values(error))
+
+
+class OwnerForm(SafeErrors, forms.ModelForm):
     """Every form knows its owner, so related choices never cross accounts."""
 
     def __init__(self, *args, user, **kwargs):
@@ -460,7 +494,7 @@ class LabForm(OwnerForm):
         help_texts = {"collected_at": "The panel is the rows with this name and collection time."}
 
 
-class LabPanelForm(forms.Form):
+class LabPanelForm(SafeErrors, forms.Form):
     """Panel-level fields of a new panel; the analyte rows come from a formset."""
 
     panel = forms.CharField(max_length=100)
@@ -479,7 +513,7 @@ class LabPanelForm(forms.Form):
         self.fields["collected_at"].widget = LocalDateTimeInput(attrs={"class": "input"})
 
 
-class LabAnalyteForm(forms.ModelForm):
+class LabAnalyteForm(SafeErrors, forms.ModelForm):
     """One analyte row; the view supplies owner, panel and collected_at."""
 
     class Meta:
@@ -525,6 +559,10 @@ class MeasurementForm(OwnerForm):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, user=user, **kwargs)
         self.warnings = []
+        # Which metrics are panels, for the script that drops the number box they cannot use.
+        self.fields["metric"].widget.attrs["data-panel-metrics"] = " ".join(
+            code for code, metric in R.METRICS.items() if metric.use == frozenset({"panel"})
+        )
         # Read before binding: _post_clean overwrites instance.metric with the new choice.
         self._editing_panel = bool(self.instance.pk and self.instance.is_panel)
         if self._editing_panel and not self.is_bound:
@@ -652,6 +690,7 @@ class CheckinForm(OwnerForm):
                 choices=[(value, str(value)) for value in range(1, 6)],
                 coerce=int,
                 required=False,
+                empty_value=None,
                 widget=forms.RadioSelect,
                 label=f"{name.replace('_', ' ').capitalize()} (1 {low}, 5 {high})",
             )
@@ -714,7 +753,7 @@ class MemoryCorrectionForm(MemoryForm):
         return M.supersede(old, self.instance)
 
 
-class TokenForm(forms.Form):
+class TokenForm(SafeErrors, forms.Form):
     name = forms.CharField(max_length=100, help_text="Where this token is used, e.g. health-mcp.")
     expires_at = forms.DateTimeField(
         required=False,

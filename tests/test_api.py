@@ -742,3 +742,53 @@ def test_a_patch_builds_its_answer_before_it_releases_the_row(api, user, monkeyp
     response = patch(api, f"/api/v1/measurements/{created_panel['id']}", {"note": "from a client"})
     assert response.status_code == 200
     assert seen == [depth + 1]
+
+
+def test_a_1830_day_span_is_the_most_one_request_may_ask_for(api):
+    start = date(2022, 1, 1)
+    accepted = api.get(f"/api/v1/measurements?start={start}&end={start + timedelta(days=1829)}")
+    assert accepted.status_code == 200
+    assert accepted.json()["count"] == 0
+
+    refused = api.get(f"/api/v1/measurements?start={start}&end={start + timedelta(days=1830)}")
+    assert refused.status_code == 422
+    assert body(refused)["error"]["details"][0]["path"] == "end"
+    assert "1830 days" in body(refused)["error"]["details"][0]["message"]
+
+
+def test_every_422_detail_is_only_a_path_and_a_message(api):
+    cases = [
+        ("/api/v1/notes", {"body": "ok", "extra_field": "sentinel-extra"}),
+        ("/api/v1/notes", {}),
+        ("/api/v1/measurements", {"metric": "body_weight", "value": "sentinel-number"}),
+        ("/api/v1/measurements", {"metric": "sentinel-metric", "value": 90}),
+        ("/api/v1/conditions", {"name": "x", "status": "sentinel-status"}),
+        ("/api/v1/goals", {"metric": "body_weight", "direction": "sentinel-direction"}),
+        ("/api/v1/events", {"kind": "travel", "start": "sentinel-date"}),
+        ("/api/v1/memory", {"kind": "fact", "subject": "a", "statement": "b"}),
+        ("/api/v1/doses", {"at": "sentinel-date"}),
+        ("/api/v1/programs", {}),
+    ]
+    for url, payload in cases:
+        response = post(api, url, payload)
+        assert response.status_code == 422, (url, response.content)
+        details = body(response)["error"]["details"]
+        assert details, url
+        for detail in details:
+            assert set(detail) == {"path", "message"}, (url, detail)
+
+
+def test_a_forced_error_inside_a_route_leaks_no_traceback(api, monkeypatch):
+    post(api, "/api/v1/goals", {"metric": "body_weight", "direction": "decrease", "target": 90})
+
+    def explode(schema, obj, warnings=(), with_envelope=True):
+        raise RuntimeError("sentinel-traceback")
+
+    monkeypatch.setattr(A, "render", explode)
+    response = api.get("/api/v1/goals")
+
+    assert response.status_code == 500
+    assert body(response)["error"]["code"] == "internal_error"
+    assert b"Traceback" not in response.content
+    assert "sentinel-traceback" not in response.content.decode()
+    assert response["Content-Type"].startswith("application/json")

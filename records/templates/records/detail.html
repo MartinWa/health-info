@@ -18,7 +18,7 @@
       {% if edit_url %}<a class="button" href="{{ edit_url }}">Edit</a>{% endif %}
       {% for label, url in detail_actions %}<a class="button quiet" href="{{ url }}">{{ label }}</a>{% endfor %}
       {% if delete_url %}<a class="button danger" href="{{ delete_url }}">Delete</a>{% endif %}
-      <a class="button ghost" href="javascript:history.back()">Back</a>
+      <button class="button ghost" type="button" data-back>Back</button>
     </div>
   </div>
 {% endblock %}

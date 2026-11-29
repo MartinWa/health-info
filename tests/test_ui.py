@@ -6,11 +6,13 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
 from records import registries as R
+from records import views as V
 
 
 def at(day="2026-11-02", hour=8, minute=0):
@@ -403,3 +405,168 @@ def test_a_missing_measurement_time_is_a_field_error(user, logged_in):
     assert response.status_code == 200
     assert 'class="field invalid"' in response.content.decode()
     assert not M.Measurement._default_manager.filter(user=user).exists()
+
+
+def test_a_list_with_no_rows_offers_all_three_states(user, logged_in):
+    body = logged_in.get(reverse("records:conditions_list")).content.decode()
+    assert "Not asked yet" in body
+    assert 'value="none"' in body
+    assert "Yes…" in body
+    # Yes… is the new-record form for this domain, not a fourth state to post.
+    assert re.search(
+        rf'<a class="tap" href="{re.escape(reverse("records:conditions_new"))}"', body
+    ), body
+
+
+def test_present_is_not_a_state_a_form_can_post(user, logged_in):
+    response = logged_in.post(reverse("records:state", args=["conditions"]), {"state": "present"})
+    assert response.status_code == 404
+    assert M.domain_state(user, "conditions") == "unknown"
+
+
+def test_the_quick_page_links_to_the_blood_pressure_panel(logged_in):
+    body = logged_in.get(reverse("records:quick")).content.decode()
+    assert re.search(
+        rf'href="{re.escape(reverse("records:measurements_new"))}\?metric=blood_pressure"', body
+    ), body
+
+
+def test_the_metric_parameter_preselects_the_panel(logged_in):
+    response = logged_in.get(reverse("records:measurements_new") + "?metric=blood_pressure")
+    assert response.context["form"].initial["metric"] == "blood_pressure"
+    assert re.search(r'<option value="blood_pressure"[^>]*selected', response.content.decode())
+
+
+@pytest.mark.parametrize("metric", ["body_weight", "pulse", "resting_hr", ""])
+def test_a_metric_that_is_not_a_panel_is_ignored(metric, logged_in):
+    response = logged_in.get(reverse("records:measurements_new") + f"?metric={metric}")
+    assert response.status_code == 200
+    assert "metric" not in response.context["form"].initial
+
+
+def test_blood_pressure_takes_two_requests_from_the_quick_page(user, logged_in):
+    """Tile, two numbers, Save: three interactions and no page in between."""
+    quick = logged_in.get(reverse("records:quick")).content.decode()
+    href = re.search(
+        rf'href="({re.escape(reverse("records:measurements_new"))}\?metric=blood_pressure)"', quick
+    ).group(1)
+
+    form = logged_in.get(href)
+    assert [name for name in ("systolic", "diastolic") if f'name="{name}"' in form.content.decode()]
+
+    saved = logged_in.post(href.split("?")[0], blood_pressure())
+
+    assert saved.status_code == 303
+    panel = M.Measurement._default_manager.get(user=user, metric="blood_pressure")
+    assert panel.components.count() == 2
+    assert M.Measurement._default_manager.filter(user=user).count() == 3
+
+
+def test_the_panel_and_its_two_numbers_land_in_one_transaction(monkeypatch, user, logged_in):
+    depth = len(connection.savepoint_ids)
+    seen = []
+    save = M.Measurement.save
+
+    def watched(self, *args, **kwargs):
+        seen.append(len(connection.savepoint_ids))
+        return save(self, *args, **kwargs)
+
+    monkeypatch.setattr(M.Measurement, "save", watched)
+    response = logged_in.post(reverse("records:measurements_new"), blood_pressure())
+
+    assert response.status_code == 303
+    assert len(seen) == 3  # the panel and its two components
+    assert len(set(seen)) == 1 and seen[0] > depth
+
+
+SLICE_TWO = {
+    "conditions": (
+        {
+            "name": "Asthma",
+            "since_precision": "day",
+            "status": "active",
+            "verification_status": "confirmed",
+        },
+        "Asthma",
+    ),
+    "injuries": (
+        {
+            "area": "knee",
+            "side": "left",
+            "since_precision": "day",
+            "status": "active",
+            "verification_status": "confirmed",
+        },
+        "knee",
+    ),
+    "allergies": ({"substance": "Pollen", "type": "allergy"}, "Pollen"),
+    "medications": (
+        {
+            "kind": "medication",
+            "substance": "Candesartan",
+            "schedule_type": "daily",
+            "times": "08:00",
+        },
+        "Candesartan",
+    ),
+    "practitioners": ({"name": "Dr Vega"}, "Dr Vega"),
+    "appointments": (
+        {"at": at(), "status": "planned", "practitioner_name": "Dr Vega"},
+        "Dr Vega",
+    ),
+    "vaccinations": (
+        {"vaccine": "Influenza", "status": "completed", "at": "2026-11-02"},
+        "Influenza",
+    ),
+}
+
+
+@pytest.mark.parametrize("slug", sorted(SLICE_TWO))
+def test_a_medical_context_record_lists_saves_renders_and_stays_private(
+    slug, user, logged_in, other_client
+):
+    payload, text = SLICE_TWO[slug]
+
+    created = logged_in.post(reverse(f"records:{slug}_new"), payload)
+
+    assert created.status_code == 303, created.content[:500]
+    row = V.RESOURCES[slug]["model"]._default_manager.get(user=user)
+    listed = logged_in.get(reverse(f"records:{slug}_list")).content.decode()
+    assert text.lower() in listed.lower()
+    detail = logged_in.get(reverse(f"records:{slug}_detail", args=[row.pk]))
+    assert detail.status_code == 200
+    assert text.lower() in detail.content.decode().lower()
+    assert other_client.get(reverse(f"records:{slug}_detail", args=[row.pk])).status_code == 404
+
+
+def test_the_medication_form_carries_the_whole_schedule_builder(user, logged_in):
+    body = logged_in.get(reverse("records:medications_new")).content.decode()
+    for name in (
+        "schedule_type",
+        "times",
+        "every_days",
+        "days_of_week",
+        "on_days",
+        "off_days",
+        "max_per_day",
+        "with_food",
+    ):
+        assert f'name="{name}"' in body, name
+
+    response = logged_in.post(
+        reverse("records:medications_new"),
+        {
+            "kind": "medication",
+            "substance": "Candesartan",
+            "schedule_type": "weekly",
+            "days_of_week": "1,4",
+            "times": "08:00",
+        },
+    )
+
+    assert response.status_code == 303
+    assert M.Medication._default_manager.get(user=user).schedule == {
+        "type": "weekly",
+        "days_of_week": [1, 4],
+        "times": ["08:00"],
+    }
