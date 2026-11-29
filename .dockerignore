@@ -1,7 +1,6 @@
 .git
 .gitignore
 .gitattributes
-planning/
 reference/
 .env
 .env.*

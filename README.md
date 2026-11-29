@@ -2,7 +2,7 @@
 
 One self-hosted service for one household's authored health records: a server-rendered UI,
 one SQLite file, one container, no build step. Device/series aggregation belongs to Open
-Wearables; this service joins by date. The full plan is [planning/PLAN.md](planning/PLAN.md).
+Wearables; this service joins by date.
 
 ## What exists in this build
 
@@ -137,7 +137,7 @@ pwsh -File tools/tag_release.ps1 -Push
 The tag triggers the release workflow, which builds `linux/amd64` and `linux/arm64`, runs
 `tools/check_production.py` against each image, audits them, publishes the multi-platform
 image to `ghcr.io/martinwa/health-info`, and creates the GitHub Release. There are no
-down-migrations; the operations plan in [planning/PLAN.md](planning/PLAN.md) §8 says how to
+down-migrations; the "Backup and restore" section above says how to
 back up and restore.
 
 ## License
