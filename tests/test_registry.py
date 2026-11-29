@@ -214,3 +214,31 @@ def test_entered_in_error_vaccination_older_than_30_days_warns(user):
     )
     assert form.is_valid()
     assert form.warnings
+
+
+AUTHORITIES = ("health-info", "external:open_wearables")
+
+
+def test_every_metric_authority_is_exactly_health_info_or_open_wearables():
+    authority = {code: metric.authority for code, metric in R.METRICS.items()}
+    assert [code for code, value in authority.items() if value not in AUTHORITIES] == []
+    for code, value in authority.items():
+        assert value in AUTHORITIES, (code, value)
+    # One of each must exist, so a rename cannot leave a single spelling behind.
+    for expected in AUTHORITIES:
+        assert [code for code, value in authority.items() if value == expected], expected
+
+
+def test_a_goal_on_a_health_info_metric_warns_about_no_authority(user):
+    form = F.GoalForm(
+        {
+            "metric": "waist_cm",
+            "direction": "decrease",
+            "target": "80",
+            "priority": 1,
+            "status": "active",
+        },
+        user=user,
+    )
+    assert form.is_valid()
+    assert [warning for warning in form.warnings if "outside" in warning] == []

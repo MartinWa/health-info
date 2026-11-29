@@ -1,6 +1,8 @@
 """Shared configuration; installation values belong in the private environment."""
 
+import logging
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -46,6 +48,7 @@ INSTALLED_APPS = [
     "records.apps.RecordsConfig",
 ]
 MIDDLEWARE = [
+    "records.middleware.RequestLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "records.middleware.ApiGuardMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -56,6 +59,7 @@ MIDDLEWARE = [
     "records.middleware.AccountTimezoneMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "records.middleware.ContentSecurityPolicyMiddleware",
 ]
 ROOT_URLCONF = "health_info.urls"
 WSGI_APPLICATION = "health_info.wsgi.application"
@@ -114,9 +118,53 @@ SECURE_REFERRER_POLICY = "same-origin"
 MIGRATE_ON_START = env_bool("HEALTH_INFO_MIGRATE_ON_START", True)
 MIGRATION_LOCK_TIMEOUT = 300
 APP_VERSION = os.environ.get("HEALTH_INFO_VERSION", "development").strip() or "development"
+
+
+class NeedsTraceback(logging.Filter):
+    """A handled 500 is a status line only: the middleware already logged it, once."""
+
+    def filter(self, record):
+        return record.exc_info is not None
+
+
+class NoQueryString(logging.Filter):
+    """A query string never reaches a log line: filters and searches carry health terms."""
+
+    def filter(self, record):
+        message = record.getMessage()
+        if "?" in message:
+            record.msg = re.sub(r"\?\S*", "", message)
+            record.args = ()
+        return True
+
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "formatters": {"concise": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "filters": {
+        "needs_traceback": {"()": f"{__name__}.NeedsTraceback"},
+        "no_query_string": {"()": f"{__name__}.NoQueryString"},
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "concise",
+            "filters": ["no_query_string"],
+        }
+    },
     "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        # The middleware is the single access line.
+        "records.request": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # runserver writes the whole request line, query string included. Silenced.
+        "django.server": {"handlers": [], "level": "CRITICAL", "propagate": False},
+        # A 4xx already has its access line; a 5xx keeps its traceback.
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "filters": ["needs_traceback"],
+            "propagate": False,
+        },
+    },
 }

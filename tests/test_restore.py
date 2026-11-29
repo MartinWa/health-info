@@ -1,19 +1,24 @@
 """Restore: a verified backup becomes a data directory, or nothing is left behind."""
 
 import contextlib
+import hashlib
 import io
 import json
 import sqlite3
 
 import pytest
+from django.apps import apps
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 from django.test.utils import setup_databases, teardown_databases
+from django.utils import timezone
 
 from records import backup
+from records import models as M
 from records.management.commands import restore_health_info as restore_command
 
 
@@ -257,3 +262,39 @@ def test_the_lock_is_released_last(tmp_path):
 
     assert backup.DATABASE_FILE not in lock.remaining
     assert destination.is_dir()
+
+
+def canonical_hash(database):
+    """Every row of every health table, in a fixed order, as one hash."""
+    digest = hashlib.sha256()
+    models = sorted(
+        (model for model in apps.get_models() if model._meta.app_label == "records"),
+        key=lambda model: model._meta.label,
+    )
+    with contextlib.closing(backup.connect(database)) as probe:
+        for model in models:
+            columns = [field.column for field in model._meta.concrete_fields]
+            rows = probe.execute(
+                f"select {', '.join(columns)} from {model._meta.db_table}"
+                f" order by {model._meta.pk.column}"
+            ).fetchall()
+            digest.update(f"{model._meta.label}{columns}{rows}".encode())
+    return digest.hexdigest()
+
+
+def test_the_restored_copy_holds_the_same_rows_in_the_same_order(tmp_path, live):
+    owner, _ = get_user_model().objects.get_or_create(username="restore-canonical")
+    M.Note._default_manager.create(user=owner, at=timezone.now(), body="canonical-hash")
+    M.Allergy._default_manager.create(user=owner, substance="canonical-allergy")
+    taken = tmp_path / "backups" / "2026-11-24T0310"
+    taken.parent.mkdir()
+    call_command("backup_health_info", str(taken))
+    destination = tmp_path / "restored"
+
+    call_command("restore_health_info", str(taken), str(destination))
+
+    copied = destination / backup.DATABASE_FILE
+    source_database = taken / backup.DATABASE_FILE
+    assert backup.counts(copied) == backup.counts(source_database)
+    assert backup.counts(copied)["records.Note"] >= 1
+    assert canonical_hash(copied) == canonical_hash(source_database)

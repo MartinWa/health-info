@@ -634,6 +634,36 @@ def resource_views(slug, config):
 RESOURCE_VIEWS = {slug: resource_views(slug, config) for slug, config in RESOURCES.items()}
 
 
+class MeasurementCreate(RecordCreate):
+    """/measurements/new, with ?metric=blood_pressure opening the panel form."""
+
+    model = M.Measurement
+    form_class = F.MeasurementForm
+    title = "Add measurement"
+    success_url_name = "records:measurements_detail"
+    cancel_url_name = "records:measurements_list"
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["fixed_metric"] = self._panel_quick().code if self._panel_quick() else None
+        return kwargs
+
+    def get_initial(self):
+        initial = super().get_initial()
+        metric = self._panel_quick()
+        if metric is not None:
+            initial["metric"] = metric.code
+        return initial
+
+    def _panel_quick(self):
+        """The panel metric named by ?metric=, which is how the quick path opens this form."""
+        metric = R.METRICS.get(self.request.GET.get("metric", ""))
+        return metric if metric is not None and metric.use == frozenset({"panel"}) else None
+
+
+RESOURCE_VIEWS["measurements"]["new"] = MeasurementCreate.as_view()
+
+
 # --- Labs: one panel page per panel, analytes added in a single form --------------------
 
 
@@ -964,9 +994,14 @@ def set_domain_state(request, domain):
     state = request.POST.get("state")
     if state not in ("unknown", "none"):
         raise Http404
-    M.DomainState._default_manager.update_or_create(
-        user=request.user, domain=domain, defaults={"state": state}
-    )
+    with transaction.atomic():
+        # A row written since the page loaded wins: an explicit state beside a record is a lie
+        # that only surfaces when the last row is deleted.
+        if M.domain_state(request.user, domain) == "present":
+            return see_other(reverse(url_name))
+        M.DomainState._default_manager.update_or_create(
+            user=request.user, domain=domain, defaults={"state": state}
+        )
     audit(request.user, "domain_state", "records.DomainState", detail={"state": state})
     return see_other(reverse(url_name))
 

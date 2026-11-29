@@ -11,7 +11,7 @@
     <form method="post" class="actions">
       {% csrf_token %}
       <button class="button danger" type="submit">Delete</button>
-      <a class="button quiet" href="javascript:history.back()">Cancel</a>
+      <button class="button quiet" type="button" data-back>Cancel</button>
     </form>
   </div>
 {% endblock %}

@@ -22,7 +22,73 @@ class LocalDateTimeInput(forms.DateTimeInput):
         super().__init__(attrs, format="%Y-%m-%dT%H:%M")
 
 
-class OwnerForm(forms.ModelForm):
+def _without_values(error):
+    """Django's own messages that interpolate the refused value lose it, keeping their code.
+
+    A message that names no value, e.g. "Enter a whole number.", is left exactly as it is.
+    """
+    if not isinstance(error, ValidationError):
+        return error
+    if hasattr(error, "error_dict"):
+        return ValidationError(
+            {
+                name: [_safe_message(item) for item in errors]
+                for name, errors in error.error_dict.items()
+            }
+        )
+    return ValidationError([_safe_message(item) for item in error.error_list])
+
+
+def _renderings(value):
+    """The ways one param can appear once the message is formatted."""
+    forms = {str(value)}
+    isoformat = getattr(value, "isoformat", None)
+    if isoformat is not None:
+        forms.add(isoformat())
+    return forms
+
+
+def _safe_message(error):
+    text = str(error)
+    echoed = [
+        form
+        for value in (error.params or {}).values()
+        if value not in (None, "", [], {})
+        for form in _renderings(value)
+        if form
+    ]
+    if error.code in R.SAFE_MESSAGES and any(value in text for value in echoed):
+        return ValidationError(R.SAFE_MESSAGES[error.code], code=error.code)
+    return error
+
+
+class SafeErrors:
+    """Shared by every UI form, so no answer shows a refused value back."""
+
+    def add_error(self, field, error):
+        super().add_error(field, _without_values(error))
+        if field:
+            self._forget(field)
+        # _post_clean hands the whole error dict to add_error(None, …): its keys are the fields.
+        for name in getattr(error, "error_dict", ()):
+            self._forget(name)
+
+    def _forget(self, field):
+        """A refused value goes too: the widget reads this copy, so it renders empty.
+
+        A formset row posts under its own prefix, so `analyte-0-value` is blanked as well.
+        """
+        if not field or not self.is_bound:
+            return
+        if not getattr(self, "_forgotten", False):
+            self.data = self.data.copy()
+            self._forgotten = True
+        for key in (self.add_prefix(field), field):
+            if key in self.data:
+                self.data[key] = ""
+
+
+class OwnerForm(SafeErrors, forms.ModelForm):
     """Every form knows its owner, so related choices never cross accounts."""
 
     def __init__(self, *args, user, **kwargs):
@@ -345,7 +411,10 @@ class MedicationForm(OwnerForm):
         try:
             schedule = self.build_schedule()
         except ValidationError as exc:
-            self.add_error("schedule_type", exc.messages[0])
+            # validate_schedule names the field to correct; only a structural refusal (an unknown
+            # type, an unreadable shape) has no field, and it keeps the schedule type.
+            code = exc.error_list[0].code if exc.error_list else ""
+            self.add_error(code if code in self.fields else "schedule_type", exc.messages[0])
             return cleaned
         previous_schedule = self.instance.schedule if self.instance.pk else {}
         previous_strength = self.instance.strength if self.instance.pk else None
@@ -460,7 +529,7 @@ class LabForm(OwnerForm):
         help_texts = {"collected_at": "The panel is the rows with this name and collection time."}
 
 
-class LabPanelForm(forms.Form):
+class LabPanelForm(SafeErrors, forms.Form):
     """Panel-level fields of a new panel; the analyte rows come from a formset."""
 
     panel = forms.CharField(max_length=100)
@@ -479,7 +548,7 @@ class LabPanelForm(forms.Form):
         self.fields["collected_at"].widget = LocalDateTimeInput(attrs={"class": "input"})
 
 
-class LabAnalyteForm(forms.ModelForm):
+class LabAnalyteForm(SafeErrors, forms.ModelForm):
     """One analyte row; the view supplies owner, panel and collected_at."""
 
     class Meta:
@@ -493,6 +562,10 @@ class LabAnalyteForm(forms.ModelForm):
             field.widget.attrs.setdefault("class", "input")
             if isinstance(field, forms.DecimalField):
                 field.widget.attrs.setdefault("inputmode", "decimal")
+
+
+# The two numbers of a panel are typed into fields named after the component's metric.
+FIELD_OF = {"systolic_bp": "systolic", "diastolic_bp": "diastolic"}
 
 
 class MeasurementForm(OwnerForm):
@@ -522,9 +595,24 @@ class MeasurementForm(OwnerForm):
         fields = ["metric", "value", "at", "posture", "side", "fasted", "device", "note"]
         labels = {"value": "Value", "side": "Arm"}
 
-    def __init__(self, *args, user, **kwargs):
+    def __init__(self, *args, user, fixed_metric=None, **kwargs):
         super().__init__(*args, user=user, **kwargs)
         self.warnings = []
+        self.panel_quick = fixed_metric is not None
+        # Which metrics are panels, for the script that drops the number box they cannot use.
+        self.fields["metric"].widget.attrs["data-panel-metrics"] = " ".join(
+            code for code, metric in R.METRICS.items() if metric.use == frozenset({"panel"})
+        )
+        self.fixed_metric = fixed_metric
+        if self.panel_quick:
+            # The quick path is blood pressure only: the metric cannot disagree with the layout,
+            # and a panel has no single value, so that box is not offered at all.
+            self.fields["metric"].widget = forms.HiddenInput()
+            self.fields["metric"].required = False
+            self.initial.setdefault("metric", fixed_metric)
+            self.fixed_metric_label = R.METRICS[fixed_metric].display
+            self.fields.pop("value", None)
+            self.order_fields(["metric", "systolic", "diastolic"])
         # Read before binding: _post_clean overwrites instance.metric with the new choice.
         self._editing_panel = bool(self.instance.pk and self.instance.is_panel)
         if self._editing_panel and not self.is_bound:
@@ -538,7 +626,18 @@ class MeasurementForm(OwnerForm):
             # matches it and the stale-minute check below can fire.
             self.initial["at_default"] = self.fields["at"].widget.format_value(self.initial["at"])
 
+    def _range(self, field, metric, value):
+        """A refused range is about one field, so its message and blanking land on that field."""
+        try:
+            return R.check_value(metric, value)
+        except ValidationError as error:
+            self.add_error(field, error)
+            return []
+
     def clean_metric(self):
+        if self.fixed_metric:
+            # A posted metric is not honoured on the fixed path: the page is blood pressure.
+            return self.fixed_metric
         return R.resolve_metric(self.cleaned_data["metric"]).code
 
     def clean(self):
@@ -556,11 +655,11 @@ class MeasurementForm(OwnerForm):
         }
         value = cleaned.get("value")
         # A zero is a reading, not an empty field, so it takes the range check too.
-        self.warnings = R.check_value(metric, value) if value is not None else []
+        self.warnings = self._range("value", metric, value) if value is not None else []
         self.warnings += [
             warning
             for code, number in entered.items()
-            for warning in R.check_value(R.METRICS[code], number)
+            for warning in self._range(FIELD_OF[code], R.METRICS[code], number)
         ]
         if "panel" in metric.use:
             if value is not None:
@@ -652,6 +751,7 @@ class CheckinForm(OwnerForm):
                 choices=[(value, str(value)) for value in range(1, 6)],
                 coerce=int,
                 required=False,
+                empty_value=None,
                 widget=forms.RadioSelect,
                 label=f"{name.replace('_', ' ').capitalize()} (1 {low}, 5 {high})",
             )
@@ -714,7 +814,7 @@ class MemoryCorrectionForm(MemoryForm):
         return M.supersede(old, self.instance)
 
 
-class TokenForm(forms.Form):
+class TokenForm(SafeErrors, forms.Form):
     name = forms.CharField(max_length=100, help_text="Where this token is used, e.g. health-mcp.")
     expires_at = forms.DateTimeField(
         required=False,

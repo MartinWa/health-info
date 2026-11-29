@@ -10,6 +10,15 @@
     </div>
   </div>
 
+  <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="Is this recorded?">
+    {% csrf_token %}
+    {% if state != "present" %}
+      <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>Not asked yet</button>
+      <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>None</button>
+    {% endif %}
+    <a class="tap" href="{% url 'records:labs_new' %}"{% if state == "present" %} aria-current="true"{% endif %}>Yes…</a>
+  </form>
+
   {% if panels %}
     <div class="table-wrap">
       <table class="records">
@@ -31,11 +40,6 @@
     {% include "records/pager.html" %}
   {% else %}
     <div class="card">
-      <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="Is this recorded?">
-        {% csrf_token %}
-        <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>Not asked yet</button>
-        <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>None</button>
-      </form>
       <p class="empty">No lab results yet.</p>
       <div class="actions"><a class="button" href="{% url 'records:labs_new' %}">Add the first panel</a></div>
     </div>

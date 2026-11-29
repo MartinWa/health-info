@@ -10,12 +10,17 @@
     </div>
   </div>
 
-  {% if domain and not rows %}
-    <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="Is this recorded?">
-      {% csrf_token %}
-      <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>Not asked yet</button>
-      <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>None</button>
-    </form>
+  {% if domain %}
+    {% if state != "present" or new_url %}
+      <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="Is this recorded?">
+        {% csrf_token %}
+        {% if state != "present" %}
+          <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>Not asked yet</button>
+          <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>None</button>
+        {% endif %}
+        {% if new_url %}<a class="tap" href="{{ new_url }}"{% if state == "present" %} aria-current="true"{% endif %}>Yes…</a>{% endif %}
+      </form>
+    {% endif %}
   {% endif %}
 
   <nav class="filters" aria-label="Filter by source">

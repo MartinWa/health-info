@@ -1,4 +1,5 @@
-// Two client guards: a double-tap guard on dose rows and a dirty-form prompt.
+// Client guards: a double-tap guard on dose rows, a back button, the panel metric's fields
+// and a dirty-form prompt.
 document.addEventListener("DOMContentLoaded", () => {
   // One tap logs a dose; a second tap while the first post is in flight is dropped.
   document.querySelectorAll("form[data-once]").forEach((form) => {
@@ -14,6 +15,28 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("form[data-once]").forEach((form) => {
       delete form.dataset.submitting;
     });
+  });
+
+  // "Back" and "Cancel" go one page back; a javascript: href would need an inline script.
+  document.querySelectorAll("[data-back]").forEach((button) => {
+    button.addEventListener("click", () => history.back());
+  });
+
+  // A panel metric has no value of its own: its number box is hidden and left out of the
+  // POST. The server still rejects a value sent for a panel.
+  document.querySelectorAll("select[data-panel-metrics]").forEach((select) => {
+    const scope = select.closest("form") || document;
+    const value = scope.querySelector("[name=value]");
+    if (!value) return;
+    const row = value.closest(".field") || value;
+    const panels = select.dataset.panelMetrics.split(" ");
+    const sync = () => {
+      const panel = panels.includes(select.value);
+      row.hidden = panel;
+      value.disabled = panel;
+    };
+    select.addEventListener("change", sync);
+    sync();
   });
 
   // Dirty-form guard: leaving a half-filled form asks first.

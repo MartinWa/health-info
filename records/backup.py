@@ -76,10 +76,20 @@ def check_copy(database):
         raise BackupError(f"the copy fails foreign_key_check: {len(broken)} broken references")
 
 
+def image_digest():
+    """The pinned digest: the explicit variable, else the one inside the image reference."""
+    explicit = os.environ.get("HEALTH_INFO_IMAGE_DIGEST", "")
+    if explicit:
+        return explicit
+    # A reference pinned as image@sha256:… names the digest it was pulled by.
+    return os.environ.get("HEALTH_INFO_IMAGE", "").partition("@")[2]
+
+
 def write_manifest(directory, database):
     manifest = {
         "app_version": settings.APP_VERSION,
         "image": os.environ.get("HEALTH_INFO_IMAGE", ""),
+        "image_digest": image_digest(),
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "database": {
             "file": DATABASE_FILE,

@@ -1,20 +1,36 @@
 """UI smoke: the survival surfaces, the segmented state control, no echoed values."""
 
+import logging
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
 from records import registries as R
+from records import views as V
 
 
 def at(day="2026-11-02", hour=8, minute=0):
     return f"{day}T{hour:02d}:{minute:02d}"
+
+
+def capture_logs(caplog):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.INFO, logger="records.request")
+
+
+def field_block(body, name):
+    """The rendered block of one field, so a refusal is found where it belongs."""
+    blocks = body.split('<div class="field')[1:]
+    return next(
+        (block for block in blocks if f'name="{name}"' in block or f'id="id_{name}"' in block), ""
+    )
 
 
 def blood_pressure(**overrides):
@@ -403,3 +419,407 @@ def test_a_missing_measurement_time_is_a_field_error(user, logged_in):
     assert response.status_code == 200
     assert 'class="field invalid"' in response.content.decode()
     assert not M.Measurement._default_manager.filter(user=user).exists()
+
+
+def test_a_list_with_no_rows_offers_all_three_states(user, logged_in):
+    body = logged_in.get(reverse("records:conditions_list")).content.decode()
+    assert "Not asked yet" in body
+    assert 'value="none"' in body
+    assert "Yes…" in body
+    # Yes… is the new-record form for this domain, not a fourth state to post.
+    assert re.search(
+        rf'<a class="tap" href="{re.escape(reverse("records:conditions_new"))}"', body
+    ), body
+
+
+def test_present_is_not_a_state_a_form_can_post(user, logged_in):
+    response = logged_in.post(reverse("records:state", args=["conditions"]), {"state": "present"})
+    assert response.status_code == 404
+    assert M.domain_state(user, "conditions") == "unknown"
+
+
+def test_the_quick_page_links_to_the_blood_pressure_panel(logged_in):
+    body = logged_in.get(reverse("records:quick")).content.decode()
+    assert re.search(
+        rf'href="{re.escape(reverse("records:measurements_new"))}\?metric=blood_pressure"', body
+    ), body
+
+
+def test_the_metric_parameter_fixes_the_panel_without_a_select(user, logged_in):
+    page = logged_in.get(reverse("records:measurements_new") + "?metric=blood_pressure")
+    form = record_form(page.content.decode())
+
+    assert re.search(r'<input type="hidden" name="metric" value="blood_pressure"', form)
+    assert not re.search(r'<select[^>]*name="metric"', form)
+    assert 'name="value"' not in form
+    assert "Blood pressure" in page.content.decode()
+
+    # A metric posted against the fixed path is not honoured, and neither is a single value.
+    saved = logged_in.post(
+        reverse("records:measurements_new") + "?metric=blood_pressure",
+        {
+            "metric": "body_weight",
+            "value": "82.5",
+            "systolic": "120",
+            "diastolic": "80",
+            "at": at(),
+        },
+    )
+
+    assert saved.status_code == 303
+    stored = M.Measurement._default_manager.filter(user=user)
+    assert not stored.filter(metric="body_weight").exists()
+    panel = stored.get(metric="blood_pressure")
+    assert (panel.value, panel.components.count()) == (None, 2)
+
+
+def test_blood_pressure_takes_two_requests_from_the_quick_page(user, logged_in):
+    """Tile, two numbers, Save: three interactions and no page in between."""
+    quick = logged_in.get(reverse("records:quick")).content.decode()
+    href = re.search(
+        rf'href="({re.escape(reverse("records:measurements_new"))}\?metric=blood_pressure)"', quick
+    ).group(1)
+
+    form = logged_in.get(href)
+    assert [name for name in ("systolic", "diastolic") if f'name="{name}"' in form.content.decode()]
+
+    saved = logged_in.post(href.split("?")[0], blood_pressure())
+
+    assert saved.status_code == 303
+    panel = M.Measurement._default_manager.get(user=user, metric="blood_pressure")
+    assert panel.components.count() == 2
+    assert M.Measurement._default_manager.filter(user=user).count() == 3
+
+
+def test_the_panel_and_its_two_numbers_land_in_one_transaction(monkeypatch, user, logged_in):
+    depth = len(connection.savepoint_ids)
+    seen = []
+    save = M.Measurement.save
+
+    def watched(self, *args, **kwargs):
+        seen.append(len(connection.savepoint_ids))
+        return save(self, *args, **kwargs)
+
+    monkeypatch.setattr(M.Measurement, "save", watched)
+    response = logged_in.post(reverse("records:measurements_new"), blood_pressure())
+
+    assert response.status_code == 303
+    assert len(seen) == 3  # the panel and its two components
+    assert len(set(seen)) == 1 and seen[0] > depth
+
+
+SLICE_TWO = {
+    "conditions": (
+        {
+            "name": "Asthma",
+            "since_precision": "day",
+            "status": "active",
+            "verification_status": "confirmed",
+        },
+        "Asthma",
+    ),
+    "injuries": (
+        {
+            "area": "knee",
+            "side": "left",
+            "since_precision": "day",
+            "status": "active",
+            "verification_status": "confirmed",
+        },
+        "knee",
+    ),
+    "allergies": ({"substance": "Pollen", "type": "allergy"}, "Pollen"),
+    "medications": (
+        {
+            "kind": "medication",
+            "substance": "Candesartan",
+            "schedule_type": "daily",
+            "times": "08:00",
+        },
+        "Candesartan",
+    ),
+    "practitioners": ({"name": "Dr Vega"}, "Dr Vega"),
+    "appointments": (
+        {"at": at(), "status": "planned", "practitioner_name": "Dr Vega"},
+        "Dr Vega",
+    ),
+    "vaccinations": (
+        {"vaccine": "Influenza", "status": "completed", "at": "2026-11-02"},
+        "Influenza",
+    ),
+}
+
+
+@pytest.mark.parametrize("slug", sorted(SLICE_TWO))
+def test_a_medical_context_record_lists_saves_renders_and_stays_private(
+    slug, user, logged_in, other_client
+):
+    payload, text = SLICE_TWO[slug]
+
+    created = logged_in.post(reverse(f"records:{slug}_new"), payload)
+
+    assert created.status_code == 303, created.content[:500]
+    row = V.RESOURCES[slug]["model"]._default_manager.get(user=user)
+    listed = logged_in.get(reverse(f"records:{slug}_list")).content.decode()
+    assert text.lower() in listed.lower()
+    detail = logged_in.get(reverse(f"records:{slug}_detail", args=[row.pk]))
+    assert detail.status_code == 200
+    assert text.lower() in detail.content.decode().lower()
+    assert other_client.get(reverse(f"records:{slug}_detail", args=[row.pk])).status_code == 404
+
+
+def test_the_medication_form_carries_the_whole_schedule_builder(user, logged_in):
+    body = logged_in.get(reverse("records:medications_new")).content.decode()
+    for name in (
+        "schedule_type",
+        "times",
+        "every_days",
+        "days_of_week",
+        "on_days",
+        "off_days",
+        "max_per_day",
+        "with_food",
+    ):
+        assert f'name="{name}"' in body, name
+
+    response = logged_in.post(
+        reverse("records:medications_new"),
+        {
+            "kind": "medication",
+            "substance": "Candesartan",
+            "schedule_type": "weekly",
+            "days_of_week": "1,4",
+            "times": "08:00",
+        },
+    )
+
+    assert response.status_code == 303
+    assert M.Medication._default_manager.get(user=user).schedule == {
+        "type": "weekly",
+        "days_of_week": [1, 4],
+        "times": ["08:00"],
+    }
+
+
+def test_a_present_domain_drops_the_two_state_buttons_and_keeps_yes(user, logged_in):
+    M.Allergy._default_manager.create(user=user, substance="Pollen", source="owner")
+
+    response = logged_in.get(reverse("records:allergies_list") + "?source=client")
+
+    body = response.content.decode()
+    assert M.domain_state(user, "allergies") == "present"
+    assert response.context["rows"] == []  # the filter empties the table
+    assert "Not asked yet" not in body
+    assert 'value="none"' not in body
+    assert re.search(
+        rf'<a class="tap" href="{re.escape(reverse("records:allergies_new"))}"', body
+    ), body
+
+
+def record_form(body):
+    """The record form's own markup, so the header's sign-out form is never counted."""
+    start = body.index('<form method="post" class="record-form')
+    return body[start : body.index("</form>", start)]
+
+
+def test_the_quick_panel_puts_the_two_readings_and_save_first(logged_in):
+    form = record_form(
+        logged_in.get(
+            reverse("records:measurements_new") + "?metric=blood_pressure"
+        ).content.decode()
+    )
+
+    assert 'name="value"' not in form  # a panel has no single value to offer
+    order = [
+        form.index(f'name="{name}"')
+        for name in ("systolic", "diastolic", "at", "posture", "side", "fasted", "device", "note")
+    ]
+    assert order == sorted(order), order
+    assert form.count('type="submit"') == 1
+    save = form.index('type="submit"')
+    assert form.index('name="diastolic"') < save < form.index('name="at"')
+
+
+def test_the_plain_measurement_form_keeps_its_own_order(logged_in):
+    form = record_form(logged_in.get(reverse("records:measurements_new")).content.decode())
+
+    order = [
+        form.index(f'name="{name}"')
+        for name in ("metric", "value", "at", "posture", "side", "fasted", "device", "note")
+    ]
+    assert order == sorted(order), order
+    # The panel reorder belongs to the quick path alone.
+    assert form.index('name="note"') < form.index('name="systolic"')
+    assert form.count('type="submit"') == 1
+
+
+@pytest.mark.parametrize("state", ["unknown", "none"])
+def test_a_record_written_after_the_page_load_wins_over_the_state(state, user, logged_in):
+    url = reverse("records:state", args=["allergies"])
+    page = logged_in.get(reverse("records:allergies_list"))
+    assert "Not asked yet" in page.content.decode()  # the page said the domain was unasked
+    M.Allergy._default_manager.create(user=user, substance="Pollen")
+
+    response = logged_in.post(url, {"state": state})
+
+    assert response.status_code == 303
+    assert M.domain_state(user, "allergies") == "present"
+    assert not M.DomainState._default_manager.filter(user=user, domain="allergies").exists()
+    assert not M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
+
+
+@pytest.mark.parametrize("state", ["unknown", "none"])
+def test_an_unasked_domain_still_stores_the_state_it_was_given(state, user, logged_in):
+    response = logged_in.post(reverse("records:state", args=["allergies"]), {"state": state})
+
+    assert response.status_code == 303
+    assert M.domain_state(user, "allergies") == state
+    assert M.DomainState._default_manager.get(user=user, domain="allergies").state == state
+    assert M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
+
+
+def test_the_labs_list_states_its_own_domain_and_points_at_the_new_panel(user, logged_in):
+    unknown = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert "Not asked yet" in unknown
+    assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', unknown), (
+        unknown
+    )
+
+    M.Lab._default_manager.create(
+        user=user, panel="Lipids", analyte="LDL", value=2.5, collected_at=timezone.now()
+    )
+    present = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert "Not asked yet" not in present
+    assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', present)
+
+
+def test_a_refused_time_keeps_the_weekly_schedule_and_lands_on_the_times_field(
+    user, logged_in, caplog
+):
+    capture_logs(caplog)
+    refused = "25:99"
+
+    response = logged_in.post(
+        reverse("records:medications_new"),
+        {
+            "kind": "medication",
+            "substance": "Candesartan",
+            "schedule_type": "weekly",
+            "days_of_week": "1,4",
+            "times": refused,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert re.search(r'<option value="weekly" selected', body)
+    assert re.search(r'name="days_of_week"[^>]*value="1,4"', body)
+    assert not re.search(r'name="times"[^>]*value="', body)
+    assert "Times are 24-hour HH:MM values." in field_block(body, "times")
+    assert refused not in body
+    assert refused not in " ".join(f"{name}: {value}" for name, value in response.headers.items())
+    assert [
+        record.getMessage() for record in caplog.records if refused in record.getMessage()
+    ] == []
+    assert not M.Medication._default_manager.filter(user=user).exists()
+
+
+def test_the_corrected_time_saves_the_schedule_it_was_given(user, logged_in):
+    response = logged_in.post(
+        reverse("records:medications_new"),
+        {
+            "kind": "medication",
+            "substance": "Candesartan",
+            "schedule_type": "weekly",
+            "days_of_week": "1,4",
+            "times": "07:30",
+        },
+    )
+
+    assert response.status_code == 303
+    assert M.Medication._default_manager.get(user=user).schedule == {
+        "type": "weekly",
+        "days_of_week": [1, 4],
+        "times": ["07:30"],
+    }
+
+
+SHAPES = (
+    {
+        "name": "interval without every_days",
+        "bad": {"schedule_type": "interval", "times": "08:00"},
+        "field": "every_days",
+        "message": "needs every_days",
+        "fixed": {"every_days": "14", "times": "08:00"},
+        "schedule": {"type": "interval", "every_days": 14, "times": ["08:00"]},
+    },
+    {
+        "name": "weekly with a bad weekday",
+        "bad": {"schedule_type": "weekly", "days_of_week": "9,10", "times": "08:00"},
+        "field": "days_of_week",
+        "message": "ISO numbers 1 to 7",
+        "refused": "9,10",
+        "fixed": {"days_of_week": "1,4", "times": "08:00"},
+        "schedule": {"type": "weekly", "days_of_week": [1, 4], "times": ["08:00"]},
+    },
+    {
+        "name": "cycle without off_days",
+        "bad": {"schedule_type": "cycle", "on_days": "5"},
+        "field": "off_days",
+        "message": "needs off_days",
+        "fixed": {"on_days": "5", "off_days": "2"},
+        "schedule": {"type": "cycle", "on_days": 5, "off_days": 2},
+    },
+    {
+        "name": "cycle without on_days",
+        "bad": {"schedule_type": "cycle", "off_days": "2"},
+        "field": "on_days",
+        "message": "needs on_days",
+        "fixed": {"on_days": "5", "off_days": "2"},
+        "schedule": {"type": "cycle", "on_days": 5, "off_days": 2},
+    },
+    {
+        "name": "prn without max_per_day",
+        "bad": {"schedule_type": "prn"},
+        "field": "max_per_day",
+        "message": "needs max_per_day",
+        "fixed": {"max_per_day": "2"},
+        "schedule": {"type": "prn", "max_per_day": 2},
+    },
+)
+
+
+@pytest.mark.parametrize("case", SHAPES, ids=[case["name"] for case in SHAPES])
+def test_a_schedule_shape_refusal_lands_on_its_own_field(case, user, logged_in, caplog):
+    """Each shape names the field to correct, and the type the owner chose survives.
+
+    The registry refuses these fields only when the value is absent - the form's own bounds are
+    the same - so a missing value is the case, and the field it names renders blank.
+    """
+    capture_logs(caplog)
+    refused = case.get("refused", "")
+    payload = {"kind": "medication", "substance": "Candesartan", **case["bad"]}
+
+    response = logged_in.post(reverse("records:medications_new"), payload)
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    block = field_block(body, case["field"])
+    assert case["message"] in block, block[:300]
+    assert "invalid" in block.split(">", 1)[0], block[:200]
+    assert not re.search(rf'name="{case["field"]}"[^>]*value="', block)
+    assert re.search(rf'<option value="{case["bad"]["schedule_type"]}" selected', body)
+    if refused:
+        headers = " ".join(f"{name}: {value}" for name, value in response.headers.items())
+        assert refused not in body
+        assert refused not in headers
+        assert refused not in "".join(record.getMessage() for record in caplog.records)
+    assert not M.Medication._default_manager.filter(user=user).exists()
+
+    retry = logged_in.post(
+        reverse("records:medications_new"),
+        {"kind": "medication", "substance": "Candesartan", **case["bad"], **case["fixed"]},
+    )
+
+    assert retry.status_code == 303
+    assert M.Medication._default_manager.get(user=user).schedule == case["schedule"]

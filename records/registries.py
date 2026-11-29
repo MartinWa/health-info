@@ -14,6 +14,14 @@ from django.core.exceptions import ValidationError
 
 REGISTRY_VERSION = 1
 
+# Codes whose Django message interpolates the refused value; the API and the UI swap in the
+# text instead, so a value never comes back in an error.
+SAFE_MESSAGES = {
+    "invalid_choice": "Unknown value.",
+    "invalid": "Invalid value.",
+    "ambiguous_timezone": "That time does not exist in the account time zone, or occurs twice.",
+}
+
 
 def choices(values):
     """(code, label) pairs, so one tuple feeds models, forms and templates."""
@@ -317,10 +325,10 @@ METRICS = {
             (40, 250),
             (10, 300),
             ("log", "goal"),
-            "healthinfo",
+            "health-info",
             contexts=("fasted",),
         ),
-        _metric("blood_pressure", "", 0, None, None, ("panel",), "healthinfo"),
+        _metric("blood_pressure", "", 0, None, None, ("panel",), "health-info"),
         _metric(
             "systolic_bp",
             "mm[Hg]",
@@ -328,7 +336,7 @@ METRICS = {
             (50, 260),
             (20, 400),
             ("log",),
-            "healthinfo",
+            "health-info",
             paired="diastolic_bp",
             contexts=("posture", "side"),
         ),
@@ -339,11 +347,11 @@ METRICS = {
             (20, 160),
             (5, 250),
             ("log",),
-            "healthinfo",
+            "health-info",
             paired="systolic_bp",
             contexts=("posture", "side"),
         ),
-        _metric("pulse", "/min", 0, (25, 250), (10, 350), ("log",), "healthinfo"),
+        _metric("pulse", "/min", 0, (25, 250), (10, 350), ("log",), "health-info"),
         _metric(
             "body_fat_pct", "%", 1, (2, 70), (0.5, 85), ("log", "goal"), "external:open_wearables"
         ),
@@ -428,37 +436,47 @@ def validate_schedule(data):
     if kind == "interval":
         every = data.get("every_days")
         if not isinstance(every, int) or isinstance(every, bool) or not 1 <= every <= 365:
-            raise ValidationError("An interval schedule needs every_days between 1 and 365.")
+            raise ValidationError(
+                "An interval schedule needs every_days between 1 and 365.", code="every_days"
+            )
         schedule["every_days"] = every
     elif kind == "weekly":
         days = data.get("days_of_week")
         if not isinstance(days, list) or not days:
-            raise ValidationError("A weekly schedule needs at least one weekday.")
+            raise ValidationError(
+                "A weekly schedule needs at least one weekday.", code="days_of_week"
+            )
         if any(
             not isinstance(day, int) or isinstance(day, bool) or not 1 <= day <= 7 for day in days
         ):
-            raise ValidationError("Weekdays are ISO numbers 1 to 7.")
+            raise ValidationError("Weekdays are ISO numbers 1 to 7.", code="days_of_week")
         schedule["days_of_week"] = sorted(set(days))
     elif kind == "cycle":
         on_days = data.get("on_days")
         off_days = data.get("off_days")
         if not isinstance(on_days, int) or isinstance(on_days, bool) or not 1 <= on_days <= 365:
-            raise ValidationError("A cycle schedule needs on_days between 1 and 365.")
+            raise ValidationError(
+                "A cycle schedule needs on_days between 1 and 365.", code="on_days"
+            )
         if not isinstance(off_days, int) or isinstance(off_days, bool) or not 0 <= off_days <= 365:
-            raise ValidationError("A cycle schedule needs off_days between 0 and 365.")
+            raise ValidationError(
+                "A cycle schedule needs off_days between 0 and 365.", code="off_days"
+            )
         schedule["on_days"] = on_days
         schedule["off_days"] = off_days
     elif kind == "prn":
         limit = data.get("max_per_day")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 24:
-            raise ValidationError("A PRN schedule needs max_per_day between 1 and 24.")
+            raise ValidationError(
+                "A PRN schedule needs max_per_day between 1 and 24.", code="max_per_day"
+            )
         schedule["max_per_day"] = limit
     times = data.get("times")
     if times is not None:
         if not isinstance(times, list) or any(
             not isinstance(t, str) or not _TIME.match(t) for t in times
         ):
-            raise ValidationError("Times are 24-hour HH:MM values.")
+            raise ValidationError("Times are 24-hour HH:MM values.", code="times")
         schedule["times"] = sorted(set(times))
     if "with_food" in data:
         schedule["with_food"] = _check_member(data["with_food"], WITH_FOOD, "with_food value")

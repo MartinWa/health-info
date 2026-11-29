@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import re
 import sqlite3
 
 import pytest
@@ -214,3 +215,111 @@ def test_prune_ignores_a_directory_without_a_valid_manifest(tmp_path):
     assert removed == []
     assert newer.exists()
     assert stranger.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_manifest_records_the_digest_the_image_was_pulled_by(tmp_path, monkeypatch):
+    destination = tmp_path / "2026-11-24T0310"
+    destination.mkdir()
+    database = destination / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    monkeypatch.setenv("HEALTH_INFO_IMAGE", "repo/app@sha256:2f9c0c1e")
+    monkeypatch.delenv("HEALTH_INFO_IMAGE_DIGEST", raising=False)
+
+    manifest = backup.write_manifest(destination, database)
+
+    assert manifest["image_digest"] == "sha256:2f9c0c1e"
+    assert {"app_version", "image", "image_digest", "created_at", "database", "counts"} <= set(
+        manifest
+    )
+    assert backup.verify(destination)["image_digest"] == "sha256:2f9c0c1e"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_explicit_digest_wins_over_the_one_in_the_reference(tmp_path, monkeypatch):
+    destination = tmp_path / "2026-11-24T0310"
+    destination.mkdir()
+    database = destination / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    monkeypatch.setenv("HEALTH_INFO_IMAGE", "repo/app@sha256:from-the-reference")
+    monkeypatch.setenv("HEALTH_INFO_IMAGE_DIGEST", "sha256:from-the-variable")
+
+    assert (
+        backup.write_manifest(destination, database)["image_digest"] == "sha256:from-the-variable"
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_plain_tag_records_no_digest(tmp_path, monkeypatch):
+    destination = tmp_path / "2026-11-24T0310"
+    destination.mkdir()
+    database = destination / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    monkeypatch.setenv("HEALTH_INFO_IMAGE", "health-info:local")
+    monkeypatch.delenv("HEALTH_INFO_IMAGE_DIGEST", raising=False)
+
+    backup.write_manifest(destination, database)
+
+    assert backup.verify(destination)["image_digest"] == ""
+
+
+@pytest.mark.django_db(transaction=True)
+def test_check_copy_rejects_a_copy_whose_foreign_keys_are_broken(tmp_path, user, make_row):
+    make_row("notes")
+    database = tmp_path / backup.DATABASE_FILE
+    backup.vacuum_into(database)
+    backup.check_copy(database)  # the copy of a healthy database passes both checks
+
+    # foreign_keys is off on a plain connection, so the orphan can land in the copy.
+    with contextlib.closing(sqlite3.connect(database)) as copy:
+        copy.execute("update records_note set user_id = 999999")
+        copy.commit()
+
+    with pytest.raises(backup.BackupError, match="foreign_key_check"):
+        backup.check_copy(database)
+
+
+def app_service(compose):
+    """The app service's own block: its key plus every line indented under it."""
+    match = re.search(r"^  app:[^\n]*\n((?:[ \t]+[^\n]*\n|\n)+)", compose, re.M)
+    assert match, "compose.yaml no longer has an app service"
+    return match.group(1)
+
+
+ENVIRONMENT = re.compile(r"^\s+environment:\n((?:\s{6,}[^\n]*\n)+)", re.M)
+
+
+def environment_of(block):
+    """The service's environment mapping, comments included, without its deeper keys."""
+    match = ENVIRONMENT.search(block)
+    assert match, block
+    return match.group(1)
+
+
+def test_the_app_container_is_given_the_image_so_the_manifest_can_name_it():
+    """The install's env file is not enough: a shell override must reach the container."""
+    block = app_service((settings.BASE_DIR / "compose.yaml").read_text(encoding="utf-8"))
+
+    assert re.search(r'^\s+image:\s*"\$\{HEALTH_INFO_IMAGE', block, re.M)
+    assert re.search(r"^\s+env_file:", block, re.M)
+    assert re.search(
+        r'^\s+HEALTH_INFO_IMAGE:\s*"\$\{HEALTH_INFO_IMAGE', environment_of(block), re.M
+    )
+
+
+def test_the_local_build_overlay_names_the_image_it_builds():
+    """An overlay that changes the image has to say so, or the manifest names another one.
+
+    A digest in the install's env file belongs to the published image: the overlay clears it,
+    so the local build records its own identity, while the base stack keeps the published one.
+    """
+    base = app_service((settings.BASE_DIR / "compose.yaml").read_text(encoding="utf-8"))
+    overlay = app_service(
+        (settings.BASE_DIR / "compose.local-build.yaml").read_text(encoding="utf-8")
+    )
+
+    assert not re.search(r"HEALTH_INFO_IMAGE_DIGEST", environment_of(base))
+    environment = environment_of(overlay)
+    assert re.search(r"^\s+image:\s*health-info:local", overlay, re.M)
+    assert re.search(r"^\s+HEALTH_INFO_IMAGE:\s*health-info:local\s*$", environment, re.M)
+    assert re.search(r'^\s+HEALTH_INFO_IMAGE_DIGEST:\s*""\s*$', environment, re.M)
