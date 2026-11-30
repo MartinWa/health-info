@@ -120,6 +120,24 @@ def test_the_limiter_is_five_failures_per_username_and_address_for_an_hour():
     assert settings.AXES_LOCKOUT_TEMPLATE == "records/lockout.html"
 
 
+def test_case_variants_of_one_account_are_one_attempt_record(client, user):
+    """Django matches a username case-insensitively, so the limiter has to as well."""
+    variants = ["alice", "Alice", "aLiCe", "ALICE", "alice"]
+
+    responses = [
+        client.post(reverse("login"), {"username": variant, "password": "wrong-password"})
+        for variant in variants
+    ]
+
+    # Five tries, not five per casing: the last one is already answered by the lockout.
+    assert [response.status_code for response in responses] == [200, 200, 200, 200, 429]
+    assert AccessAttempt.objects.count() == 1
+    assert AccessAttempt.objects.get().username == "alice"
+    # The pause holds whatever casing the right password arrives in.
+    right = client.post(reverse("login"), {"username": "ALiCe", "password": "alice-password-1"})
+    assert right.status_code == 429
+
+
 def test_the_forwarded_address_is_what_the_limiter_counts():
     assert settings.AXES_IPWARE_META_PRECEDENCE_ORDER == (
         "HTTP_X_FORWARDED_FOR",

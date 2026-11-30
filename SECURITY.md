@@ -32,9 +32,11 @@ for the default two weeks. Sign-in is limited by
 [django-axes](https://django-axes.readthedocs.io/): five wrong passwords for one username
 from one client address pause that pair for an hour, a paused attempt is answered with
 `429` and the app's own lockout page rather than the form, and a successful sign-in clears
-the count early. The record is a database row, so it is shared by every worker, survives a
-restart and is not lost when the container is replaced; the password is masked before
-anything is written. The counter keys on the client address the proxy forwards as well as
+the count early. The name is counted the way Django matches it — trimmed and lowercased —
+so `alice`, `Alice` and `aLiCe` share one count instead of getting five tries each. The
+record is a database row, so it is shared by every worker, survives a restart and is not
+lost when the container is replaced; the password is masked before anything is written. The
+counter keys on the client address the proxy forwards as well as
 the username — behind `compose.proxy-network.yaml` `REMOTE_ADDR` is the proxy for every
 visitor, so counting it alone would let one stranger's failures pause the owner's sign-in —
 which is why the app must stay behind that proxy: anything that can reach it directly can
@@ -71,9 +73,10 @@ as revoked instead of leaving it live. The README says how to
 [run it as a container](README.md#run-it-as-a-container), and how to
 [back up and restore](README.md#backup-and-restore).
 
-A sign-in pause lifts on its own after an hour. To lift one now, name the affected
-account (the service is `app` under `compose.yaml`, `web` under
-`compose.development.yaml`):
+A sign-in pause lifts on its own after an hour. To lift one now, name the affected account
+in lower case: that is the form the attempt row stores, so a mixed-case name matches
+nothing. The service is `app` under `compose.yaml` and `web` under
+`compose.development.yaml`:
 
 ```sh
 docker compose exec app python manage.py axes_reset_username alice

@@ -114,6 +114,20 @@ AUTHENTICATION_BACKENDS = [
 AXES_ENABLED = True
 AXES_FAILURE_LIMIT = 5
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+
+
+def lockout_username(request, credentials=None):
+    """The name the limiter counts, in the form the account is matched in.
+
+    ``axes`` buckets the string exactly as submitted, while Django's ``ModelBackend``
+    matches ``username__iexact``: without this, one account gets five tries per casing.
+    """
+    data = credentials if credentials is not None else getattr(request, "POST", {})
+    name = data.get("username", "") if hasattr(data, "get") else ""
+    return str(name or "").strip().lower()
+
+
+AXES_USERNAME_CALLABLE = f"{__name__}.lockout_username"
 AXES_COOLOFF_TIME = 1
 AXES_RESET_ON_SUCCESS = True
 AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
