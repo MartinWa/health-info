@@ -224,7 +224,7 @@ def write_mo(pairs: dict[str, str], destination: Path) -> None:
         value_blob += encoded + b"\x00"
 
     data = (
-        struct.pack("<7i", MO_MAGIC, 0, count, key_table, value_table, 0, 0)
+        struct.pack("<Iiiiiii", MO_MAGIC, 0, count, key_table, value_table, 0, 0)
         + bytes(key_entries)
         + bytes(value_entries)
         + bytes(key_blob)

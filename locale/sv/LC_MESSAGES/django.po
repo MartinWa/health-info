@@ -1,0 +1,213 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: healthinfo\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-30 22:00+0100\n"
+"PO-Revision-Date: 2026-11-30 22:00+0100\n"
+"Last-Translator: Martin Wåger\n"
+"Language-Team: Svenska\n"
+"Language: sv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Skip to content"
+msgstr "Hoppa till innehållet"
+
+msgid "Main"
+msgstr "Huvudmeny"
+
+msgid "Today"
+msgstr "Idag"
+
+msgid "Medications"
+msgstr "Läkemedel"
+
+msgid "Measurements"
+msgstr "Mätvärden"
+
+msgid "Labs"
+msgstr "Labb"
+
+msgid "Timeline"
+msgstr "Tidslinje"
+
+msgid "Switch to dark theme"
+msgstr "Byt till mörkt tema"
+
+msgid "Switch to light theme"
+msgstr "Byt till ljust tema"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Account menu"
+msgstr "Kontomeny"
+
+msgid "Health profile"
+msgstr "Hälsoprofil"
+
+msgid "Person"
+msgstr "Person"
+
+msgid "Environment"
+msgstr "Miljö"
+
+msgid "Goals"
+msgstr "Mål"
+
+msgid "Programme"
+msgstr "Program"
+
+msgid "Conditions"
+msgstr "Diagnoser"
+
+msgid "Injuries"
+msgstr "Skador"
+
+msgid "Allergies"
+msgstr "Allergier"
+
+msgid "Vaccinations"
+msgstr "Vaccinationer"
+
+msgid "Practitioners"
+msgstr "Vårdkontakter"
+
+msgid "Record"
+msgstr "Journal"
+
+msgid "Medication courses"
+msgstr "Läkemedelskurer"
+
+msgid "Symptoms"
+msgstr "Symtom"
+
+msgid "Check-ins"
+msgstr "Avstämningar"
+
+msgid "Events"
+msgstr "Händelser"
+
+msgid "Notes"
+msgstr "Anteckningar"
+
+msgid "Appointments"
+msgstr "Bokade tider"
+
+msgid "Memory"
+msgstr "Minnet"
+
+msgid "Entries"
+msgstr "Poster"
+
+msgid "Review client writes"
+msgstr "Granska klientposter"
+
+msgid "Data and account"
+msgstr "Data och konto"
+
+msgid "Search"
+msgstr "Sök"
+
+msgid "API tokens"
+msgstr "API-nycklar"
+
+msgid "API reference"
+msgstr "API-referens"
+
+msgid "Settings"
+msgstr "Inställningar"
+
+msgid "Audit"
+msgstr "Granskningslogg"
+
+msgid "Change password"
+msgstr "Byt lösenord"
+
+msgid "Administration"
+msgstr "Administration"
+
+msgid "Sign out"
+msgstr "Logga ut"
+
+msgid "Language"
+msgstr "Språk"
+
+msgid "Change"
+msgstr "Byt"
+
+msgid "Choosing a language reloads the page."
+msgstr "Ett nytt språk läser in sidan igen."
+
+msgid "Sign in"
+msgstr "Logga in"
+
+msgid "Signing in…"
+msgstr "Loggar in…"
+
+msgid "No signup and no self-service reset; the operator creates accounts."
+msgstr "Ingen registrering och ingen egen återställning; konton skapas av den som driftar tjänsten."
+
+msgid "Account"
+msgstr "Konto"
+
+msgid "Saving…"
+msgstr "Sparar…"
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Too many sign-in attempts"
+msgstr "För många inloggningsförsök"
+
+msgid ""
+"Signing in is paused after %(limit)s failed attempts for this account from this address. The "
+"pause lifts on its own within the hour, so you can try again later."
+msgstr ""
+"Inloggning är pausad efter %(limit)s misslyckade försök för det här kontot från den här "
+"adressen. Pausen släpper av sig själv inom en timme, så du kan försöka igen senare."
+
+msgid ""
+"Waiting is enough. The operator can also clear the pause from the server if you would rather "
+"not wait."
+msgstr ""
+"Det räcker att vänta. Den som driftar tjänsten kan också häva pausen från servern om du hellre "
+"vill det."
+
+msgid "Back to sign in"
+msgstr "Tillbaka till inloggningen"
+
+msgid "Not found"
+msgstr "Hittades inte"
+
+msgid "Page not found"
+msgstr "Sidan hittades inte"
+
+msgid "That address does not match anything in this installation."
+msgstr "Adressen motsvarar ingenting i den här installationen."
+
+msgid "Check the link, or start from today's record."
+msgstr "Kontrollera länken, eller börja från dagens journal."
+
+msgid "Go to today"
+msgstr "Till idag"
+
+msgid "Check the link, or sign in to continue."
+msgstr "Kontrollera länken, eller logga in för att fortsätta."
+
+msgid "Server error"
+msgstr "Serverfel"
+
+msgid "Something went wrong"
+msgstr "Något gick fel"
+
+msgid "This page could not be rendered. The error is recorded in the server log."
+msgstr "Sidan kunde inte renderas. Felet finns i serverns logg."
+
+msgid "Try again, or start from today's record."
+msgstr "Försök igen, eller börja från dagens journal."
+
+msgid "Try again, or sign in to continue."
+msgstr "Försök igen, eller logga in för att fortsätta."

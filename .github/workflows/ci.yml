@@ -65,6 +65,8 @@ jobs:
           docker compose -f compose.development.yaml run --rm web python manage.py makemigrations --check --dry-run
       - name: Check repository hygiene
         run: docker compose -f compose.development.yaml run --rm web python tools/check_no_private_data.py
+      - name: Check the translation catalogue
+        run: docker compose -f compose.development.yaml run --rm web python tools/compile_translations.py --check
       - name: Check the clean development startup path
         run: |
           docker compose -f compose.development.yaml up -d --no-build web

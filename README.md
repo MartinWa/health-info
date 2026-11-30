@@ -32,6 +32,12 @@ Wearables; this service joins by date.
   filters, elided pager and empty state as the sibling apps: a filter form that submits itself,
   "nothing yet" told apart from "no match", and dates and counts formatted by
   `records/templatetags/formatting.py` rather than three different `|date` formats.
+- Languages: English and Swedish. The account menu's selector swaps the UI, and the choice is
+  a cookie — the browser's `Accept-Language` is ignored, so a first visit is English, and the
+  admin and the JSON API stay English either way. The Swedish catalogue is maintained by hand
+  in `locale/sv/LC_MESSAGES/django.po` and compiled by `tools/compile_translations.py`, because
+  GNU gettext is not installed here; the `.mo` is gitignored, compiled into the production image
+  and on the way into the development container.
 
 ### Backup and restore
 

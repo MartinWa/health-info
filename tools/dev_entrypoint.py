@@ -27,6 +27,14 @@ def main():
         [str(environment / "bin/python"), "-c", "import django, pytest, waitress"],
         check=True,
     )
+    # The compiled catalogue is gitignored, so a fresh checkout has none and the switcher
+    # would silently stay English.
+    if (Path("/app") / "locale").is_dir():
+        subprocess.run(
+            [str(environment / "bin/python"), "tools/compile_translations.py"],
+            cwd="/app",
+            check=True,
+        )
     os.execvp(sys.argv[1], sys.argv[1:])
 
 
