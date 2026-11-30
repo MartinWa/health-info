@@ -5,7 +5,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
-from .base import DATA_DIR, env_bool, env_list, env_text
+from .base import DATA_DIR, env_list, env_text, trusted_proxy
 
 SECRET_KEY = env_text("HEALTH_INFO_SECRET_KEY")
 ALLOWED_HOSTS = env_list("HEALTH_INFO_ALLOWED_HOSTS")
@@ -34,5 +34,8 @@ CSRF_COOKIE_SECURE = True
 LANGUAGE_COOKIE_SECURE = True
 SECURE_SSL_REDIRECT = True
 SECURE_HSTS_SECONDS = 31536000
-if env_bool("HEALTH_INFO_TRUST_PROXY"):
+# The same named peer that waitress believes owns the protocol header: a client that can
+# reach the port without going through the proxy cannot claim to have arrived over HTTPS.
+TRUSTED_PROXY = trusted_proxy()
+if TRUSTED_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

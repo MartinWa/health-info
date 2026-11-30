@@ -12,6 +12,9 @@ Instructions for automated agents working in this repository.
   `--untracked` runs it over the files git would add. Ignored paths stay outside that
   scan, so never force-add one with `git add -f`.
 - Use Django migrations, checked in, never hand-edited; there are no down-migrations.
+- The app believes `X-Forwarded-For` only from the peer named in
+  `HEALTH_INFO_TRUSTED_PROXY`, and refuses to start with `HEALTH_INFO_TRUST_PROXY` on and no
+  address. Never widen it to a wildcard or a range; the proxy must append or replace it.
 - No comments in code unless explicitly requested.
 
 ## Commands
@@ -58,8 +61,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
 - `health_info/` — settings (base/development/production/test), Waitress entry point, URLs
 - `records/` — models, forms, views, the `/api/v1` router, registries, the derived
   schedule, summary, lockout, backup, templates and `records/db/`, the WAL SQLite backend
-- `tests/` — schedule, isolation (UI and API), registry, memory, UI, auth, migrations,
-  backup and restore, headers and regressions
+- `tests/` — schedule, isolation, registry, memory, UI, auth, migrations, backup, headers
 - `tools/` — healthcheck, production check, private-data scan, image audit, release scripts
 - `.github/` — CI, release, Scorecard, zizmor, dependency review and Dependabot
 

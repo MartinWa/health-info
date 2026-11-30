@@ -36,14 +36,20 @@ the count early. The name is counted the way Django matches it — trimmed and l
 so `alice`, `Alice` and `aLiCe` share one count instead of getting five tries each. The
 record is a database row, so it is shared by every worker, survives a restart and is not
 lost when the container is replaced; the password is masked before anything is written. The
-counter keys on the client address the proxy forwards as well as
-the username — behind `compose.proxy-network.yaml` `REMOTE_ADDR` is the proxy for every
-visitor, so counting it alone would let one stranger's failures pause the owner's sign-in —
-which is why the app must stay behind that proxy: anything that can reach it directly can
-choose the address it is counted against. Every refused sign-in and every pause is a line
-on the `axes` logger in the container log. The proxy's rate zones remain the second,
-independent limit. To clear a pause before it expires, see
-[Self-hosting](#self-hosting).
+counter keys on the client address the proxy forwards as well as the username: behind
+`compose.proxy-network.yaml` `REMOTE_ADDR` is the proxy for every visitor, so counting it
+alone would let one stranger's failures pause the owner's sign-in. The app believes
+`X-Forwarded-For` from one peer only — the address named in `HEALTH_INFO_TRUSTED_PROXY` —
+and its server deletes that header from every other client, so a caller that reaches the
+port directly cannot choose the address it is counted against. `HEALTH_INFO_TRUST_PROXY`
+without that address refuses to start instead of trusting everyone. Two things outside the
+app still have to hold: the named address has to be the proxy, because the app cannot tell
+two machines behind one address apart, and the proxy has to append or replace
+`X-Forwarded-For` rather than pass the client's own value through. Nothing here can verify
+what the proxy wrote — a proxy that forwards an unmodified header hands the client the
+choice of address. Every refused sign-in and every pause is a line on the `axes` logger in
+the container log. The proxy's rate zones remain the second, independent limit. To clear a
+pause before it expires, see [Self-hosting](#self-hosting).
 
 ## Personal data
 
@@ -66,10 +72,11 @@ before it is committed; ignored paths stay outside that scan.
 ## Self-hosting
 
 Run the app behind a TLS reverse proxy; it publishes no ports. Set
-`HEALTH_INFO_SECRET_KEY` and `HEALTH_INFO_ALLOWED_HOSTS`, and keep the SQLite database
-and its backups private: `HEALTH_INFO_DATA_DIR` decides where the file lives, `.data/`
-by default, and that directory is the thing to protect. Mark a token you no longer need
-as revoked instead of leaving it live. The README says how to
+`HEALTH_INFO_SECRET_KEY` and `HEALTH_INFO_ALLOWED_HOSTS`, name that proxy's address in
+`HEALTH_INFO_TRUSTED_PROXY` with `HEALTH_INFO_TRUST_PROXY=true`, and keep the SQLite
+database and its backups private: `HEALTH_INFO_DATA_DIR` decides where the file lives,
+`.data/` by default, and that directory is the thing to protect. Mark a token you no longer
+need as revoked instead of leaving it live. The README says how to
 [run it as a container](README.md#run-it-as-a-container), and how to
 [back up and restore](README.md#backup-and-restore).
 

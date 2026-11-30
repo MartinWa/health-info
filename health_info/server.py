@@ -7,7 +7,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from waitress import serve
 
-from .settings.base import env_bool
+from .settings.base import trusted_proxy
 
 
 def server_options():
@@ -18,10 +18,12 @@ def server_options():
         "clear_untrusted_proxy_headers": True,
         "max_request_body_size": max(settings.DATA_UPLOAD_MAX_MEMORY_SIZE, 64 * 1024),
     }
-    if env_bool("HEALTH_INFO_TRUST_PROXY"):
-        # The operator's private network and header-replacing proxy establish trust.
+    proxy = trusted_proxy()
+    if proxy:
+        # Only the named peer may set the forwarding headers; waitress deletes them from
+        # every other client, including one that reaches a published port directly.
         options.update(
-            trusted_proxy="*",
+            trusted_proxy=proxy,
             trusted_proxy_count=1,
             trusted_proxy_headers={"x-forwarded-proto", "x-forwarded-for"},
         )

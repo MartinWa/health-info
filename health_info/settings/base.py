@@ -1,5 +1,6 @@
 """Shared configuration; installation values belong in the private environment."""
 
+import ipaddress
 import logging
 import os
 import re
@@ -34,6 +35,32 @@ def env_text(name, default=""):
         return Path(path).read_text(encoding="utf-8").strip()
     except OSError as exc:
         raise ImproperlyConfigured(f"Read {name}_FILE {path}: {exc}") from exc
+
+
+def trusted_proxy():
+    """The one peer whose forwarding headers are believed, or None when none are.
+
+    Waitress compares the peer with this value literally, so it names a single address: a
+    range would match nobody and every header would be cleared instead. Without it the
+    server believes no peer, which is the safe default for a port that is not published.
+    """
+    address = os.environ.get("HEALTH_INFO_TRUSTED_PROXY", "").strip()
+    if not env_bool("HEALTH_INFO_TRUST_PROXY"):
+        return None
+    if not address:
+        raise ImproperlyConfigured(
+            "Set HEALTH_INFO_TRUSTED_PROXY to the reverse proxy's address: the app reads "
+            "X-Forwarded-For from that peer only, so the flag on its own would let any "
+            "client that reaches the port choose the address it is counted against."
+        )
+    try:
+        ipaddress.ip_address(address)
+    except ValueError as error:
+        raise ImproperlyConfigured(
+            f"HEALTH_INFO_TRUSTED_PROXY must be one IP address, not {address!r}: waitress "
+            "compares the peer with it literally, so a range or a host name matches nobody."
+        ) from error
+    return address
 
 
 INSTALLED_APPS = [
@@ -139,9 +166,11 @@ AXES_ENABLE_ACCESS_FAILURE_LOG = False
 # The admin holds accounts and token metadata; attempts are the operator's logs and
 # `manage.py axes_reset_username`, not a fourth page.
 AXES_ENABLE_ADMIN = False
-# Behind the compose proxy REMOTE_ADDR is the proxy for everybody, so the limiter counts the
-# address the proxy forwards instead. The app publishes no port; keep it that way, or a
-# caller that reaches it directly can choose the address it is counted against.
+# Waitress replaces REMOTE_ADDR with the hop the trusted proxy appended and deletes the
+# header from every other peer, so this order only has to prefer the value it already
+# rewrote. Naming the proxy again in AXES_IPWARE_PROXY_TRUSTED_IPS does not work: ipware
+# validates the whole chain it is handed, and by the time axes sees the request the chain
+# is the one hop waitress left, so every address would resolve to nothing.
 AXES_IPWARE_META_PRECEDENCE_ORDER = ("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "records:dashboard"
