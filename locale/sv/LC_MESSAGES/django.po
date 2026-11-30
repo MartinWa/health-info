@@ -802,3 +802,117 @@ msgstr "Planering"
 
 msgid "Find and manage"
 msgstr "Hitta och hantera"
+
+msgid "%(importance)s of 5"
+msgstr "%(importance)s av 5"
+
+msgid "Client writes"
+msgstr "Klientposter"
+
+msgid "Close follow-up"
+msgstr "Stäng uppföljningen"
+
+msgid "Confirm"
+msgstr "Bekräfta"
+
+msgid "Correct the claim"
+msgstr "Korrigera påståendet"
+
+msgid "Corrected by"
+msgstr "Rättat av"
+
+msgid "Dismiss"
+msgstr "Avvisa"
+
+msgid "Due"
+msgstr "Förfaller"
+
+msgid "Edit wording"
+msgstr "Redigera formuleringen"
+
+msgid "Forget"
+msgstr "Glöm"
+
+msgid "Importance"
+msgstr "Vikt"
+
+msgid "Injuries and conditions"
+msgstr "Skador och tillstånd"
+
+msgid "Lock"
+msgstr "Lås"
+
+msgid "Locked"
+msgstr "Låst"
+
+msgid "Memory entry"
+msgstr "Minnespost"
+
+msgid "More matches in %(label)s"
+msgstr "Fler träffar i %(label)s"
+
+msgid "No client-written rows yet."
+msgstr "Inga klientposter än."
+
+msgid "Nothing unconfirmed."
+msgstr "Inget obekräftat."
+
+msgid "Observed"
+msgstr "Observerad"
+
+msgid "Other client writes"
+msgstr "Övriga klientposter"
+
+msgid "Pin"
+msgstr "Fäst"
+
+msgid "Pinned"
+msgstr "Fäst"
+
+msgid "Recorded"
+msgstr "Registrerad"
+
+msgid "Removes %(name)s permanently; the name can be used again."
+msgstr "Tar bort %(name)s permanent; namnet kan användas igen."
+
+msgid "Spot check"
+msgstr "Stickprov"
+
+msgid "Superseded claims"
+msgstr "Ersatta påståenden"
+
+msgid "Tags"
+msgstr "Taggar"
+
+msgid "There is no undo. Download an export first if you might want the data back."
+msgstr "Det går inte att ångra. Ladda ner en export först om du kan tänkas vilja ha tillbaka uppgifterna."
+
+msgid "This deletes every health record in this account: person, environment, programme, goals, conditions, injuries, allergies, medications and doses, vaccinations, labs, appointments, events, measurements, symptoms, check-ins, notes and memory. Tokens and the audit trail stay."
+msgstr "Detta raderar alla hälsouppgifter i det här kontot: person, miljö, program, mål, tillstånd, skador, allergier, läkemedel och doser, vaccinationer, labb, besök, händelser, mätvärden, symtom, check-ins, anteckningar och minnet. Nycklar och granskningsloggen finns kvar."
+
+msgid "Token for %(name)s — shown only once"
+msgstr "Nyckel för %(name)s — visas bara en gång"
+
+msgid "Type purge to confirm"
+msgstr "Skriv purge för att bekräfta"
+
+msgid "Unlock"
+msgstr "Lås upp"
+
+msgid "Unpin"
+msgstr "Lossa"
+
+msgid "Valid until"
+msgstr "Giltig till"
+
+msgid "Where it came from"
+msgstr "Varifrån den kom"
+
+msgid "Yes,No"
+msgstr "Ja,Nej"
+
+msgid "locked"
+msgstr "låst"
+
+msgid "pinned"
+msgstr "fäst"

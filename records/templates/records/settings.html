@@ -11,7 +11,7 @@
   <div class="stack">
     <div class="card">
       <dl class="detail">
-        <div><dt>Account</dt><dd>{{ user.get_username }}</dd></div>
+        <div><dt>{% translate "Account" %}</dt><dd>{{ user.get_username }}</dd></div>
         <div><dt>{% translate "Name" %}</dt><dd>{{ person.name|default:"—" }}</dd></div>
         <div><dt>{% translate "Time zone" %}</dt><dd>{{ person.timezone|default:"Europe/Stockholm" }}</dd></div>
         <div><dt>{% translate "Units" %}</dt><dd>{{ person.get_unit_system_display|default:"Metric" }}</dd></div>

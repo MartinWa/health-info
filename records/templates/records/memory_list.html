@@ -19,8 +19,8 @@
             <a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a>
             <p class="hint">
               {{ entry.get_kind_display }} · {{ entry.subject }} · <time datetime="{{ entry.observed_at|date:'c' }}">{{ entry.observed_at|isodate:"day" }}</time>
-              {% if entry.pinned %}· pinned{% endif %}
-              {% if entry.locked %}· locked{% endif %}
+              {% if entry.pinned %}· {% translate "pinned" %}{% endif %}
+              {% if entry.locked %}· {% translate "locked" %}{% endif %}
               {% if entry.status != "active" %}· {{ entry.get_status_display }}{% endif %}
               {% if entry.source != "owner" %}· {{ entry.reported_by|default:entry.source }}{% endif %}
             </p>

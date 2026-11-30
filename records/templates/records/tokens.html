@@ -15,7 +15,7 @@
 
   {% if new_token %}
     <section class="secret" role="status" aria-live="polite" tabindex="-1" data-autofocus aria-labelledby="new-token-heading">
-      <h2 class="secret-label" id="new-token-heading">{% if new_token_name %}Token for {{ new_token_name }} — shown only once{% else %}{% translate "Token — shown only once" %}{% endif %}</h2>
+      <h2 class="secret-label" id="new-token-heading">{% if new_token_name %}{% blocktranslate with name=new_token_name %}Token for {{ name }} — shown only once{% endblocktranslate %}{% else %}{% translate "Token — shown only once" %}{% endif %}</h2>
       <div class="secret-row">
         <code id="token-secret">{{ new_token }}</code>
         <button class="btn btn-ghost btn-sm" type="button" data-copy="#token-secret" data-copy-label="{% translate "Copy" %}" data-copied-label="{% translate "Copied" %}" data-fallback-label="{% translate "Press Ctrl+C" %}">{% translate "Copy" %}</button>
@@ -61,7 +61,7 @@
                     <button class="btn btn-ghost btn-sm" data-label-busy="{% translate "Deleting…" %}">{% translate "Delete for good" %}</button>
                     <a class="btn btn-ghost btn-sm" href="{% url 'records:tokens' %}">{% translate "Cancel" %}</a>
                   </form>
-                  <p class="hint">Removes {{ token.name }} permanently; the name can be used again.</p>
+                  <p class="hint">{% blocktranslate with name=token.name %}Removes {{ name }} permanently; the name can be used again.{% endblocktranslate %}</p>
                 {% else %}
                   <a class="btn btn-ghost btn-sm" href="{% url 'records:tokens' %}?confirm={{ token.pk }}">{% translate "Delete…" %}</a>
                 {% endif %}

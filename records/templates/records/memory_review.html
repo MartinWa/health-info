@@ -3,7 +3,7 @@
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Memory</span>
+      <span class="card-eyebrow">{% translate "Memory" %}</span>
       <h1>{{ title }}</h1>
     </div>
   </div>
@@ -12,8 +12,8 @@
     <section class="card" aria-labelledby="unconfirmed-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">Client writes</span>
-          <h2 id="unconfirmed-heading">Injuries and conditions</h2>
+          <span class="card-eyebrow">{% translate "Client writes" %}</span>
+          <h2 id="unconfirmed-heading">{% translate "Injuries and conditions" %}</h2>
         </div>
       </div>
       {% if rows %}
@@ -26,23 +26,23 @@
                 {% csrf_token %}
                 <input type="hidden" name="kind" value="{{ row.kind }}">
                 <input type="hidden" name="id" value="{{ row.id }}">
-                <button class="tap" name="action" value="confirm">Confirm</button>
-                <button class="tap" name="action" value="dismiss">Dismiss</button>
+                <button class="tap" name="action" value="confirm">{% translate "Confirm" %}</button>
+                <button class="tap" name="action" value="dismiss">{% translate "Dismiss" %}</button>
               </form>
-              <a class="btn btn-ghost btn-sm" href="{{ row.edit_url }}">Edit</a>
+              <a class="btn btn-ghost btn-sm" href="{{ row.edit_url }}">{% translate "Edit" %}</a>
             </li>
           {% endfor %}
         </ul>
       {% else %}
-        <p class="empty">Nothing unconfirmed.</p>
+        <p class="empty">{% translate "Nothing unconfirmed." %}</p>
       {% endif %}
     </section>
 
     <section class="card" aria-labelledby="spot-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">Spot check</span>
-          <h2 id="spot-heading">Other client writes</h2>
+          <span class="card-eyebrow">{% translate "Spot check" %}</span>
+          <h2 id="spot-heading">{% translate "Other client writes" %}</h2>
         </div>
       </div>
       {% if spot %}
@@ -52,10 +52,10 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="empty">No client-written rows yet.</p>
+        <p class="empty">{% translate "No client-written rows yet." %}</p>
       {% endif %}
     </section>
 
-    <p><a class="btn btn-ghost" href="{% url 'records:memory_list' %}">Memory</a></p>
+    <p><a class="btn btn-ghost" href="{% url 'records:memory_list' %}">{% translate "Memory" %}</a></p>
   </div>
 {% endblock %}

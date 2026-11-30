@@ -46,7 +46,7 @@
     {% if more or back or all_url %}
       <nav class="pager" aria-label="More matches">
         {% if back %}<a href="{{ back }}">{% translate "Previous matches" %}</a>{% endif %}
-        {% for row in more %}<a href="{{ row.url }}">More matches in {{ row.label }}</a>{% endfor %}
+        {% for row in more %}<a href="{{ row.url }}">{% blocktranslate with label=row.label %}More matches in {{ label }}{% endblocktranslate %}</a>{% endfor %}
         {% if all_url %}<a href="{{ all_url }}">{% translate "Back to all matches" %}</a>{% endif %}
       </nav>
     {% endif %}
