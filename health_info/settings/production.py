@@ -24,9 +24,10 @@ if not os.environ.get("HEALTH_INFO_DATA_DIR") or not DATA_DIR.is_absolute():
 if any(not origin.startswith("https://") or "*" in origin for origin in CSRF_TRUSTED_ORIGINS):
     raise ImproperlyConfigured("HEALTH_INFO_CSRF_TRUSTED_ORIGINS must contain exact HTTPS origins.")
 # The container healthcheck calls /healthz over loopback, so it cannot be a public host and
-# must not be redirected to HTTPS.
+# must not be redirected to HTTPS. It watches the API's readiness probe, which reads the
+# database, so that path needs the same exemption as the plain one.
 ALLOWED_HOSTS = [*ALLOWED_HOSTS, "127.0.0.1", "localhost"]
-SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^api/v1/healthz$"]
 DEBUG = False
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

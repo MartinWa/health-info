@@ -59,7 +59,11 @@ def test_the_production_site_is_https_only_and_keeps_its_hsts(monkeypatch, tmp_p
 
 
 def test_the_liveness_probe_is_exempt_from_the_https_redirect(monkeypatch, tmp_path):
-    assert configured(monkeypatch, tmp_path).SECURE_REDIRECT_EXEMPT == [r"^healthz$"]
+    # Both probes: the plain one and the API's readiness probe the container now watches.
+    assert configured(monkeypatch, tmp_path).SECURE_REDIRECT_EXEMPT == [
+        r"^healthz$",
+        r"^api/v1/healthz$",
+    ]
 
 
 def test_production_refuses_a_wildcard_host(monkeypatch, tmp_path):
