@@ -26,10 +26,22 @@ and `/api/v1/openapi.json` are public: the contract describes the shapes, never 
 data, and every call still needs a token. Requests over 64 KiB on `/api/v1` are
 rejected; there is no per-token rate limit, so `429` there comes from the proxy.
 
-Sessions are `__Host-health_info_session` (`Secure`, `HttpOnly`, `SameSite=Lax`).
-Sign-in locks out after 5 failures in 15 minutes per username and client IP (`429`), an
-in-process dict that a restart clears. The proxy rate zones are the second, independent
-limit.
+Sessions are `__Host-health_info_session` (`Secure`, `HttpOnly`, `SameSite=Lax`), and an
+unticked "remember me" ends the session with the browser window instead of keeping it
+for the default two weeks. Sign-in is limited by
+[django-axes](https://django-axes.readthedocs.io/): five wrong passwords for one username
+from one client address pause that pair for an hour, a paused attempt is answered with
+`429` and the app's own lockout page rather than the form, and a successful sign-in clears
+the count early. The record is a database row, so it is shared by every worker, survives a
+restart and is not lost when the container is replaced; the password is masked before
+anything is written. The counter keys on the client address the proxy forwards as well as
+the username — behind `compose.proxy-network.yaml` `REMOTE_ADDR` is the proxy for every
+visitor, so counting it alone would let one stranger's failures pause the owner's sign-in —
+which is why the app must stay behind that proxy: anything that can reach it directly can
+choose the address it is counted against. Every refused sign-in and every pause is a line
+on the `axes` logger in the container log. The proxy's rate zones remain the second,
+independent limit. To clear a pause before it expires, see
+[Self-hosting](#self-hosting).
 
 ## Personal data
 
@@ -58,3 +70,15 @@ by default, and that directory is the thing to protect. Mark a token you no long
 as revoked instead of leaving it live. The README says how to
 [run it as a container](README.md#run-it-as-a-container), and how to
 [back up and restore](README.md#backup-and-restore).
+
+A sign-in pause lifts on its own after an hour. To lift one now, name the affected
+account (the service is `app` under `compose.yaml`, `web` under
+`compose.development.yaml`):
+
+```sh
+docker compose exec app python manage.py axes_reset_username alice
+```
+
+The same command with no argument clears every account, and `axes_list_attempts` shows
+who is paused. The rows are in the database with the rest of the installation, so a
+backup carries them.

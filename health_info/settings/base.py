@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     # django-ninja renders its swagger UI from local static files when it is installed.
     "ninja",
     "records.apps.RecordsConfig",
+    "axes",
 ]
 MIDDLEWARE = [
     "records.middleware.RequestLogMiddleware",
@@ -60,6 +61,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "records.middleware.ContentSecurityPolicyMiddleware",
+    # Last, so it sees the request only after authentication has run and can turn a lockout
+    # into the 429 page.
+    "axes.middleware.AxesMiddleware",
 ]
 ROOT_URLCONF = "health_info.urls"
 WSGI_APPLICATION = "health_info.wsgi.application"
@@ -93,6 +97,33 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+AUTHENTICATION_BACKENDS = [
+    # Axes has to see the credentials before the model backend accepts them, so a locked-out
+    # sign-in is refused rather than checked.
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+# Five wrong passwords for one username from one client address pause that pair for an hour.
+# The record lives in the database, so it is shared by every worker and survives a restart;
+# a successful sign-in clears it early.
+AXES_ENABLED = True
+AXES_FAILURE_LIMIT = 5
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_COOLOFF_TIME = 1
+AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+AXES_LOCKOUT_TEMPLATE = "records/lockout.html"
+# The attempt row itself is what the limiter counts, so the extra access-line copy that
+# axes can keep would only repeat the request log's own line with a username in it.
+AXES_DISABLE_ACCESS_LOG = True
+AXES_ENABLE_ACCESS_FAILURE_LOG = False
+# The admin holds accounts and token metadata; attempts are the operator's logs and
+# `manage.py axes_reset_username`, not a fourth page.
+AXES_ENABLE_ADMIN = False
+# Behind the compose proxy REMOTE_ADDR is the proxy for everybody, so the limiter counts the
+# address the proxy forwards instead. The app publishes no port; keep it that way, or a
+# caller that reaches it directly can choose the address it is counted against.
+AXES_IPWARE_META_PRECEDENCE_ORDER = ("HTTP_X_FORWARDED_FOR", "REMOTE_ADDR")
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "records:dashboard"
 LOGOUT_REDIRECT_URL = "login"
@@ -159,6 +190,9 @@ LOGGING = {
         "records.request": {"handlers": ["console"], "level": "INFO", "propagate": False},
         # runserver writes the whole request line, query string included. Silenced.
         "django.server": {"handlers": [], "level": "CRITICAL", "propagate": False},
+        # Every refused sign-in and every lockout, so a guessing run is visible in the
+        # container log and not only as a status code.
+        "axes": {"handlers": ["console"], "level": "INFO", "propagate": False},
         # A 4xx already has its access line; a 5xx keeps its traceback.
         "django.request": {
             "handlers": ["console"],

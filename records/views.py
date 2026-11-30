@@ -34,10 +34,10 @@ from django.utils.dateparse import parse_datetime
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from records import forms as F
-from records import lockout, summary
 from records import models as M
 from records import registries as R
 from records import schedule as S
+from records import summary
 
 
 def see_other(url):
@@ -1720,9 +1720,6 @@ def llms_txt(request):
 
 
 class LoginView(auth_views.LoginView):
-    template_name = "records/login.html"
+    """Sign-in itself is rate-limited by axes, which wraps the whole project."""
 
-    def post(self, request, *args, **kwargs):
-        return lockout.guard_login(
-            request, lambda: super(LoginView, self).post(request, *args, **kwargs)
-        )
+    template_name = "records/login.html"
