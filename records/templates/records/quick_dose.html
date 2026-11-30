@@ -1,4 +1,5 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
@@ -6,7 +7,7 @@
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button quiet" href="{% url 'records:regimen' %}">Regimen</a>
+      <a class="button quiet" href="{% url 'records:regimen' %}">{% translate "Regimen" %}</a>
     </div>
   </div>
 
@@ -14,8 +15,8 @@
     <section class="card" aria-labelledby="scheduled-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">Scheduled</span>
-          <h2 id="scheduled-heading">Expected today</h2>
+          <span class="card-eyebrow">{% translate "Scheduled" %}</span>
+          <h2 id="scheduled-heading">{% translate "Expected today" %}</h2>
         </div>
       </div>
       {% if slots %}
@@ -25,8 +26,8 @@
       {% else %}
         <div class="empty">
           <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/></svg>
-          <p>No course expects a dose today.</p>
-          <a class="button" href="{% url 'records:regimen' %}">Open the regimen</a>
+          <p>{% translate "No course expects a dose today." %}</p>
+          <a class="button" href="{% url 'records:regimen' %}">{% translate "Open the regimen" %}</a>
         </div>
       {% endif %}
     </section>
@@ -35,8 +36,8 @@
       <section class="card" aria-labelledby="prn-heading">
         <div class="card-head">
           <div>
-            <span class="card-eyebrow">As needed</span>
-            <h2 id="prn-heading">Take when you need it</h2>
+            <span class="card-eyebrow">{% translate "As needed" %}</span>
+            <h2 id="prn-heading">{% translate "Take when you need it" %}</h2>
           </div>
         </div>
         <ul class="dose-list">
@@ -45,16 +46,16 @@
               <div class="dose-main">
                 <span class="dose-name">{{ course.substance }}</span>
                 <span class="dose-meta">
-                  {% if course.strength %}{{ course.strength }} {{ course.unit }} · {% endif %}up to {{ course.schedule.max_per_day }}/day
+                  {% if course.strength %}{{ course.strength }} {{ course.unit }} · {% endif %}{% blocktranslate with limit=course.schedule.max_per_day %}up to {{ limit }}/day{% endblocktranslate %}
                 </span>
               </div>
               <form method="post" action="{% url 'records:quick_dose' %}" class="dose-actions" data-once>
                 {% csrf_token %}
                 <input type="hidden" name="medication_id" value="{{ course.pk }}">
-                <button type="submit" class="take-btn" name="status" value="taken" title="Mark as taken" aria-label="Mark {{ course.substance }} as taken">
+                <button type="submit" class="take-btn" name="status" value="taken" title="{% translate 'Mark as taken' %}" aria-label="{% translate 'Mark as taken' %}: {{ course.substance }}">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>
                 </button>
-                <button type="submit" class="skip-btn" name="status" value="skipped" aria-label="Mark {{ course.substance }} as skipped">Skip</button>
+                <button type="submit" class="skip-btn" name="status" value="skipped" aria-label="{% translate 'Mark as skipped' %}: {{ course.substance }}">{% translate "Skip" %}</button>
               </form>
             </li>
           {% endfor %}

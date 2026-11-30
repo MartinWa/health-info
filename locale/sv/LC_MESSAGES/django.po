@@ -211,3 +211,192 @@ msgstr "Försök igen, eller börja från dagens journal."
 
 msgid "Try again, or sign in to continue."
 msgstr "Försök igen, eller logga in för att fortsätta."
+
+msgid "Good morning"
+msgstr "God morgon"
+
+msgid "Good afternoon"
+msgstr "God eftermiddag"
+
+msgid "Good evening"
+msgstr "God kväll"
+
+msgid "Everything logged for today."
+msgstr "Allt för i dag är loggat."
+
+msgid "Your medication and profile in one place."
+msgstr "Din medicinering och din profil på ett ställe."
+
+msgid "Quick add"
+msgstr "Snabbtillägg"
+
+msgid "Attention"
+msgstr "Uppmärksamma"
+
+msgid "Worth a look"
+msgstr "Värt en titt"
+
+msgid "due"
+msgstr "senast"
+
+msgid "client-written, unconfirmed"
+msgstr "klientregistrerad, ej bekräftad"
+
+msgid "Medication"
+msgstr "Medicinering"
+
+msgid "Regimen"
+msgstr "Läkemedelslista"
+
+msgid "%(taken)s of %(total)s taken"
+msgstr "%(taken)s av %(total)s tagna"
+
+msgid "All doses logged. Nothing else to do today."
+msgstr "Alla doser loggade. Inget mer att göra i dag."
+
+msgid "Nothing scheduled today."
+msgstr "Inget inplanerat i dag."
+
+msgid "Add a course in the regimen"
+msgstr "Lägg till en kur i läkemedelslistan"
+
+msgid "Log another dose"
+msgstr "Logga ännu en dos"
+
+msgid "History"
+msgstr "Historik"
+
+msgid "Recent activity"
+msgstr "Senaste aktivitet"
+
+msgid "Nothing logged yet."
+msgstr "Inget loggat än."
+
+msgid "Your record"
+msgstr "Din journal"
+
+msgid "Edit"
+msgstr "Redigera"
+
+msgid "%(count)s domains in all"
+msgstr "%(count)s områden totalt"
+
+msgid "Not recorded"
+msgstr "Ej registrerat"
+
+msgid "None"
+msgstr "Inget"
+
+msgid "On file"
+msgstr "Finns"
+
+msgid "Coming up"
+msgstr "På gång"
+
+msgid "All"
+msgstr "Alla"
+
+msgid "Appointment"
+msgstr "Tid"
+
+msgid "Everything"
+msgstr "Allt"
+
+msgid "Nothing recorded yet. A measurement, a dose or a note lands here."
+msgstr "Inget registrerat än. Ett mätvärde, en dos eller en anteckning hamnar här."
+
+msgid "Log the first thing"
+msgstr "Logga det första"
+
+msgid "What would you like to log?"
+msgstr "Vad vill du logga?"
+
+msgid "One short form per kind. Nothing else changes."
+msgstr "Ett kort formulär per sort. Inget annat ändras."
+
+msgid "Blood pressure"
+msgstr "Blodtryck"
+
+msgid "Systolic and diastolic"
+msgstr "Systoliskt och diastoliskt"
+
+msgid "Dose"
+msgstr "Dos"
+
+msgid "Today's scheduled rows"
+msgstr "Dagens inplanerade doser"
+
+msgid "Symptom"
+msgstr "Symtom"
+
+msgid "Name, severity, body area"
+msgstr "Namn, svårighetsgrad, kroppsdel"
+
+msgid "Check-in"
+msgstr "Avstämning"
+
+msgid "Six quick ratings"
+msgstr "Sex snabba skattningar"
+
+msgid "Note"
+msgstr "Anteckning"
+
+msgid "Free text for later"
+msgstr "Fri text att spara"
+
+msgid "Event"
+msgstr "Händelse"
+
+msgid "Travel, illness, or another life event"
+msgstr "Resa, sjukdom eller annan livshändelse"
+
+msgid "Scheduled"
+msgstr "Inplanerat"
+
+msgid "Expected today"
+msgstr "Förväntat i dag"
+
+msgid "No course expects a dose today."
+msgstr "Ingen kur förväntar en dos i dag."
+
+msgid "Open the regimen"
+msgstr "Öppna läkemedelslistan"
+
+msgid "As needed"
+msgstr "Vid behov"
+
+msgid "Take when you need it"
+msgstr "Ta vid behov"
+
+msgid "up to %(limit)s/day"
+msgstr "upp till %(limit)s/dag"
+
+msgid "Taken"
+msgstr "Tagen"
+
+msgid "Skipped"
+msgstr "Överhoppad"
+
+msgid "Mark as taken"
+msgstr "Markera som tagen"
+
+msgid "Mark as skipped"
+msgstr "Markera som överhoppad"
+
+msgid "Skip"
+msgstr "Hoppa över"
+
+msgid "Morning"
+msgstr "Morgon"
+
+msgid "Afternoon"
+msgstr "Eftermiddag"
+
+msgid "Evening"
+msgstr "Kväll"
+
+msgid "Night"
+msgstr "Natt"
+
+msgid "Dose logged."
+msgstr "Dos loggad."

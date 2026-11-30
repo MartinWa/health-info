@@ -31,6 +31,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from records import forms as F
@@ -920,8 +921,8 @@ def dashboard(request):
 def _greeting():
     hour = timezone.localtime().hour
     if hour < 12:
-        return "Good morning"
-    return "Good afternoon" if hour < 18 else "Good evening"
+        return gettext("Good morning")
+    return gettext("Good afternoon") if hour < 18 else gettext("Good evening")
 
 
 def _singleton_form(request, form_class, instance, title, url_name, kind):
@@ -1049,27 +1050,27 @@ def quick_form(request, form_class, title, kind):
 
 @login_required
 def quick(request):
-    return render(request, "records/quick.html", {"title": "Quick add"})
+    return render(request, "records/quick.html", {"title": gettext("Quick add")})
 
 
 @login_required
 def quick_symptom(request):
-    return quick_form(request, F.SymptomForm, "Symptom", "records.Symptom")
+    return quick_form(request, F.SymptomForm, gettext("Symptom"), "records.Symptom")
 
 
 @login_required
 def quick_note(request):
-    return quick_form(request, F.NoteForm, "Note", "records.Note")
+    return quick_form(request, F.NoteForm, gettext("Note"), "records.Note")
 
 
 @login_required
 def quick_checkin(request):
-    return quick_form(request, F.CheckinForm, "Check-in", "records.Checkin")
+    return quick_form(request, F.CheckinForm, gettext("Check-in"), "records.Checkin")
 
 
 @login_required
 def quick_event(request):
-    return quick_form(request, F.EventForm, "Event", "records.Event")
+    return quick_form(request, F.EventForm, gettext("Event"), "records.Event")
 
 
 @login_required
@@ -1102,7 +1103,7 @@ def quick_dose(request):
                 defaults={"status": status, "at": timezone.now()},
             )
         audit(request.user, "dose", "records.Dose")
-        messages.success(request, "Dose logged.")
+        messages.success(request, gettext("Dose logged."))
         return see_other(reverse("records:dashboard"))
     today = timezone.localdate()
     return render(
@@ -1141,7 +1142,7 @@ def timeline(request):
     return render(
         request,
         "records/timeline.html",
-        {"title": "Timeline", "items": summary.recent_activity(request.user, limit=100)},
+        {"title": gettext("Timeline"), "items": summary.recent_activity(request.user, limit=100)},
     )
 
 

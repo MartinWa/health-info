@@ -4,6 +4,7 @@ from datetime import datetime
 
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from records import models as M
 
@@ -36,7 +37,12 @@ def _count(model, user, **filters):
 
 def dose_groups(slots):
     """Today's slots by time of day, each with its progress, for the checklist."""
-    bands = (("Morning", 0, 12), ("Afternoon", 12, 17), ("Evening", 17, 22), ("Night", 22, 24))
+    bands = (
+        (gettext("Morning"), 0, 12),
+        (gettext("Afternoon"), 12, 17),
+        (gettext("Evening"), 17, 22),
+        (gettext("Night"), 22, 24),
+    )
     groups = []
     for label, start, end in bands:
         rows = [
