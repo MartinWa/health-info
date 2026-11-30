@@ -47,7 +47,7 @@ def test_every_endpoint_requires_a_bearer_token():
         response = client.get(f"/api/v1{url}")
         assert response.status_code == 401, url
         assert response["WWW-Authenticate"].startswith("Bearer")
-        assert body(response)["error"]["code"] == "unauthorized"
+        assert body(response)["error"]["code"] == "invalid_credentials"
 
 
 def test_the_token_is_never_accepted_from_a_query_string(api_token):
@@ -108,13 +108,15 @@ def test_collections_page_with_a_count_and_has_more(api):
         post(api, "/api/v1/notes", {"body": f"note {index}"})
     response, payload = get(api, "/api/v1/notes?limit=2")
     assert payload["count"] == 3
-    assert payload["limit"] == 2
-    assert payload["offset"] == 0
     assert payload["has_more"] is True
     assert len(payload["items"]) == 2
-    _, second = get(api, "/api/v1/notes?limit=2&offset=2")
+    assert payload["previous"] is None
+    assert payload["next"] == "/api/v1/notes?limit=2&offset=2"
+    _, second = get(api, payload["next"])
     assert second["has_more"] is False
     assert len(second["items"]) == 1
+    assert second["next"] is None
+    assert second["previous"] == "/api/v1/notes?limit=2&offset=0"
 
 
 def test_a_write_returns_the_resource_and_a_location(api):
@@ -148,8 +150,8 @@ def test_unknown_fields_are_422_and_the_value_is_never_echoed(api):
     assert response.status_code == 422
     assert sentinel not in response.content.decode()
     error = body(response)["error"]
-    assert error["code"] == "invalid_request"
-    assert error["details"][0]["path"] == "extra_field"
+    assert error["code"] == "validation_error"
+    assert error["details"] == ["extra_field"]
 
 
 def test_a_missing_id_is_404_never_403(api):
@@ -174,7 +176,7 @@ def test_a_body_id_resolves_owner_scoped(api, other_api, course):
         {"medication_id": medication.pk, "status": "taken", "at": "2026-11-24T08:00:00Z"},
     )
     assert response.status_code == 404
-    assert body(response)["error"]["details"][0]["path"] == "medication_id"
+    assert body(response)["error"]["details"] == ["medication_id"]
 
 
 def test_a_body_limit_is_413(api):
@@ -425,7 +427,7 @@ def test_a_follow_up_needs_a_due_date(api):
         },
     )
     assert response.status_code == 422
-    assert body(response)["error"]["details"][0]["path"] == "due_at"
+    assert body(response)["error"]["details"] == ["due_at"]
 
 
 def test_summary_excludes_the_name_and_birth_date(api, user):
@@ -621,7 +623,7 @@ def test_a_disabled_account_loses_api_access(api, user):
     user.save(update_fields=["is_active"])
     response = api.get("/api/v1/notes")
     assert response.status_code == 401
-    assert body(response)["error"]["code"] == "unauthorized"
+    assert body(response)["error"]["code"] == "invalid_credentials"
 
 
 def test_a_choice_error_never_echoes_the_value(api):
@@ -629,9 +631,9 @@ def test_a_choice_error_never_echoes_the_value(api):
     response = post(api, "/api/v1/conditions", {"name": "x", "status": sentinel})
     assert response.status_code == 422
     assert sentinel not in response.content.decode()
-    detail = body(response)["error"]["details"][0]
-    assert detail["path"] == "status"
-    assert detail["message"] == "Unknown value."
+    error = body(response)["error"]
+    assert error["details"] == ["status"]
+    assert error["message"] == "Unknown value."
 
 
 def test_item_reads_and_writes_carry_the_envelope(api):
@@ -675,7 +677,7 @@ def test_a_blood_pressure_panel_can_be_annotated(api):
     assert patch(api, url, {"note": None}).status_code == 422
     too_long = patch(api, url, {"note": "x" * 201})
     assert too_long.status_code == 422
-    assert body(too_long)["error"]["details"][0]["path"] == "note"
+    assert body(too_long)["error"]["details"] == ["note"]
     assert patch(api, url, {"note": "x" * 200}).status_code == 200
 
 
@@ -716,7 +718,7 @@ def test_an_explicit_null_for_a_non_nullable_field_is_422(api):
     note = post(api, "/api/v1/notes", {"body": "x", "tags": ["a"]}).json()
     response = patch(api, f"/api/v1/notes/{note['id']}", {"tags": None})
     assert response.status_code == 422
-    assert body(response)["error"]["details"][0]["path"] == "tags"
+    assert body(response)["error"]["details"] == ["tags"]
     response = patch(api, f"/api/v1/notes/{note['id']}", {"at": None})
     assert response.status_code == 422
 
@@ -758,11 +760,12 @@ def test_a_1830_day_span_is_the_most_one_request_may_ask_for(api):
 
     refused = api.get(f"/api/v1/measurements?start={start}&end={start + timedelta(days=1830)}")
     assert refused.status_code == 422
-    assert body(refused)["error"]["details"][0]["path"] == "end"
-    assert "1830 days" in body(refused)["error"]["details"][0]["message"]
+    error = body(refused)["error"]
+    assert error["details"] == ["end"]
+    assert "1830 days" in error["message"]
 
 
-def test_every_422_detail_is_only_a_path_and_a_message(api):
+def test_every_422_detail_is_a_parameter_name_and_nothing_else(api):
     cases = [
         ("/api/v1/notes", {"body": "ok", "extra_field": "sentinel-extra"}),
         ("/api/v1/notes", {}),
@@ -781,7 +784,7 @@ def test_every_422_detail_is_only_a_path_and_a_message(api):
         details = body(response)["error"]["details"]
         assert details, url
         for detail in details:
-            assert set(detail) == {"path", "message"}, (url, detail)
+            assert isinstance(detail, str), (url, detail)
 
 
 def test_a_forced_error_inside_a_route_leaks_no_traceback(api, patch_render):

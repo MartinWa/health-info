@@ -9,9 +9,9 @@ from records import models as M
 from records import registries as R
 from records import schedule as S
 
-from .contract import Problem, envelope, invalid, invalid_field
+from .contract import envelope, from_status, invalid, invalid_field
 from .core import api
-from .params import parse_window
+from .params import build_page, sorted_queryset, validate_pagination, validate_window
 from .schemas import component_rank
 
 
@@ -25,8 +25,7 @@ def fetch(model, request, pk, *, queryset=None, path="id"):
     )
     obj = rows.filter(pk=pk).first()
     if obj is None:
-        message = "Unknown record."
-        raise Problem(404, "not_found", "Not found.", [{"path": path, "message": message}])
+        raise from_status(404, [path])
     return obj
 
 
@@ -77,20 +76,40 @@ def render(schema, obj, warnings=(), with_envelope=True):
     return data
 
 
-def page(request, queryset, schema, limit, offset, renderer=None):
-    limit = max(1, min(limit, 1000))
-    offset = max(0, offset)
+def listing(request, queryset, schema, *, limit, offset, sort=None, keys=(), default="id"):
+    """One page of a collection: checked bounds, the ordered rows, and the continuation paths."""
+    validate_pagination(limit, offset)
+    if keys:
+        queryset = sorted_queryset(queryset, sort, keys, default)
     total = queryset.count()
     rows = list(queryset[offset : offset + limit])
-    renderer = renderer or (lambda row: render(schema, row, with_envelope=False))
-    return {
-        **envelope(),
-        "items": [renderer(row) for row in rows],
-        "count": total,
-        "limit": limit,
-        "offset": offset,
-        "has_more": offset + len(rows) < total,
-    }
+    items = [render(schema, row, with_envelope=False) for row in rows]
+    return {**envelope(), **build_page(request, items, total, limit, offset)}
+
+
+def collection(
+    request,
+    model,
+    schema,
+    *,
+    limit,
+    offset,
+    sort=None,
+    keys=(),
+    default="id",
+    start=None,
+    end=None,
+    date_field=None,
+    date_kind="datetime",
+):
+    """The owner's rows, narrowed to the days the request asks for when it names a field."""
+    queryset = model._default_manager.filter(user=user_of(request))
+    if date_field is not None:
+        first, last = validate_window(start, end)
+        queryset = filtered(request, queryset, date_field, first, last, date_kind)
+    return listing(
+        request, queryset, schema, limit=limit, offset=offset, sort=sort, keys=keys, default=default
+    )
 
 
 def filtered(request, queryset, field, start, end, kind):
@@ -154,15 +173,6 @@ def practitioner_for(request, practitioner_id):
 def apply_practitioner(request, obj, data):
     if "practitioner_id" in data:
         obj.practitioner = practitioner_for(request, data.pop("practitioner_id"))
-
-
-def handle_list(request, model, schema, limit, offset, date_field=None, date_kind="datetime"):
-    queryset = model._default_manager.filter(user=user_of(request))
-    if date_field is None:
-        return page(request, queryset, schema, limit, offset)
-    start, end = parse_window(request)
-    queryset = filtered(request, queryset, date_field, start, end, date_kind)
-    return page(request, queryset, schema, limit, offset)
 
 
 def ordered_components(panel):

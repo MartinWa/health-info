@@ -6,12 +6,15 @@ import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import RequestDataTooBig
-from django.http import HttpResponse
 from django.utils import timezone
 
 from records.models import Person
 
+from .api import api
+from .api.contract import API_PREFIX, STATUS_CODES, error_response, is_api_path
+
 API_BODY_LIMIT = 64 * 1024
+CONVERTED_STATUSES = (400, 403, 404, 405, 500)
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
@@ -79,57 +82,43 @@ class AccountTimezoneMiddleware:
         return self.get_response(request)
 
 
-def _error(status, code, message):
-    from records import api as A
-    from records import registries as R
+def _too_large():
+    return error_response(
+        413,
+        STATUS_CODES[413][0],
+        f"Request body must be {API_BODY_LIMIT // 1024} KiB or less.",
+    )
 
-    body = {
-        "error": {"code": code, "message": message, "details": []},
-        "contract_version": A.CONTRACT_VERSION,
-        "generated_at": timezone.now().isoformat(),
-        "registry_version": R.REGISTRY_VERSION,
-    }
-    return HttpResponse(json.dumps(body), status=status, content_type="application/json")
+
+def _converted(response):
+    """A page Django renders on its own must never answer under /api/v1."""
+    if response.get("Content-Type", "").startswith("application/json"):
+        return None
+    if response.status_code not in CONVERTED_STATUSES:
+        return None
+    code, message = STATUS_CODES[response.status_code]
+    converted = error_response(response.status_code, code, message)
+    if allow := response.get("Allow"):
+        converted["Allow"] = allow
+    return converted
 
 
 def _public_document_paths():
     """The docs and the spec are public documents: no auth, no data, no per-request change."""
-    from records.api import api
-
-    return {f"/api/v1{api.openapi_url}", f"/api/v1{api.docs_url}"}
+    root = API_PREFIX.rstrip("/")
+    return {f"{root}{api.openapi_url}", f"{root}{api.docs_url}"}
 
 
 class ApiGuardMiddleware:
-    """A 64 KiB body limit on /api/v1, no-store responses, and JSON 404/405 bodies.
-
-    Django's own DATA_UPLOAD_MAX_MEMORY_SIZE is the 20 MiB UI limit, so the router
-    enforces its own smaller one before the body is read.
-    """
+    """A 64 KiB body limit on /api/v1, no-store responses, and JSON for every failure."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        if not request.path.startswith("/api/"):
+        if not is_api_path(request.path):
             return self.get_response(request)
-        length = request.META.get("CONTENT_LENGTH") or ""
-        if length.isdigit() and int(length) > API_BODY_LIMIT:
-            return _error(413, "payload_too_large", "Request body must be 64 KiB or less.")
-        try:
-            response = self.get_response(request)
-        except RequestDataTooBig:
-            return _error(413, "payload_too_large", "Request body must be 64 KiB or less.")
-        if response.status_code in (404, 405) and not response.get("Content-Type", "").startswith(
-            "application/json"
-        ):
-            allowed = response.get("Allow")
-            response = _error(
-                response.status_code,
-                "not_found" if response.status_code == 404 else "method_not_allowed",
-                "Not found." if response.status_code == 404 else "Method not allowed.",
-            )
-            if allowed:
-                response["Allow"] = allowed
+        response = self._api_response(request)
         # A Set-Cookie still lives in response.cookies until the response is rendered, so both
         # places have to be checked before the answer is allowed into a shared cache at all.
         carries_cookie = bool(response.cookies) or response.has_header("Set-Cookie")
@@ -144,3 +133,20 @@ class ApiGuardMiddleware:
         # that as well as on the token, or one visitor's answer is served to another.
         response["Vary"] = "Cookie, Authorization"
         return response
+
+    def _api_response(self, request):
+        length = request.META.get("CONTENT_LENGTH") or ""
+        size = int(length) if length.isdigit() else 0
+        if size > API_BODY_LIMIT:
+            return _too_large()
+        if (
+            size
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and not (request.content_type or "").startswith("application/json")
+        ):
+            return error_response(415, *STATUS_CODES[415])
+        try:
+            response = self.get_response(request)
+        except RequestDataTooBig:
+            return _too_large()
+        return _converted(response) or response

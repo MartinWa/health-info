@@ -9,6 +9,7 @@ from records import registries as R
 from records import schedule as S
 
 from ..contract import envelope
+from ..params import NO_VALUE, NoQuery
 from ..queries import user_of
 from ..schemas import (
     SummaryAllergy,
@@ -22,8 +23,8 @@ from ..schemas import (
 router = Router()
 
 
-@router.get("/summary", response=SummaryEnvelope)
-def summary(request):
+@router.get("/summary", response=SummaryEnvelope, summary="The dashboard composite")
+def summary(request, query: NoQuery = NO_VALUE):
     return {**envelope(), "summary": build_summary(request)}
 
 

@@ -6,6 +6,7 @@ from records import models as M
 from records import registries as R
 
 from ..contract import envelope, invalid_field
+from ..params import NO_VALUE, NoQuery
 from ..queries import audit, commit, user_of
 from ..schemas import (
     EnvironmentEnvelope,
@@ -18,20 +19,20 @@ from ..schemas import (
 router = Router()
 
 
-@router.get("/person", response=PersonEnvelope)
-def get_person(request):
+@router.get("/person", response=PersonEnvelope, summary="The person this account describes")
+def get_person(request, query: NoQuery = NO_VALUE):
     person = M.Person._default_manager.filter(user=user_of(request)).first() or M.Person()
     payload = PersonOut.model_validate(person).model_dump()
     return {**envelope(), "person": payload}
 
 
-@router.get("/environment", response=EnvironmentEnvelope)
-def get_environment(request):
+@router.get("/environment", response=EnvironmentEnvelope, summary="Living and training context")
+def get_environment(request, query: NoQuery = NO_VALUE):
     return _environment(request)
 
 
-@router.patch("/environment", response=EnvironmentEnvelope)
-def patch_environment(request, payload: EnvironmentPatch):
+@router.patch("/environment", response=EnvironmentEnvelope, summary="Edit the environment")
+def patch_environment(request, payload: EnvironmentPatch, query: NoQuery = NO_VALUE):
     data = payload.model_dump(exclude_unset=True)
     if data.get("equipment") is not None:
         for item in data["equipment"]:

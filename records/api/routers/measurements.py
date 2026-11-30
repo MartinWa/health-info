@@ -9,14 +9,25 @@ from records import models as M
 from records import registries as R
 
 from ..contract import Problem, invalid_field
-from ..params import parse_window
+from ..params import (
+    END_QUERY,
+    LIMIT_QUERY,
+    NO_VALUE,
+    OFFSET_QUERY,
+    START_QUERY,
+    IntParam,
+    NoQuery,
+    OptDateParam,
+    sort_query,
+    validate_window,
+)
 from ..queries import (
     audit,
     commit,
     created,
     fetch,
     filtered,
-    page,
+    listing,
     render,
     resolve_metric_or_422,
     user_of,
@@ -25,25 +36,37 @@ from ..queries import (
 )
 from ..schemas import MeasurementIn, MeasurementItem, MeasurementOut, MeasurementPatch, Page
 
+SORT_KEYS = ("at", "created_at", "id", "metric", "value")
+SORT_QUERY = sort_query(SORT_KEYS, "id")
+
 router = Router()
 
 
-@router.get("/measurements", response=Page[MeasurementOut])
-def list_measurements(request, limit: int = 50, offset: int = 0):
-    start, end = parse_window(request)
+@router.get("/measurements", response=Page[MeasurementOut], summary="List measurements")
+def list_measurements(
+    request,
+    start: OptDateParam = START_QUERY,
+    end: OptDateParam = END_QUERY,
+    sort: str | None = SORT_QUERY,
+    limit: IntParam = LIMIT_QUERY,
+    offset: IntParam = OFFSET_QUERY,
+):
+    first, last = validate_window(start, end)
     queryset = filtered(
         request,
         M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
         "at",
-        start,
-        end,
+        first,
+        last,
         "datetime",
     ).prefetch_related("components")
-    return page(request, queryset, MeasurementOut, limit, offset)
+    return listing(
+        request, queryset, MeasurementOut, limit=limit, offset=offset, sort=sort, keys=SORT_KEYS
+    )
 
 
-@router.post("/measurements", response={201: MeasurementItem})
-def create_measurement(request, payload: MeasurementIn):
+@router.post("/measurements", response={201: MeasurementItem}, summary="Log a measurement")
+def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALUE):
     metric = resolve_metric_or_422(payload.metric)
     at = payload.at or timezone.now()
     if metric.code == "blood_pressure":
@@ -57,12 +80,7 @@ def create_measurement(request, payload: MeasurementIn):
     if payload.value is None:
         raise invalid_field("value", "A measurement needs a value.")
     if payload.unit and payload.unit != metric.unit:
-        raise Problem(
-            422,
-            "unit_mismatch",
-            "Unit does not match the metric.",
-            [{"path": "unit", "message": "Unit does not match the metric."}],
-        )
+        raise Problem(422, "unit_mismatch", "Unit does not match the metric.", ["unit"])
     warnings = warnings_for(metric, payload.value, "value")
     context = payload.context.model_dump()
     _check_context(metric, context)
@@ -154,8 +172,8 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
     return created(request, render(MeasurementOut, panel, warnings))
 
 
-@router.get("/measurements/{id}", response=MeasurementItem)
-def get_measurement(request, id: int):
+@router.get("/measurements/{id}", response=MeasurementItem, summary="Measurement detail")
+def get_measurement(request, id: int, query: NoQuery = NO_VALUE):
     obj = fetch(
         M.Measurement,
         request,
@@ -165,8 +183,8 @@ def get_measurement(request, id: int):
     return render(MeasurementOut, obj)
 
 
-@router.patch("/measurements/{id}", response=MeasurementItem)
-def update_measurement(request, id: int, payload: MeasurementPatch):
+@router.patch("/measurements/{id}", response=MeasurementItem, summary="Edit a measurement")
+def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQuery = NO_VALUE):
     # The row is read inside the transaction that writes it back: a full-row save of a row
     # read outside would restore the metric an edit made meanwhile had already changed, and
     # leave a panel with no numbers. IMMEDIATE mode holds the writer lock from BEGIN, so the
@@ -207,13 +225,11 @@ def update_measurement(request, id: int, payload: MeasurementPatch):
     return answer
 
 
-@router.delete("/measurements/{id}", response={204: None})
-def delete_measurement(request, id: int):
+@router.delete("/measurements/{id}", response={204: None}, summary="Delete a measurement")
+def delete_measurement(request, id: int, query: NoQuery = NO_VALUE):
     obj = fetch(M.Measurement, request, id)
     if obj.parent_id:
-        raise Problem(
-            404, "not_found", "Not found.", [{"path": "id", "message": "Unknown record."}]
-        )
+        raise Problem(404, "not_found", "Resource not found.", ["id"])
     obj.delete()
     audit(request, "delete", "records.Measurement", id)
     return HttpResponse(status=204)

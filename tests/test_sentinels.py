@@ -62,7 +62,8 @@ def refuse(client, method, path, payload, sentinel):
     assert sentinel not in response.content.decode(), path
     assert sentinel not in header_text(response), path
     for detail in details(response):
-        assert set(detail) == {"path", "message"}, (path, detail)
+        assert isinstance(detail, str), (path, detail)
+        assert sentinel not in detail, (path, detail)
     return response
 
 
@@ -118,7 +119,7 @@ def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, c
     refused = refuse(
         api, "post", collection, {**BASE[collection], "not_a_field": SENTINEL}, SENTINEL
     )
-    assert "not_a_field" in [detail["path"] for detail in details(refused)]
+    assert "not_a_field" in details(refused)
 
     for field in request_fields(template, "patch"):
         refused = refuse(api, "patch", item, {field: SENTINEL, "not_a_field": "x"}, SENTINEL)

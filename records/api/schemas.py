@@ -18,6 +18,26 @@ Date = date
 Number = Annotated[Decimal, PlainSerializer(lambda value: float(value), return_type=float)]
 
 
+class Envelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+
+
+class ErrorBody(Schema):
+    code: str
+    message: str
+    details: list[str] | None = None
+
+
+class ErrorOut(Envelope):
+    error: ErrorBody
+
+
+class LivenessOut(Envelope):
+    status: str
+
+
 class RecordOut(Schema):
     id: int
     source: str
@@ -30,11 +50,11 @@ class RecordOut(Schema):
 class Page[T](Schema):
     items: list[T]
     count: int
-    limit: int
-    offset: int
+    next: str | None
+    previous: str | None
     has_more: bool
     contract_version: str
-    generated_at: datetime
+    generated_at: str
     registry_version: int
 
 
@@ -273,7 +293,7 @@ class PersonOut(Schema):
 
 class PersonEnvelope(Schema):
     contract_version: str
-    generated_at: datetime
+    generated_at: str
     registry_version: int
     person: PersonOut
 
@@ -298,7 +318,7 @@ class EnvironmentOut(Schema):
 
 class EnvironmentEnvelope(Schema):
     contract_version: str
-    generated_at: datetime
+    generated_at: str
     registry_version: int
     environment: EnvironmentOut
 
@@ -319,7 +339,7 @@ class AdherenceOut(Schema):
     unlogged: int
     coverage: float | None = None
     contract_version: str
-    generated_at: datetime
+    generated_at: str
     registry_version: int
 
 
@@ -431,7 +451,7 @@ class SummaryOut(Schema):
 
 class SummaryEnvelope(Schema):
     contract_version: str
-    generated_at: datetime
+    generated_at: str
     registry_version: int
     summary: SummaryOut
 
@@ -440,16 +460,10 @@ class HealthOut(Schema):
     status: str
     version: str
     contract_version: str
-    generated_at: datetime
+    generated_at: str
     registry_version: int
     today: date
     counts: dict[str, int]
-
-
-class Envelope(Schema):
-    contract_version: str
-    generated_at: datetime
-    registry_version: int
 
 
 def enveloped(schema):

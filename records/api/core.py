@@ -1,19 +1,54 @@
-"""The one NinjaAPI instance: bearer auth, the error handlers and the memoised schema."""
+"""The one NinjaAPI instance: bearer auth, the error handlers and the documented schema."""
 
 import hashlib
 import hmac
+import logging
 
+from django.core.exceptions import PermissionDenied, SuspiciousOperation
+from django.db import OperationalError
 from django.http import Http404, HttpRequest
 from django.utils import timezone
 from ninja import NinjaAPI
 from ninja.errors import AuthenticationError, HttpError
 from ninja.errors import ValidationError as NinjaValidationError
+from ninja.schema import NinjaGenerateJsonSchema
 from ninja.security import HttpBearer
+from pydantic.json_schema import models_json_schema
 
 from records import models as M
 from records import schedule as S
 
-from .contract import CONTRACT_VERSION, Problem, envelope
+from .contract import (
+    CONTRACT_VERSION,
+    STATUS_CODES,
+    Problem,
+    error_response,
+    is_transient,
+)
+from .schemas import ErrorOut
+
+logger = logging.getLogger("django")
+
+_DOCUMENTED_ERRORS = {status: message for status, (_, message) in STATUS_CODES.items()}
+
+
+def _document_error_responses(schema):
+    """Every operation answers the error shape, except a 401 where there is no token to send."""
+    refs, definitions = models_json_schema(
+        [(ErrorOut, "serialization")],
+        ref_template="#/components/schemas/{model}",
+        schema_generator=NinjaGenerateJsonSchema,
+    )
+    schema["components"]["schemas"].update(definitions.get("$defs", {}))
+    content = {"application/json": {"schema": refs[(ErrorOut, "serialization")]}}
+    for methods in schema["paths"].values():
+        for operation in methods.values():
+            statuses = dict(_DOCUMENTED_ERRORS)
+            if "security" not in operation:
+                statuses.pop(401, None)
+            responses = operation.setdefault("responses", {})
+            for status, description in statuses.items():
+                responses.setdefault(status, {"description": description, "content": content})
 
 
 class Bearer(HttpBearer):
@@ -46,7 +81,9 @@ class HealthInfoAPI(NinjaAPI):
     def get_openapi_schema(self, *, path_prefix=None, path_params=None):
         key = path_prefix if path_prefix is not None else self.get_root_path(path_params or {})
         if key not in self._schemas:
-            self._schemas[key] = super().get_openapi_schema(path_prefix=key)
+            schema = super().get_openapi_schema(path_prefix=key)
+            _document_error_responses(schema)
+            self._schemas[key] = schema
         return self._schemas[key]
 
 
@@ -59,52 +96,65 @@ api = HealthInfoAPI(
 )
 
 
-def error_response(request: HttpRequest, status, code, message, details=None):
-    return api.create_response(
-        request,
-        {"error": {"code": code, "message": message, "details": details or []}, **envelope()},
-        status=status,
-    )
+def _handle_problem(request, exc: Problem):
+    return error_response(exc.status, exc.code, exc.message, exc.details)
 
 
-@api.exception_handler(Problem)
-def _problem(request, exc: Problem):
-    return error_response(request, exc.status, exc.code, exc.message, exc.details)
-
-
-@api.exception_handler(NinjaValidationError)
-def _ninja_validation(request, exc: NinjaValidationError):
+def _handle_validation(request, exc: NinjaValidationError):
     details = []
     for error in exc.errors:
-        # Ninja prefixes the source and the parameter name; the client needs the field.
+        # Pydantic prefixes the source and the parameter name; the client needs the field.
         parts = [str(part) for part in error.get("loc", ())]
         while parts and parts[0] in ("body", "payload", "query", "path", "header"):
             parts.pop(0)
-        details.append({"path": ".".join(parts), "message": str(error.get("msg", "Invalid."))})
-    return error_response(request, 422, "invalid_request", "Some fields are invalid.", details)
+        # A missing or malformed body names no field of its own, so it names the body.
+        name = ".".join(parts) or "body"
+        if name not in details:
+            details.append(name)
+    return error_response(422, "validation_error", "Some fields are invalid.", details or None)
 
 
-@api.exception_handler(AuthenticationError)
-def _unauthorized(request, exc: AuthenticationError):
-    response = error_response(request, 401, "unauthorized", "Unauthorized.")
-    response["WWW-Authenticate"] = 'Bearer realm="healthinfo"'
-    return response
+def _handle_authentication(request, exc: AuthenticationError):
+    return error_response(401, *STATUS_CODES[401])
 
 
-@api.exception_handler(Http404)
-def _not_found(request, exc: Http404):
-    return error_response(request, 404, "not_found", "Not found.")
+def _handle_http_error(request, exc: HttpError):
+    code, message = STATUS_CODES.get(exc.status_code, ("error", str(exc)))
+    return error_response(exc.status_code, code, message)
 
 
-@api.exception_handler(HttpError)
-def _http_error(request, exc: HttpError):
-    code = {401: "unauthorized", 404: "not_found", 405: "method_not_allowed"}.get(
-        exc.status_code, "error"
-    )
-    return error_response(request, exc.status_code, code, str(exc))
+def _handle_404(request, exc: Http404):
+    return error_response(404, *STATUS_CODES[404])
 
 
-@api.exception_handler(Exception)
-def _unhandled(request, exc: Exception):
+def _handle_permission(request, exc: PermissionDenied):
+    return error_response(403, *STATUS_CODES[403])
+
+
+def _handle_suspicious(request, exc: SuspiciousOperation):
+    return error_response(400, *STATUS_CODES[400])
+
+
+def _handle_operational(request, exc: OperationalError):
+    if is_transient(exc):
+        logger.warning("Transient database failure: %s", exc)
+        return error_response(503, *STATUS_CODES[503])
+    logger.exception("Unexpected database error", exc_info=exc)
+    return error_response(500, *STATUS_CODES[500])
+
+
+def _handle_unexpected(request, exc: Exception):
     # No traceback, no value and no path: the client only learns that it failed.
-    return error_response(request, 500, "internal_error", "Internal error.")
+    logger.exception("Unhandled API error", exc_info=exc)
+    return error_response(500, *STATUS_CODES[500])
+
+
+api.add_exception_handler(Problem, _handle_problem)
+api.add_exception_handler(NinjaValidationError, _handle_validation)
+api.add_exception_handler(AuthenticationError, _handle_authentication)
+api.add_exception_handler(HttpError, _handle_http_error)
+api.add_exception_handler(Http404, _handle_404)
+api.add_exception_handler(PermissionDenied, _handle_permission)
+api.add_exception_handler(SuspiciousOperation, _handle_suspicious)
+api.add_exception_handler(OperationalError, _handle_operational)
+api.add_exception_handler(Exception, _handle_unexpected)

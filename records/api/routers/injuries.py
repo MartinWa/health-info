@@ -7,19 +7,30 @@ from records import models as M
 from records import registries as R
 
 from ..contract import invalid_field
-from ..queries import audit, commit, created, fetch, handle_list, new_object, render
+from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
+from ..queries import audit, collection, commit, created, fetch, new_object, render
 from ..schemas import InjuryIn, InjuryItem, InjuryOut, InjuryPatch, Page
+
+SORT_KEYS = ("area", "created_at", "id", "since", "status", "updated_at")
+SORT_QUERY = sort_query(SORT_KEYS, "id")
 
 router = Router()
 
 
-@router.get("/injuries", response=Page[InjuryOut])
-def list_injuries(request, limit: int = 50, offset: int = 0):
-    return handle_list(request, M.Injury, InjuryOut, limit, offset)
+@router.get("/injuries", response=Page[InjuryOut], summary="List injuries")
+def list_injuries(
+    request,
+    sort: str | None = SORT_QUERY,
+    limit: IntParam = LIMIT_QUERY,
+    offset: IntParam = OFFSET_QUERY,
+):
+    return collection(
+        request, M.Injury, InjuryOut, limit=limit, offset=offset, sort=sort, keys=SORT_KEYS
+    )
 
 
-@router.post("/injuries", response={201: InjuryItem})
-def create_injury(request, payload: InjuryIn):
+@router.post("/injuries", response={201: InjuryItem}, summary="Create an injury")
+def create_injury(request, payload: InjuryIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     data["limits"] = _limits(payload.limits)
     _check_limits(data["limits"])
@@ -29,13 +40,13 @@ def create_injury(request, payload: InjuryIn):
     return created(request, render(InjuryOut, obj))
 
 
-@router.get("/injuries/{id}", response=InjuryItem)
-def get_injury(request, id: int):
+@router.get("/injuries/{id}", response=InjuryItem, summary="Injury detail")
+def get_injury(request, id: int, query: NoQuery = NO_VALUE):
     return render(InjuryOut, fetch(M.Injury, request, id))
 
 
-@router.patch("/injuries/{id}", response=InjuryItem)
-def update_injury(request, id: int, payload: InjuryPatch):
+@router.patch("/injuries/{id}", response=InjuryItem, summary="Edit an injury")
+def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Injury, request, id)
     data = payload.model_dump(exclude_unset=True)
     if data.get("limits") is not None:
@@ -48,8 +59,8 @@ def update_injury(request, id: int, payload: InjuryPatch):
     return render(InjuryOut, obj)
 
 
-@router.delete("/injuries/{id}", response={204: None})
-def delete_injury(request, id: int):
+@router.delete("/injuries/{id}", response={204: None}, summary="Delete an injury")
+def delete_injury(request, id: int, query: NoQuery = NO_VALUE):
     fetch(M.Injury, request, id).delete()
     audit(request, "delete", "records.Injury", id)
     return HttpResponse(status=204)
