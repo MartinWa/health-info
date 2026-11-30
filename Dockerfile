@@ -72,12 +72,14 @@ COPY locale /app/locale
 COPY tools/__init__.py tools/check_production.py tools/healthcheck.py /app/tools/
 COPY tools/compile_translations.py /app/tools/
 COPY LICENSE NOTICE /app/
+# The variables have to reach both commands, and `VAR=x cmd1 && cmd2` only exports into cmd1,
+# so the chain runs inside one `sh -c` where the prefix is part of its environment.
 RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
     HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
     HEALTH_INFO_CSRF_TRUSTED_ORIGINS=https://127.0.0.1 \
     HEALTH_INFO_DATA_DIR=/app/data \
-    python tools/compile_translations.py \
-    && python manage.py collectstatic --noinput \
+    sh -c 'python tools/compile_translations.py \
+        && python manage.py collectstatic --noinput' \
     && chown -R 10001:10001 /app/staticfiles /app/locale
 USER 10001:10001
 RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
