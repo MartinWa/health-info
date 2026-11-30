@@ -1748,3 +1748,13 @@ class LoginView(auth_views.LoginView):
     """Sign-in itself is rate-limited by axes, which wraps the whole project."""
 
     template_name = "records/login.html"
+    authentication_form = F.LoginForm
+    # A signed-in visitor asking for the form is sent on rather than shown it again.
+    redirect_authenticated_user = True
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        if not form.cleaned_data.get("remember_me"):
+            # Session cookie that dies with the browser window.
+            self.request.session.set_expiry(0)
+        return response

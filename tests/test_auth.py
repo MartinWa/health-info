@@ -110,6 +110,36 @@ def test_login_sets_an_httponly_lax_session_cookie(client, user):
     assert cookie["samesite"] == "Lax"
 
 
+def test_an_unticked_remember_me_ends_the_session_with_the_browser(client, user):
+    client.post(reverse("login"), RIGHT)
+    remembered = Client()
+    remembered.post(reverse("login"), {**RIGHT, "remember_me": "on"})
+
+    assert client.session.get_expire_at_browser_close() is True
+    assert remembered.session.get_expire_at_browser_close() is False
+
+
+def test_the_form_offers_remember_me_and_is_checked_by_default(client):
+    body = client.get(reverse("login")).content.decode()
+
+    assert 'name="remember_me"' in body
+    assert "checked" in body
+
+
+def test_a_signed_in_visitor_is_sent_on_instead_of_shown_the_form(logged_in):
+    response = logged_in.get(reverse("login"))
+
+    assert response.status_code == 302
+    assert response["Location"] == reverse("records:dashboard")
+
+
+def test_a_signed_in_visitor_asking_for_a_page_gets_that_page(logged_in):
+    response = logged_in.get(reverse("login"), {"next": reverse("records:tokens")})
+
+    assert response.status_code == 302
+    assert response["Location"] == reverse("records:tokens")
+
+
 def test_password_change_ends_other_sessions(user, logged_in):
     other = Client()
     other.force_login(user)

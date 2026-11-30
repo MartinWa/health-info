@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from django import forms
+from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -867,3 +868,9 @@ class NoteForm(OwnerForm):
 
     def clean_tags(self):
         return [part.strip() for part in self.cleaned_data["tags"].split(",") if part.strip()]
+
+
+class LoginForm(AuthenticationForm):
+    """A ticked box keeps the session past the browser window; unticked ends it there."""
+
+    remember_me = forms.BooleanField(required=False, initial=True, label="Remember me")
