@@ -260,7 +260,14 @@ p:last-child { margin-bottom: 0; }
   stroke-linejoin: round;
 }
 .nav-more-panel { left: 0; top: calc(100% + 8px); width: min(46rem, calc(100vw - 2rem)); }
-.user-menu-panel { width: min(20rem, calc(100vw - 2rem)); grid-template-columns: minmax(0, 1fr); }
+.user-menu-panel {
+  /* Four account rows do not need the room the navigation panel does: shrink to content,
+     with a floor so the name and the shortest link line up, and a ceiling for a narrow phone. */
+  width: auto;
+  min-width: 13rem;
+  max-width: min(18rem, calc(100vw - 2rem));
+  grid-template-columns: minmax(0, 1fr);
+}
 @media print {
   .nav-more { display: none; }
 }

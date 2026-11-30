@@ -29,10 +29,10 @@ LISTED = [
     "records:environment",
     "records:search",
     "records:memory_list",
-    "records:settings",
     "records:audit",
 ]
-ACCOUNT = ["records:tokens"]
+# Settings is an account concern, not navigation: it sits with the tokens and the API reference.
+ACCOUNT = ["records:tokens", "records:settings"]
 
 
 def header_of(response):
