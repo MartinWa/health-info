@@ -8,6 +8,25 @@
          unconditional one below matches everywhere and would otherwise win in dark mode too. -->
     <meta name="theme-color" content="#101319" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#f5f6f8">
+    <!-- Before the first paint, or a pinned theme flashes the other one on every page. -->
+    <script nonce="{{ request.csp_nonce }}">
+      (function () {
+        var key = "health-info:theme";
+        var root = document.documentElement;
+        var stored = null;
+        try {
+          stored = window.localStorage.getItem(key);
+        } catch (error) {
+          stored = null;
+        }
+        root.dataset.theme =
+          stored === "dark" || stored === "light"
+            ? stored
+            : window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+      })();
+    </script>
     <title>{% block title %}{% if title %}{{ title }} · healthinfo{% else %}healthinfo{% endif %}{% endblock %}</title>
     <link rel="icon" href="{% static 'records/favicon.svg' %}" type="image/svg+xml">
     <!-- ICO-only consumers (Safari, link unfurlers) ignore the SVG above. -->
@@ -20,7 +39,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="{% url 'records:dashboard' %}">health<span class="brand-info">info</span></a>
+        <a class="brand" href="{% url 'records:dashboard' %}" aria-label="healthinfo">health<span class="brand-info" aria-hidden="true">info</span></a>
         {% if user.is_authenticated %}
           <nav class="main-nav" aria-label="Main">
             <a href="{% url 'records:dashboard' %}"{% if request.resolver_match.url_name == "dashboard" %} aria-current="page"{% endif %}>Today</a>
@@ -29,17 +48,25 @@
             <a href="{% url 'records:labs_list' %}"{% if "labs" in request.resolver_match.url_name %} aria-current="page"{% endif %}>Labs</a>
             <a href="{% url 'records:timeline' %}"{% if request.resolver_match.url_name == "timeline" %} aria-current="page"{% endif %}>Timeline</a>
           </nav>
-          <div class="header-actions">
+        {% endif %}
+        <div class="header-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle data-label-dark="Switch to dark theme" data-label-light="Switch to light theme" aria-pressed="false" hidden>
+            <svg class="icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+            <svg class="icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+            <span class="visually-hidden">Theme</span>
+          </button>
+          {% if user.is_authenticated %}
             <a class="button" href="{% url 'records:quick' %}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               <span>Log</span>
             </a>
-            <details class="user-menu">
-              <summary aria-label="Account and more">
+            <div class="account">
+              <button class="account-toggle" type="button" popovertarget="account-menu" aria-controls="account-menu" data-account-toggle>
                 <span class="avatar" aria-hidden="true">{{ user.get_username|slice:":1" }}</span>
                 <span class="user-name">{{ user.get_username }}</span>
-              </summary>
-              <div class="user-menu-panel">
+                <span class="visually-hidden">Account menu</span>
+              </button>
+              <div id="account-menu" popover="auto" class="user-menu-panel">
                 <div class="menu-group">
                   <h3>Health profile</h3>
                   <a href="{% url 'records:person' %}">Person</a>
@@ -82,15 +109,19 @@
                   {% csrf_token %}<button type="submit">Sign out</button>
                 </form>
               </div>
-            </details>
-          </div>
-        {% endif %}
+            </div>
+          {% endif %}
+        </div>
       </div>
     </header>
     <main id="main" tabindex="-1">
-      {% for message in messages %}
-        <p class="notice {{ message.tags }}" role="status">{{ message }}</p>
-      {% endfor %}
+      {% if messages %}
+        <ul class="messages" role="status" aria-live="polite">
+          {% for message in messages %}
+            <li class="msg msg-{{ message.tags|default:'info' }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
     <footer class="site-footer">
@@ -104,5 +135,8 @@
       </div>
     </footer>
     {% block scripts %}{% endblock %}
+    <script src="{% static 'records/theme.js' %}" defer></script>
+    <script src="{% static 'records/account.js' %}" defer></script>
+    <script src="{% static 'records/print.js' %}" defer></script>
   </body>
 </html>

@@ -25,7 +25,10 @@ Wearables; this service joins by date.
   pre-fills analytes, units and reference bounds from the last panel with the same name.
 - Polish: `/export` (zip of the account's JSON), `/purge`, `/search` and `/llms.txt`.
 - Chrome: every page ends in the footer band with the app version and the repository link,
-  the account menu reaches the API reference, and `404`/`500` are the app's own pages.
+  the account menu reaches the API reference, and `404`/`500` are the app's own pages. The
+  sun/moon button pins light or dark for this browser (the system theme is the default, and
+  the pin is applied before the first paint so no page flashes the wrong one). Printing drops
+  the chrome, forces the light palette and expands folded sections.
 
 ### Backup and restore
 

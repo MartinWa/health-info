@@ -2,6 +2,7 @@
 
 import json
 import logging
+import secrets
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -16,8 +17,9 @@ from .api.contract import API_PREFIX, STATUS_CODES, error_response, is_api_path
 API_BODY_LIMIT = 64 * 1024
 CONVERTED_STATUSES = (400, 403, 404, 405, 500)
 CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    "default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self'; "
+    "img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; "
+    "object-src 'none'"
 )
 request_log = logging.getLogger("records.request")
 
@@ -54,16 +56,19 @@ class ContentSecurityPolicyMiddleware:
     """The policy for every HTML answer, the two public documents included.
 
     The swagger page carries no executable inline script: its only inline block is a JSON data
-    block, which no policy executes, and the bootstrap loads from static.
+    block, which no policy executes, and the bootstrap loads from static. The one inline script
+    the app itself ships is the theme bootstrap in the page head, which has to run before the
+    first paint, so it is allowed by a per-response nonce and nothing else is.
     """
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        request.csp_nonce = secrets.token_urlsafe(16)
         response = self.get_response(request)
         if response.get("Content-Type", "").startswith(("text/html", "application/xhtml+xml")):
-            response["Content-Security-Policy"] = CSP
+            response["Content-Security-Policy"] = CSP.format(nonce=request.csp_nonce)
         return response
 
 

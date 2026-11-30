@@ -20,6 +20,8 @@ DIRECTIVES = (
 )
 INLINE = re.compile(r"<script(?![^>]*\ssrc\s*=)[^>]*>", re.I)
 DATA_BLOCK = re.compile(r'type\s*=\s*"application/(?:ld\+)?json"', re.I)
+NONCE = re.compile(r"\snonce\s*=", re.I)
+NONCE_VALUE = re.compile(r"'nonce-([^']+)'")
 
 
 def assert_strict_policy(response):
@@ -32,8 +34,10 @@ def assert_strict_policy(response):
 
 
 def inline_scripts(html):
-    """Blocks a browser would run: an inline block that is not just data is a violation."""
-    return [tag for tag in INLINE.findall(html) if not DATA_BLOCK.search(tag)]
+    """Blocks a browser would run without a nonce: anything else has to be just data."""
+    return [
+        tag for tag in INLINE.findall(html) if not DATA_BLOCK.search(tag) and not NONCE.search(tag)
+    ]
 
 
 def test_a_page_carries_the_policy_and_it_allows_no_inline_code(logged_in):
@@ -72,6 +76,16 @@ def test_no_rendered_page_carries_an_inline_script_or_a_style_attribute(url, log
     body = logged_in.get(url).content.decode()
     assert inline_scripts(body) == [], url
     assert re.search(r"\sstyle\s*=", body) is None, url
+
+
+def test_the_one_inline_script_is_the_theme_bootstrap_and_it_carries_the_nonce(logged_in):
+    response = logged_in.get(reverse("records:dashboard"))
+    body = response.content.decode()
+    nonce = NONCE_VALUE.search(response["Content-Security-Policy"])
+    assert nonce, response["Content-Security-Policy"]
+    tags = [tag for tag in INLINE.findall(body) if not DATA_BLOCK.search(tag)]
+    assert tags, "the theme has to be pinned before the first paint, so it is inline"
+    assert all(f'nonce="{nonce.group(1)}"' in tag for tag in tags), tags
 
 
 def test_no_template_holds_an_inline_script_a_style_attribute_or_a_handler():
