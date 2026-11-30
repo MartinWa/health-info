@@ -1,13 +1,33 @@
 """Site routing: session auth, admin, liveness probe, the JSON API, then the app."""
 
 from django.contrib import admin
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.auth.views import LogoutView, PasswordChangeView
+from django.http import HttpResponse
+from django.shortcuts import render
+from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from health_info.context_processors import app_info
 from records.api import api
 from records.views import LoginView, healthz
+
+
+def not_found(request, exception):
+    return render(request, "404.html", status=404)
+
+
+def server_error(request):
+    user = getattr(request, "user", None) or AnonymousUser()
+    context = {**app_info(request), "user": user}
+    return HttpResponse(render_to_string("500.html", context, request=request), status=500)
+
+
+handler404 = not_found
+handler500 = server_error
+
 
 urlpatterns = [
     path("api/v1/", api.urls),

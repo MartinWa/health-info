@@ -72,6 +72,7 @@
                   <h3>Data and account</h3>
                   <a href="{% url 'records:search' %}">Search</a>
                   <a href="{% url 'records:tokens' %}">API tokens</a>
+                  <a href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">API reference</a>
                   <a href="{% url 'records:settings' %}">Settings</a>
                   <a href="{% url 'records:audit' %}">Audit</a>
                   <a href="{% url 'password' %}">Change password</a>
@@ -92,5 +93,16 @@
       {% endfor %}
       {% block content %}{% endblock %}
     </main>
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span class="footer-brand">
+          HealthInfo
+          {{ app_version }}
+          <span aria-hidden="true">·</span>
+          <a href="{{ app_repository_url }}" rel="noreferrer">GitHub</a>
+        </span>
+      </div>
+    </footer>
+    {% block scripts %}{% endblock %}
   </body>
 </html>

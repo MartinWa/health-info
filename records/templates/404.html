@@ -1,0 +1,21 @@
+{% extends "records/base.html" %}
+{% block title %}Not found · healthinfo{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <span class="card-eyebrow">404</span>
+      <h1>Page not found</h1>
+      <p class="subtitle">That address does not match anything in this installation.</p>
+    </div>
+  </div>
+
+  <div class="empty">
+    {% if user.is_authenticated %}
+      <p>Check the link, or start from today's record.</p>
+      <a class="button" href="{% url 'records:dashboard' %}">Go to today</a>
+    {% else %}
+      <p>Check the link, or sign in to continue.</p>
+      <a class="button" href="{% url 'login' %}">Sign in</a>
+    {% endif %}
+  </div>
+{% endblock %}

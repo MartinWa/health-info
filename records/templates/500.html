@@ -1,0 +1,21 @@
+{% extends "records/base.html" %}
+{% block title %}Server error · healthinfo{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <span class="card-eyebrow">500</span>
+      <h1>Something went wrong</h1>
+      <p class="subtitle">This page could not be rendered. The error is recorded in the server log.</p>
+    </div>
+  </div>
+
+  <div class="empty">
+    {% if user.is_authenticated %}
+      <p>Try again, or start from today's record.</p>
+      <a class="button" href="{% url 'records:dashboard' %}">Go to today</a>
+    {% else %}
+      <p>Try again, or sign in to continue.</p>
+      <a class="button" href="{% url 'login' %}">Sign in</a>
+    {% endif %}
+  </div>
+{% endblock %}

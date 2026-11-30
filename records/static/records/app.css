@@ -259,6 +259,30 @@ main {
   padding: 32px 24px 96px;
 }
 
+.container {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.site-footer {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+.footer-brand { display: inline-flex; align-items: center; gap: 0.5rem; }
+
 .page-head {
   display: flex;
   align-items: flex-end;
@@ -915,3 +939,9 @@ main > section + section { margin-top: 24px; }
 .u-mt-24 { margin-top: 24px; }
 .u-max-640 { max-width: 640px; }
 .u-max-760 { max-width: 760px; }
+
+/* --- Print --------------------------------------------------------------------------- */
+
+@media print {
+  .site-footer { display: none; }
+}

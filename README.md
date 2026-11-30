@@ -24,6 +24,8 @@ Wearables; this service joins by date.
 - Labs: `/labs` lists panels, `/labs/new` adds one panel's analytes in a single form and
   pre-fills analytes, units and reference bounds from the last panel with the same name.
 - Polish: `/export` (zip of the account's JSON), `/purge`, `/search` and `/llms.txt`.
+- Chrome: every page ends in the footer band with the app version and the repository link,
+  the account menu reaches the API reference, and `404`/`500` are the app's own pages.
 
 ### Backup and restore
 
