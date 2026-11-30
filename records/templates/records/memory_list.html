@@ -1,4 +1,5 @@
 {% extends "records/base.html" %}
+{% load formatting %}
 {% block content %}
   <div class="page-head">
     <div>
@@ -17,7 +18,7 @@
           <li>
             <a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a>
             <p class="hint">
-              {{ entry.get_kind_display }} · {{ entry.subject }} · {{ entry.observed_at|date:"j M Y" }}
+              {{ entry.get_kind_display }} · {{ entry.subject }} · <time datetime="{{ entry.observed_at|date:'c' }}">{{ entry.observed_at|isodate:"day" }}</time>
               {% if entry.pinned %}· pinned{% endif %}
               {% if entry.locked %}· locked{% endif %}
               {% if entry.status != "active" %}· {{ entry.get_status_display }}{% endif %}
@@ -29,7 +30,11 @@
     </div>
     {% include "records/pager.html" %}
   {% else %}
-    <div class="card"><p class="empty">Nothing recorded yet.</p></div>
+    <div class="empty">
+      <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>
+      <p>Nothing recorded yet.</p>
+      <a class="button" href="{% url 'records:memory_new' %}">Add the first entry</a>
+    </div>
   {% endif %}
 
   <form method="get" class="record-form compact u-mt-24" aria-label="Filter memory">

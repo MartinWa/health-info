@@ -1,4 +1,5 @@
 {% extends "records/base.html" %}
+{% load formatting %}
 {% block content %}
   <div class="page-head">
     <div>
@@ -16,7 +17,7 @@
         <tbody>
           {% for event in entries %}
             <tr>
-              <td data-label="When">{{ event.created_at|date:"j M Y H:i" }}</td>
+              <td data-label="When"><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|isodate }}</time></td>
               <td data-label="Action">{{ event.action }}</td>
               <td data-label="Record">{{ event.object_kind }}{% if event.object_id %} #{{ event.object_id }}{% endif %}</td>
               <td data-label="Detail">{% for key, value in event.detail.items %}{{ key }}: {{ value }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
@@ -27,6 +28,9 @@
     </div>
     {% include "records/pager.html" %}
   {% else %}
-    <p class="empty">Nothing logged yet.</p>
+    <div class="empty">
+      <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>
+      <p>Nothing logged yet.</p>
+    </div>
   {% endif %}
 {% endblock %}

@@ -1,7 +1,8 @@
 // Client guards: a double-tap guard on dose rows, a back button, the panel metric's fields
 // and a dirty-form prompt.
 document.addEventListener("DOMContentLoaded", () => {
-  // One tap logs a dose; a second tap while the first post is in flight is dropped.
+  // One tap logs a dose; a second tap while the first post is in flight is dropped. The button
+  // that was pressed goes quiet as well, and says so where it has words to swap.
   document.querySelectorAll("form[data-once]").forEach((form) => {
     form.addEventListener("submit", (event) => {
       if (form.dataset.submitting) {
@@ -9,11 +10,24 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       form.dataset.submitting = "1";
+      const button = event.submitter || form.querySelector("button[type=submit]");
+      if (!button) return;
+      if (button.dataset.labelBusy) {
+        button.dataset.labelIdle = button.textContent.trim();
+        button.textContent = button.dataset.labelBusy;
+      }
+      button.disabled = true;
     });
   });
   window.addEventListener("pageshow", () => {
     document.querySelectorAll("form[data-once]").forEach((form) => {
       delete form.dataset.submitting;
+      form.querySelectorAll("button[type=submit]").forEach((button) => {
+        button.disabled = false;
+        if (!button.dataset.labelIdle) return;
+        button.textContent = button.dataset.labelIdle;
+        delete button.dataset.labelIdle;
+      });
     });
   });
 

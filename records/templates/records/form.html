@@ -22,16 +22,7 @@
       {% if field.is_hidden %}
         {{ field }}
       {% else %}
-        <div class="field{% if field.errors %} invalid{% endif %}{% if field.field.widget.input_type == 'checkbox' %} check{% endif %}">
-          {% if field.field.widget.input_type == "checkbox" %}
-            <label class="check-label">{{ field }} {{ field.label }}</label>
-          {% else %}
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
-          {% endif %}
-          {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
-          {% if field.errors %}<div class="errors" role="alert">{{ field.errors }}</div>{% endif %}
-        </div>
+        {% include "records/_field.html" %}
         {% if form.panel_quick and field.name == "diastolic" %}{% include "records/_form_actions.html" %}{% endif %}
       {% endif %}
     {% endfor %}

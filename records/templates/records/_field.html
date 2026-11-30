@@ -1,0 +1,10 @@
+<div class="field{% if field.errors %} field-invalid{% endif %}{% if field.field.widget.input_type == "checkbox" %} check{% endif %}">
+  {% if field.field.widget.input_type == "checkbox" %}
+    <label class="check-label">{{ field }} {{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  {% else %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+    {{ field }}
+  {% endif %}
+  {% if field.help_text %}<p class="hint" id="{{ field.auto_id }}_helptext">{% if safe_help %}{{ field.help_text|safe }}{% else %}{{ field.help_text }}{% endif %}</p>{% endif %}
+  {% if field.errors %}<div class="errors" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}</div>{% endif %}
+</div>

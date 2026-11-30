@@ -149,7 +149,7 @@ def test_form_errors_never_echo_the_submitted_value(user, logged_in):
     )
     assert response.status_code == 200
     error_blocks = re.findall(
-        r'<div class="errors" role="alert">(.*?)</div>', response.content.decode(), re.S
+        r'<div class="errors"[^>]*role="alert">(.*?)</div>', response.content.decode(), re.S
     )
     assert error_blocks
     assert sentinel not in "".join(error_blocks)
@@ -417,7 +417,7 @@ def test_a_chosen_measurement_time_is_kept(user, logged_in):
 def test_a_missing_measurement_time_is_a_field_error(user, logged_in):
     response = logged_in.post(reverse("records:measurements_new"), blood_pressure(at=""))
     assert response.status_code == 200
-    assert 'class="field invalid"' in response.content.decode()
+    assert 'class="field field-invalid"' in response.content.decode()
     assert not M.Measurement._default_manager.filter(user=user).exists()
 
 

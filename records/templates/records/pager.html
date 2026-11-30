@@ -1,7 +1,25 @@
-{% if page_obj.paginator.num_pages > 1 %}
+{% load formatting %}{% if page_obj.paginator.num_pages > 1 %}
   <nav class="pager" aria-label="Pagination">
-    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if pager_query %}&{{ pager_query }}{% endif %}">Newer</a>{% endif %}
-    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if pager_query %}&{{ pager_query }}{% endif %}">Older</a>{% endif %}
+    {% if page_obj.has_previous %}
+      <a class="button quiet small" href="{% querystring page=page_obj.previous_page_number %}" rel="prev">Previous</a>
+    {% else %}
+      <a class="button quiet small" aria-disabled="true" tabindex="0">Previous</a>
+    {% endif %}
+    <span class="pager-pages">
+      {% for number in page_obj|elided_pages %}
+        {% if number == page_obj.number %}
+          <span class="pager-page is-current" aria-current="page">{{ number }}</span>
+        {% elif number == page_obj.paginator.ELLIPSIS %}
+          <span class="pager-page pager-gap" aria-hidden="true">{{ number }}</span>
+        {% else %}
+          <a class="pager-page" href="{% querystring page=number %}" aria-label="Page {{ number }}">{{ number }}</a>
+        {% endif %}
+      {% endfor %}
+    </span>
+    {% if page_obj.has_next %}
+      <a class="button quiet small" href="{% querystring page=page_obj.next_page_number %}" rel="next">Next</a>
+    {% else %}
+      <a class="button quiet small" aria-disabled="true" tabindex="0">Next</a>
+    {% endif %}
   </nav>
 {% endif %}

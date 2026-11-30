@@ -1457,6 +1457,7 @@ def promote_symptom(request, pk, target):
 def tokens(request):
     user = request.user
     new_token = None
+    new_token_name = ""
     form = F.TokenForm(request.POST or None, user=user)
     if request.method == "POST" and form.is_valid():
         try:
@@ -1472,6 +1473,7 @@ def tokens(request):
             audit(user, "token_issue", "records.ApiToken", token.pk)
             # Rendered once in this response: never a redirect, a message or the session, so
             # the secret is never stored anywhere.
+            new_token_name = form.cleaned_data["name"]
             form = F.TokenForm(user=user)
             messages.success(request, "Token issued. Copy it now.")
     return render(
@@ -1482,6 +1484,7 @@ def tokens(request):
             "form": form,
             "rows": M.ApiToken._default_manager.filter(user=user),
             "new_token": new_token,
+            "new_token_name": new_token_name,
             # A delete waits for the row's own confirmation link, which names it here.
             "confirm": request.GET.get("confirm", ""),
         },

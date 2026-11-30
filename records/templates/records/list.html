@@ -1,4 +1,6 @@
 {% extends "records/base.html" %}
+{% load static %}
+{% block scripts %}<script src="{% static 'records/filters.js' %}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">
     <div>
@@ -23,12 +25,21 @@
     {% endif %}
   {% endif %}
 
-  <nav class="filters" aria-label="Filter by source">
-    <a href="?"{% if not source_filter %} aria-current="page"{% endif %}>All</a>
-    <a href="?source=owner"{% if source_filter == "owner" %} aria-current="page"{% endif %}>Owner</a>
-    <a href="?source=client"{% if source_filter == "client" %} aria-current="page"{% endif %}>Client</a>
-    <a href="?source=import"{% if source_filter == "import" %} aria-current="page"{% endif %}>Import</a>
-  </nav>
+  <form class="filters" method="get" action="{{ request.path }}" role="search" aria-label="Filter {{ title|lower }}" data-filter-form>
+    <div class="filters-field">
+      <label for="filter-source">Source</label>
+      <select id="filter-source" name="source">
+        <option value="">All sources</option>
+        <option value="owner"{% if source_filter == "owner" %} selected{% endif %}>Owner</option>
+        <option value="client"{% if source_filter == "client" %} selected{% endif %}>Client</option>
+        <option value="import"{% if source_filter == "import" %} selected{% endif %}>Import</option>
+      </select>
+    </div>
+    <div class="filters-actions">
+      <button class="button small" type="submit">Filter</button>
+      <a class="button quiet small" href="{{ request.path }}">Clear</a>
+    </div>
+  </form>
 
   {% if rows %}
     <div class="table-wrap">
@@ -49,17 +60,18 @@
         </tbody>
       </table>
     </div>
-    {% if is_paginated %}
-      <nav class="pager" aria-label="Pagination">
-        {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if source_filter %}&source={{ source_filter }}{% endif %}">Newer</a>{% endif %}
-        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-        {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if source_filter %}&source={{ source_filter }}{% endif %}">Older</a>{% endif %}
-      </nav>
-    {% endif %}
+    {% include "records/pager.html" %}
   {% else %}
-    <div class="card">
-      <p class="empty">{{ empty_text }}</p>
-      {% if new_url %}<div class="actions"><a class="button" href="{{ new_url }}">Add the first one</a></div>{% endif %}
+    <div class="empty">
+      {% if source_filter %}
+        <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <p>No {{ title|lower }} match this source.</p>
+        <a class="button" href="{{ request.path }}">Clear the filter</a>
+      {% else %}
+        <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>
+        <p>{{ empty_text }}</p>
+        {% if new_url %}<a class="button" href="{{ new_url }}">Add the first one</a>{% endif %}
+      {% endif %}
     </div>
   {% endif %}
 {% endblock %}

@@ -1,4 +1,5 @@
 {% extends "records/base.html" %}
+{% load formatting %}
 {% block content %}
   <div class="hero">
     <div>
@@ -26,7 +27,7 @@
       </div>
       <ul class="alert-list">
         {% for entry in follow_ups %}
-          <li><a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a> <span class="hint">· due {{ entry.due_at|date:"j M" }}</span></li>
+          <li><a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a> <span class="hint">· due <time datetime="{{ entry.due_at|date:'c' }}">{{ entry.due_at|isodate:"day" }}</time></span></li>
         {% endfor %}
         {% for row in review_rows %}
           <li><a href="{{ row.url }}">{{ row.text }}</a> <span class="hint">· client-written, unconfirmed</span></li>
@@ -53,7 +54,7 @@
           <div class="dose-group">
             <div class="dose-group-head">
               <h3>{{ group.label }}</h3>
-              <span class="dose-count">{{ group.taken }} of {{ group.total }} taken</span>
+              <span class="dose-count">{{ group.taken|num }} of {{ group.total|num }} taken</span>
             </div>
             <ul class="dose-list">
               {% for slot in group.rows %}{% include "records/_dose_row.html" %}{% endfor %}
@@ -67,7 +68,11 @@
           </p>
         {% endif %}
       {% else %}
-        <p class="empty">Nothing scheduled today. Add a course in the regimen to see doses here.</p>
+        <div class="empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/></svg>
+          <p>Nothing scheduled today.</p>
+          <a class="button" href="{% url 'records:regimen' %}">Add a course in the regimen</a>
+        </div>
       {% endif %}
 
       <div class="actions">
@@ -94,7 +99,7 @@
             <time class="activity-time" datetime="{{ item.at|date:'c' }}">{{ item.at|date:"j M H:i" }}</time>
           </li>
         {% empty %}
-          <li class="empty">Nothing logged yet.</li>
+          <li class="hint">Nothing logged yet.</li>
         {% endfor %}
       </ul>
     </section>

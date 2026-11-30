@@ -28,7 +28,10 @@ Wearables; this service joins by date.
   the account menu reaches the API reference, and `404`/`500` are the app's own pages. The
   sun/moon button pins light or dark for this browser (the system theme is the default, and
   the pin is applied before the first paint so no page flashes the wrong one). Printing drops
-  the chrome, forces the light palette and expands folded sections.
+  the chrome, forces the light palette and expands folded sections. List pages carry the same
+  filters, elided pager and empty state as the sibling apps: a filter form that submits itself,
+  "nothing yet" told apart from "no match", and dates and counts formatted by
+  `records/templatetags/formatting.py` rather than three different `|date` formats.
 
 ### Backup and restore
 
