@@ -6,8 +6,12 @@ import secrets
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
+from django.middleware.locale import LocaleMiddleware
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
+from django.utils.translation import activate
 
 from records.models import Person
 
@@ -69,6 +73,45 @@ class ContentSecurityPolicyMiddleware:
         response = self.get_response(request)
         if response.get("Content-Type", "").startswith(("text/html", "application/xhtml+xml")):
             response["Content-Security-Policy"] = CSP.format(nonce=request.csp_nonce)
+        return response
+
+
+DEFAULT_LANGUAGE = "en"
+ENGLISH_ONLY_PREFIXES = ("/admin/", API_PREFIX)
+
+
+def is_english_only(path):
+    return any(
+        path == prefix.rstrip("/") or path.startswith(prefix) for prefix in ENGLISH_ONLY_PREFIXES
+    )
+
+
+def supported_language(code):
+    offered = {language for language, _ in settings.LANGUAGES}
+    return code if code in offered else DEFAULT_LANGUAGE
+
+
+class UiLocaleMiddleware(LocaleMiddleware):
+    """Serve the language the cookie names, and English for everything else.
+
+    The browser's Accept-Language header is ignored on purpose: a first visit is English, and
+    only the selector in the account menu changes the language. The admin and the JSON API stay
+    English whatever the cookie says.
+    """
+
+    def process_request(self, request):
+        if is_english_only(request.path):
+            language = DEFAULT_LANGUAGE
+        else:
+            language = supported_language(request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME))
+        activate(language)
+        request.LANGUAGE_CODE = language
+
+    def process_response(self, request, response):
+        language = getattr(request, "LANGUAGE_CODE", DEFAULT_LANGUAGE)
+        response.headers.setdefault("Content-Language", language)
+        if not is_english_only(request.path):
+            patch_vary_headers(response, ("Cookie",))
         return response
 
 

@@ -1,5 +1,5 @@
-{% load static %}<!doctype html>
-<html lang="en">
+{% load static i18n %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -36,77 +36,83 @@
     <script src="{% static 'records/app.js' %}" defer></script>
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">{% translate "Skip to content" %}</a>
     <header class="site-header">
-      <div class="header-inner">
+      <div class="container header-inner">
         <a class="brand" href="{% url 'records:dashboard' %}" aria-label="healthinfo">health<span class="brand-info" aria-hidden="true">info</span></a>
         {% if user.is_authenticated %}
-          <nav class="main-nav" aria-label="Main">
-            <a href="{% url 'records:dashboard' %}"{% if request.resolver_match.url_name == "dashboard" %} aria-current="page"{% endif %}>Today</a>
-            <a href="{% url 'records:regimen' %}"{% if "medication" in request.resolver_match.url_name or request.resolver_match.url_name == "regimen" %} aria-current="page"{% endif %}>Medications</a>
-            <a href="{% url 'records:measurements_list' %}"{% if "measurement" in request.resolver_match.url_name %} aria-current="page"{% endif %}>Measurements</a>
-            <a href="{% url 'records:labs_list' %}"{% if "labs" in request.resolver_match.url_name %} aria-current="page"{% endif %}>Labs</a>
-            <a href="{% url 'records:timeline' %}"{% if request.resolver_match.url_name == "timeline" %} aria-current="page"{% endif %}>Timeline</a>
+          <nav class="main-nav" aria-label="{% translate "Main" %}">
+            <a href="{% url 'records:dashboard' %}"{% if request.resolver_match.url_name == "dashboard" %} aria-current="page"{% endif %}>{% translate "Today" %}</a>
+            <a href="{% url 'records:regimen' %}"{% if "medication" in request.resolver_match.url_name or request.resolver_match.url_name == "regimen" %} aria-current="page"{% endif %}>{% translate "Medications" %}</a>
+            <a href="{% url 'records:measurements_list' %}"{% if "measurement" in request.resolver_match.url_name %} aria-current="page"{% endif %}>{% translate "Measurements" %}</a>
+            <a href="{% url 'records:labs_list' %}"{% if "labs" in request.resolver_match.url_name %} aria-current="page"{% endif %}>{% translate "Labs" %}</a>
+            <a href="{% url 'records:timeline' %}"{% if request.resolver_match.url_name == "timeline" %} aria-current="page"{% endif %}>{% translate "Timeline" %}</a>
           </nav>
         {% endif %}
         <div class="header-actions">
-          <button class="theme-toggle" type="button" data-theme-toggle data-label-dark="Switch to dark theme" data-label-light="Switch to light theme" aria-pressed="false" hidden>
+          <button class="theme-toggle" type="button" data-theme-toggle data-label-dark="{% translate "Switch to dark theme" %}" data-label-light="{% translate "Switch to light theme" %}" aria-pressed="false" hidden>
             <svg class="icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
             <svg class="icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
-            <span class="visually-hidden">Theme</span>
+            <span class="visually-hidden">{% translate "Theme" %}</span>
           </button>
           {% if user.is_authenticated %}
-            <a class="button" href="{% url 'records:quick' %}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Log</span>
-            </a>
             <div class="account">
               <button class="account-toggle" type="button" popovertarget="account-menu" aria-controls="account-menu" data-account-toggle>
-                <span class="avatar" aria-hidden="true">{{ user.get_username|slice:":1" }}</span>
-                <span class="user-name">{{ user.get_username }}</span>
-                <span class="visually-hidden">Account menu</span>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+                <span class="visually-hidden">{% translate "Account menu" %}</span>
               </button>
               <div id="account-menu" popover="auto" class="user-menu-panel">
+                <p class="account-name">{{ user.get_username }}</p>
                 <div class="menu-group">
-                  <h3>Health profile</h3>
-                  <a href="{% url 'records:person' %}">Person</a>
-                  <a href="{% url 'records:environment' %}">Environment</a>
-                  <a href="{% url 'records:goals_list' %}">Goals</a>
-                  <a href="{% url 'records:program' %}">Programme</a>
-                  <a href="{% url 'records:conditions_list' %}">Conditions</a>
-                  <a href="{% url 'records:injuries_list' %}">Injuries</a>
-                  <a href="{% url 'records:allergies_list' %}">Allergies</a>
-                  <a href="{% url 'records:vaccinations_list' %}">Vaccinations</a>
-                  <a href="{% url 'records:practitioners_list' %}">Practitioners</a>
+                  <h3>{% translate "Health profile" %}</h3>
+                  <a href="{% url 'records:person' %}">{% translate "Person" %}</a>
+                  <a href="{% url 'records:environment' %}">{% translate "Environment" %}</a>
+                  <a href="{% url 'records:goals_list' %}">{% translate "Goals" %}</a>
+                  <a href="{% url 'records:program' %}">{% translate "Programme" %}</a>
+                  <a href="{% url 'records:conditions_list' %}">{% translate "Conditions" %}</a>
+                  <a href="{% url 'records:injuries_list' %}">{% translate "Injuries" %}</a>
+                  <a href="{% url 'records:allergies_list' %}">{% translate "Allergies" %}</a>
+                  <a href="{% url 'records:vaccinations_list' %}">{% translate "Vaccinations" %}</a>
+                  <a href="{% url 'records:practitioners_list' %}">{% translate "Practitioners" %}</a>
                 </div>
                 <div class="menu-group">
-                  <h3>Record</h3>
-                  <a href="{% url 'records:medications_list' %}">Medication courses</a>
-                  <a href="{% url 'records:measurements_list' %}">Measurements</a>
-                  <a href="{% url 'records:symptoms_list' %}">Symptoms</a>
-                  <a href="{% url 'records:checkins_list' %}">Check-ins</a>
-                  <a href="{% url 'records:events_list' %}">Events</a>
-                  <a href="{% url 'records:notes_list' %}">Notes</a>
-                  <a href="{% url 'records:appointments_list' %}">Appointments</a>
-                  <a href="{% url 'records:labs_list' %}">Labs</a>
+                  <h3>{% translate "Record" %}</h3>
+                  <a href="{% url 'records:medications_list' %}">{% translate "Medication courses" %}</a>
+                  <a href="{% url 'records:measurements_list' %}">{% translate "Measurements" %}</a>
+                  <a href="{% url 'records:symptoms_list' %}">{% translate "Symptoms" %}</a>
+                  <a href="{% url 'records:checkins_list' %}">{% translate "Check-ins" %}</a>
+                  <a href="{% url 'records:events_list' %}">{% translate "Events" %}</a>
+                  <a href="{% url 'records:notes_list' %}">{% translate "Notes" %}</a>
+                  <a href="{% url 'records:appointments_list' %}">{% translate "Appointments" %}</a>
+                  <a href="{% url 'records:labs_list' %}">{% translate "Labs" %}</a>
                 </div>
                 <div class="menu-group">
-                  <h3>Memory</h3>
-                  <a href="{% url 'records:memory_list' %}">Entries</a>
-                  <a href="{% url 'records:memory_review' %}">Review client writes</a>
+                  <h3>{% translate "Memory" %}</h3>
+                  <a href="{% url 'records:memory_list' %}">{% translate "Entries" %}</a>
+                  <a href="{% url 'records:memory_review' %}">{% translate "Review client writes" %}</a>
                 </div>
                 <div class="menu-group">
-                  <h3>Data and account</h3>
-                  <a href="{% url 'records:search' %}">Search</a>
-                  <a href="{% url 'records:tokens' %}">API tokens</a>
-                  <a href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">API reference</a>
-                  <a href="{% url 'records:settings' %}">Settings</a>
-                  <a href="{% url 'records:audit' %}">Audit</a>
-                  <a href="{% url 'password' %}">Change password</a>
-                  {% if user.is_staff %}<a href="{% url 'admin:index' %}">Administration</a>{% endif %}
+                  <h3>{% translate "Data and account" %}</h3>
+                  <a href="{% url 'records:search' %}">{% translate "Search" %}</a>
+                  <a href="{% url 'records:tokens' %}">{% translate "API tokens" %}</a>
+                  <a href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">{% translate "API reference" %}</a>
+                  <a href="{% url 'records:settings' %}">{% translate "Settings" %}</a>
+                  <a href="{% url 'records:audit' %}">{% translate "Audit" %}</a>
+                  <a href="{% url 'password' %}">{% translate "Change password" %}</a>
+                  {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% translate "Administration" %}</a>{% endif %}
                 </div>
+                <form class="language-form" action="{% url 'set_language' %}" method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <label class="language-label" for="language-select">{% translate "Language" %}</label>
+                  <select id="language-select" name="language" data-language-select>
+                    {% for code, name in LANGUAGES %}<option value="{{ code }}" lang="{{ code }}"{% if code == LANGUAGE_CODE %} selected{% endif %}>{{ name }}</option>{% endfor %}
+                  </select>
+                  <button class="button quiet small" type="submit">{% translate "Change" %}</button>
+                  <p class="language-hint" id="language-hint" data-language-hint hidden>{% translate "Choosing a language reloads the page." %}</p>
+                </form>
                 <form method="post" action="{% url 'logout' %}" class="menu-signout">
-                  {% csrf_token %}<button type="submit">Sign out</button>
+                  {% csrf_token %}<button type="submit">{% translate "Sign out" %}</button>
                 </form>
               </div>
             </div>
@@ -114,7 +120,7 @@
         </div>
       </div>
     </header>
-    <main id="main" tabindex="-1">
+    <main id="main" class="container" tabindex="-1">
       {% if messages %}
         <ul class="messages" role="status" aria-live="polite">
           {% for message in messages %}
@@ -137,6 +143,7 @@
     {% block scripts %}{% endblock %}
     <script src="{% static 'records/theme.js' %}" defer></script>
     <script src="{% static 'records/account.js' %}" defer></script>
+    <script src="{% static 'records/language.js' %}" defer></script>
     <script src="{% static 'records/scroll.js' %}" defer></script>
     <script src="{% static 'records/print.js' %}" defer></script>
   </body>

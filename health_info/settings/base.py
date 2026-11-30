@@ -54,6 +54,9 @@ MIDDLEWARE = [
     "records.middleware.ApiGuardMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # Cookie only, and after the session: the language it activates is the one the visitor
+    # chose, never the browser's Accept-Language.
+    "records.middleware.UiLocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -76,6 +79,7 @@ TEMPLATES = [
             "context_processors": [
                 "health_info.context_processors.app_info",
                 "django.template.context_processors.request",
+                "django.template.context_processors.i18n",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -129,6 +133,10 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "records:dashboard"
 LOGOUT_REDIRECT_URL = "login"
 LANGUAGE_CODE = "en"
+LANGUAGES = [("en", "English"), ("sv", "Svenska")]
+LOCALE_PATHS = [BASE_DIR / "locale"]
+LANGUAGE_COOKIE_HTTPONLY = True
+LANGUAGE_COOKIE_SAMESITE = "Lax"
 TIME_ZONE = os.environ.get("HEALTH_INFO_TIME_ZONE", "Europe/Stockholm")
 USE_I18N = True
 USE_TZ = True

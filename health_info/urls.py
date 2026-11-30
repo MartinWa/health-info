@@ -9,6 +9,7 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import include, path
 from django.views.generic import RedirectView
+from django.views.i18n import set_language
 
 from health_info.context_processors import app_info
 from records.api import api
@@ -39,6 +40,7 @@ urlpatterns = [
         PasswordChangeView.as_view(template_name="records/password.html", success_url="/"),
         name="password",
     ),
+    path("i18n/setlang/", set_language, name="set_language"),
     path("admin/", admin.site.urls),
     # Browsers and link unfurlers ask for this path even with a <link rel="icon">, and the ones
     # that cannot read an SVG need the raster icon the redirect points at.

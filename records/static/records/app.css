@@ -162,20 +162,20 @@ p:last-child { margin-bottom: 0; }
 }
 
 .header-inner {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 10px 24px;
   display: flex;
   align-items: center;
   gap: 20px;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 16px;
+  font-size: 1.05rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--ink);
   text-decoration: none;
   white-space: nowrap;
@@ -229,32 +229,38 @@ p:last-child { margin-bottom: 0; }
 
 .account { position: relative; }
 .account-toggle {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 10px 0 4px;
-  border: 1px solid var(--line);
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
   border-radius: 999px;
-  background: var(--surface);
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  color: var(--ink-2);
 }
-.account-toggle:hover { border-color: var(--line-strong); }
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
+.account-toggle:hover { background: var(--surface-2); color: var(--ink); }
+.account-toggle .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.account-name {
+  grid-column: 1 / -1;
+  margin: 0 0 6px;
+  padding: 0 10px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .user-menu-panel {
   /* Without popover support the script leaves the panel here, under its button. */
@@ -313,20 +319,39 @@ p:last-child { margin-bottom: 0; }
   cursor: pointer;
 }
 .user-menu-panel a:hover, .user-menu-panel button:hover { background: var(--surface-2); color: var(--ink); }
+.language-form {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.language-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.language-form select { flex: 1 1 auto; min-width: 0; }
+.language-hint { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
 .user-menu-panel .menu-signout { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
 .user-menu-panel .menu-signout button { color: var(--muted); }
-
-main {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 32px 24px 96px;
-}
 
 .container {
   width: 100%;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+main {
+  padding-top: 32px;
+  padding-bottom: 96px;
 }
 
 .site-footer {
@@ -1052,7 +1077,8 @@ code.token {
   .header-inner { padding: 10px 16px; gap: 10px; flex-wrap: wrap; }
   .main-nav { order: 3; width: 100%; overflow-x: auto; padding-bottom: 4px; }
   .header-actions { margin-left: auto; }
-  main { padding: 24px 16px 72px; }
+  .container { padding-left: 16px; padding-right: 16px; }
+  main { padding-top: 24px; padding-bottom: 72px; }
   .hero h1 { font-size: 26px; }
   .card { padding: 20px; }
   .bento { gap: 16px; }
@@ -1074,9 +1100,7 @@ code.token {
 }
 
 @media (max-width: 400px) {
-  .user-name { display: none; }
-  .account-toggle { padding: 0 4px; }
-  .header-actions .button { padding: 0 14px; }
+  .header-actions { gap: 4px; }
 }
 
 main > section + section { margin-top: 24px; }
