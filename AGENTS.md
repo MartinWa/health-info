@@ -51,7 +51,7 @@ The production image, on disposable storage:
 docker build --target production -t health-info:prod .
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --tmpfs /tmp \
-  --env HEALTH_INFO_SECRET_KEY=synthetic-ci-container-key-never-for-runtime-00000000000000 \
+  --env HEALTH_INFO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')" \
   --env HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
   health-info:prod python -m tools.check_production
 ```

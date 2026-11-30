@@ -74,7 +74,7 @@ COPY tools/compile_translations.py /app/tools/
 COPY LICENSE NOTICE /app/
 # The variables have to reach both commands, and `VAR=x cmd1 && cmd2` only exports into cmd1,
 # so the chain runs inside one `sh -c` where the prefix is part of its environment.
-RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
+RUN HEALTH_INFO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
     HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
     HEALTH_INFO_CSRF_TRUSTED_ORIGINS=https://127.0.0.1 \
     HEALTH_INFO_DATA_DIR=/app/data \
@@ -82,7 +82,7 @@ RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
         && python manage.py collectstatic --noinput' \
     && chown -R 10001:10001 /app/staticfiles /app/locale
 USER 10001:10001
-RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
+RUN HEALTH_INFO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
     HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
     HEALTH_INFO_DATA_DIR=/app/data \
     python -c "from health_info.wsgi import application; assert application"

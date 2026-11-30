@@ -153,7 +153,7 @@ jobs:
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges:true --tmpfs /tmp \
-            --env HEALTH_INFO_SECRET_KEY=synthetic-ci-container-key-never-for-runtime-00000000000000 \
+            --env HEALTH_INFO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')" \
             --env HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
             health-info:ci python -m tools.check_production
       - name: Verify the image runs as non-root
@@ -172,7 +172,7 @@ jobs:
             --cap-drop ALL \
             --security-opt no-new-privileges:true \
             --volume "$data_directory:/data" \
-            --env HEALTH_INFO_SECRET_KEY=synthetic-ci-container-key-never-for-runtime-00000000000000 \
+            --env HEALTH_INFO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')" \
             --env HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
             --env HEALTH_INFO_CSRF_TRUSTED_ORIGINS=https://127.0.0.1 \
             --env HEALTH_INFO_DATA_DIR=/data \

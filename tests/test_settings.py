@@ -1,6 +1,7 @@
 """The settings the security of a request depends on: cookies, HSTS and the axes position."""
 
 import importlib
+import secrets
 
 import pytest
 from axes.models import AccessAttempt
@@ -9,7 +10,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.urls import reverse
 
 PRODUCTION = "health_info.settings.production"
-REAL_KEY = "synthetic-production-secret-key-not-for-a-real-installation-0123456789"
+# Generated, never written down: a literal here would be a key the guard refuses.
+REAL_KEY = secrets.token_urlsafe(64)
 NEEDED = (
     "HEALTH_INFO_SECRET_KEY",
     "HEALTH_INFO_SECRET_KEY_FILE",
