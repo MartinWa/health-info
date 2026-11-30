@@ -1,39 +1,40 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Lab panel</span>
+      <span class="card-eyebrow">{% translate "Lab panel" %}</span>
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:labs_new' %}?panel={{ title|urlencode }}">New panel, prefilled</a>
+      <a class="button" href="{% url 'records:labs_new' %}?panel={{ title|urlencode }}">{% translate "New panel, prefilled" %}</a>
     </div>
   </div>
 
   <div class="stack">
     <div class="card">
       <dl class="detail">
-        <div><dt>Collected</dt><dd>{{ collected_at }}</dd></div>
-        <div><dt>Lab</dt><dd>{{ lab_name|default:"—" }}</dd></div>
-        <div><dt>Fasting</dt><dd>{{ fasting }}</dd></div>
+        <div><dt>{% translate "Collected" %}</dt><dd>{{ collected_at }}</dd></div>
+        <div><dt>{% translate "Lab" %}</dt><dd>{{ lab_name|default:"—" }}</dd></div>
+        <div><dt>{% translate "Fasting" %}</dt><dd>{{ fasting }}</dd></div>
       </dl>
     </div>
 
     <div class="table-wrap">
       <table class="records">
         <thead>
-          <tr><th scope="col">Analyte</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">Reference</th><th scope="col"><span class="visually-hidden">Row</span></th></tr>
+          <tr><th scope="col">{% translate "Analyte" %}</th><th scope="col">{% translate "Value" %}</th><th scope="col">{% translate "Unit" %}</th><th scope="col">{% translate "Reference" %}</th><th scope="col"><span class="visually-hidden">{% translate "Row" %}</span></th></tr>
         </thead>
         <tbody>
           {% for row in rows %}
             <tr>
-              <td data-label="Analyte">{{ row.analyte }}</td>
-              <td data-label="Value">{{ row.value }}</td>
-              <td data-label="Unit">{{ row.unit }}</td>
-              <td data-label="Reference">{{ row.reference }}</td>
+              <td data-label="{% translate "Analyte" %}">{{ row.analyte }}</td>
+              <td data-label="{% translate "Value" %}">{{ row.value }}</td>
+              <td data-label="{% translate "Unit" %}">{{ row.unit }}</td>
+              <td data-label="{% translate "Reference" %}">{{ row.reference }}</td>
               <td class="row-actions">
-                <a href="{{ row.edit_url }}">Edit</a>
-                <a href="{{ row.delete_url }}">Delete</a>
+                <a href="{{ row.edit_url }}">{% translate "Edit" %}</a>
+                <a href="{{ row.delete_url }}">{% translate "Delete" %}</a>
               </td>
             </tr>
           {% endfor %}
@@ -42,7 +43,7 @@
     </div>
 
     <div class="actions">
-      <a class="button quiet" href="{% url 'records:labs_list' %}">Back to labs</a>
+      <a class="button quiet" href="{% url 'records:labs_list' %}">{% translate "Back to labs" %}</a>
     </div>
   </div>
 {% endblock %}

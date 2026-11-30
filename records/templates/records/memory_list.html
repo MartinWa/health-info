@@ -1,13 +1,13 @@
 {% extends "records/base.html" %}
-{% load formatting %}
+{% load formatting i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Memory</span>
+      <span class="card-eyebrow">{% translate "Memory" %}</span>
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:memory_new' %}">Add</a>
+      <a class="button" href="{% url 'records:memory_new' %}">{% translate "Add" %}</a>
     </div>
   </div>
 
@@ -32,43 +32,43 @@
   {% else %}
     <div class="empty">
       <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>
-      <p>Nothing recorded yet.</p>
-      <a class="button" href="{% url 'records:memory_new' %}">Add the first entry</a>
+      <p>{% translate "Nothing recorded yet." %}</p>
+      <a class="button" href="{% url 'records:memory_new' %}">{% translate "Add the first entry" %}</a>
     </div>
   {% endif %}
 
-  <form method="get" class="record-form compact u-mt-24" aria-label="Filter memory">
+  <form method="get" class="record-form compact u-mt-24" aria-label="{% translate "Filter memory" %}">
     <div class="field">
-      <label for="q">Search</label>
+      <label for="q">{% translate "Search" %}</label>
       <input class="input" id="q" name="q" value="{{ filters.q }}">
     </div>
     <div class="field">
-      <label for="kind">Kind</label>
+      <label for="kind">{% translate "Kind" %}</label>
       <select class="input" id="kind" name="kind">
-        <option value="">Any</option>
+        <option value="">{% translate "Any" %}</option>
         {% for value in kinds %}
           <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ value|capfirst }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="field">
-      <label for="status">Status</label>
+      <label for="status">{% translate "Status" %}</label>
       <select class="input" id="status" name="status">
         {% for value in statuses %}
           <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ value|capfirst }}</option>
         {% endfor %}
-        <option value="all"{% if filters.status == "all" %} selected{% endif %}>Any</option>
+        <option value="all"{% if filters.status == "all" %} selected{% endif %}>{% translate "Any" %}</option>
       </select>
     </div>
     <div class="field">
-      <label for="subject">Subject</label>
+      <label for="subject">{% translate "Subject" %}</label>
       <select class="input" id="subject" name="subject">
-        <option value="">Any</option>
+        <option value="">{% translate "Any" %}</option>
         {% for value in subjects %}
           <option value="{{ value }}"{% if filters.subject == value %} selected{% endif %}>{{ value }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="actions"><button class="button" type="submit">Filter</button></div>
+    <div class="actions"><button class="button" type="submit">{% translate "Filter" %}</button></div>
   </form>
 {% endblock %}

@@ -31,7 +31,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from records import forms as F
@@ -119,7 +119,7 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
     new_url_name = None
     # Related rows the columns read, so a list of panels does not query per row.
     prefetch = ()
-    empty_text = "Nothing recorded yet."
+    empty_text = gettext_lazy("Nothing recorded yet.")
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -201,7 +201,7 @@ class RecordCreate(LoginRequiredMixin, CreateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.update(
-            title=self.title, submit_label="Save", cancel_url=reverse(self.cancel_url_name)
+            title=self.title, submit_label=gettext("Save"), cancel_url=reverse(self.cancel_url_name)
         )
         return context
 
@@ -212,7 +212,7 @@ class RecordCreate(LoginRequiredMixin, CreateView):
         self.object = form.save()
         audit(self.request.user, "create", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
-        messages.success(self.request, "Saved.")
+        messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
 
 
@@ -230,7 +230,7 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         context = super().get_context_data(**kwargs)
         context.update(
             title=self.title,
-            submit_label="Save",
+            submit_label=gettext("Save"),
             cancel_url=reverse(self.success_url_name, args=[self.object.pk]),
         )
         return context
@@ -248,7 +248,7 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         self.object = form.save()
         audit(self.request.user, "update", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
-        messages.success(self.request, "Saved.")
+        messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
 
 
@@ -274,7 +274,7 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
             )
             return HttpResponseRedirect(self.get_success_url())
         audit(self.request.user, "delete", self.object._meta.label, self.object.pk)
-        messages.success(self.request, "Deleted.")
+        messages.success(self.request, gettext("Deleted."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
 
 
@@ -290,7 +290,10 @@ def symptom_actions(symptom):
     """Promote a symptom into the clinical record, with onset and area prefilled."""
     return [
         (label, reverse("records:promote_symptom", args=[symptom.pk, target]))
-        for label, target in (("Make an injury", "injury"), ("Make a condition", "condition"))
+        for label, target in (
+            (gettext_lazy("Make an injury"), "injury"),
+            (gettext_lazy("Make a condition"), "condition"),
+        )
     ]
 
 
@@ -298,13 +301,13 @@ RESOURCES = {
     "goals": {
         "model": M.Goal,
         "form": F.GoalForm,
-        "title": "Goals",
+        "title": gettext_lazy("Goals"),
         "domain": "goals",
         "columns": [
-            ("Metric", "metric"),
-            ("Direction", "direction"),
-            ("Target", "target"),
-            ("Status", "status"),
+            (gettext_lazy("Metric"), "metric"),
+            (gettext_lazy("Direction"), "direction"),
+            (gettext_lazy("Target"), "target"),
+            (gettext_lazy("Status"), "status"),
         ],
         "detail_fields": [
             "metric",
@@ -325,13 +328,13 @@ RESOURCES = {
     "conditions": {
         "model": M.Condition,
         "form": F.ConditionForm,
-        "title": "Conditions",
+        "title": gettext_lazy("Conditions"),
         "domain": "conditions",
         "columns": [
-            ("Name", "name"),
-            ("Since", "since"),
-            ("Status", "status"),
-            ("Verified", "verification_status"),
+            (gettext_lazy("Name"), "name"),
+            (gettext_lazy("Since"), "since"),
+            (gettext_lazy("Status"), "status"),
+            (gettext_lazy("Verified"), "verification_status"),
         ],
         "detail_fields": [
             "name",
@@ -351,13 +354,13 @@ RESOURCES = {
     "injuries": {
         "model": M.Injury,
         "form": F.InjuryForm,
-        "title": "Injuries",
+        "title": gettext_lazy("Injuries"),
         "domain": "injuries",
         "columns": [
-            ("Area", "area"),
-            ("Side", "side"),
-            ("Status", "status"),
-            ("Verified", "verification_status"),
+            (gettext_lazy("Area"), "area"),
+            (gettext_lazy("Side"), "side"),
+            (gettext_lazy("Status"), "status"),
+            (gettext_lazy("Verified"), "verification_status"),
         ],
         "detail_fields": [
             "area",
@@ -376,9 +379,13 @@ RESOURCES = {
     "allergies": {
         "model": M.Allergy,
         "form": F.AllergyForm,
-        "title": "Allergies",
+        "title": gettext_lazy("Allergies"),
         "domain": "allergies",
-        "columns": [("Substance", "substance"), ("Type", "type"), ("Severity", "severity")],
+        "columns": [
+            (gettext_lazy("Substance"), "substance"),
+            (gettext_lazy("Type"), "type"),
+            (gettext_lazy("Severity"), "severity"),
+        ],
         "detail_fields": [
             "substance",
             "type",
@@ -393,15 +400,15 @@ RESOURCES = {
     "medications": {
         "model": M.Medication,
         "form": F.MedicationForm,
-        "title": "Medications",
+        "title": gettext_lazy("Medications"),
         "domain": "medications",
         "columns": [
-            ("Substance", "substance"),
-            ("Strength", "strength"),
-            ("Unit", "unit"),
-            ("Route", "route"),
-            ("Started", "started"),
-            ("Stopped", "stopped"),
+            (gettext_lazy("Substance"), "substance"),
+            (gettext_lazy("Strength"), "strength"),
+            (gettext_lazy("Unit"), "unit"),
+            (gettext_lazy("Route"), "route"),
+            (gettext_lazy("Started"), "started"),
+            (gettext_lazy("Stopped"), "stopped"),
         ],
         "detail_fields": [
             "kind",
@@ -422,9 +429,13 @@ RESOURCES = {
     "vaccinations": {
         "model": M.Vaccination,
         "form": F.VaccinationForm,
-        "title": "Vaccinations",
+        "title": gettext_lazy("Vaccinations"),
         "domain": "vaccinations",
-        "columns": [("Vaccine", "vaccine"), ("Status", "status"), ("At", "at")],
+        "columns": [
+            (gettext_lazy("Vaccine"), "vaccine"),
+            (gettext_lazy("Status"), "status"),
+            (gettext_lazy("At"), "at"),
+        ],
         "detail_fields": [
             "vaccine",
             "status",
@@ -439,17 +450,25 @@ RESOURCES = {
     "practitioners": {
         "model": M.Practitioner,
         "form": F.PractitionerForm,
-        "title": "Practitioners",
+        "title": gettext_lazy("Practitioners"),
         "domain": None,
-        "columns": [("Name", "name"), ("Specialty", "specialty"), ("Organisation", "organisation")],
+        "columns": [
+            (gettext_lazy("Name"), "name"),
+            (gettext_lazy("Specialty"), "specialty"),
+            (gettext_lazy("Organisation"), "organisation"),
+        ],
         "detail_fields": ["name", "specialty", "organisation", "contact"],
     },
     "appointments": {
         "model": M.Appointment,
         "form": F.AppointmentForm,
-        "title": "Appointments",
+        "title": gettext_lazy("Appointments"),
         "domain": "appointments",
-        "columns": [("At", "at"), ("Practitioner", "practitioner_name"), ("Status", "status")],
+        "columns": [
+            (gettext_lazy("At"), "at"),
+            (gettext_lazy("Practitioner"), "practitioner_name"),
+            (gettext_lazy("Status"), "status"),
+        ],
         "detail_fields": [
             "at",
             "practitioner",
@@ -466,9 +485,13 @@ RESOURCES = {
     "events": {
         "model": M.Event,
         "form": F.EventForm,
-        "title": "Events",
+        "title": gettext_lazy("Events"),
         "domain": None,
-        "columns": [("Kind", "kind"), ("Start", "start"), ("End", "end")],
+        "columns": [
+            (gettext_lazy("Kind"), "kind"),
+            (gettext_lazy("Start"), "start"),
+            (gettext_lazy("End"), "end"),
+        ],
         "detail_fields": ["kind", "start", "end", "note", "source", "reported_by"],
     },
     "measurements": {
@@ -476,9 +499,14 @@ RESOURCES = {
         "form": F.MeasurementForm,
         "user_filter": {"parent__isnull": True},
         "prefetch": ("components",),
-        "title": "Measurements",
+        "title": gettext_lazy("Measurements"),
         "domain": "measurements",
-        "columns": [("At", "at"), ("Metric", "metric"), ("Value", "value"), ("Unit", "unit")],
+        "columns": [
+            (gettext_lazy("At"), "at"),
+            (gettext_lazy("Metric"), "metric"),
+            (gettext_lazy("Value"), "value"),
+            (gettext_lazy("Unit"), "unit"),
+        ],
         "detail_fields": [
             "metric",
             "value",
@@ -494,13 +522,13 @@ RESOURCES = {
     "symptoms": {
         "model": M.Symptom,
         "form": F.SymptomForm,
-        "title": "Symptoms",
+        "title": gettext_lazy("Symptoms"),
         "domain": "symptoms",
         "columns": [
-            ("Name", "name"),
-            ("Onset", "onset_at"),
-            ("Severity", "severity"),
-            ("Area", "body_area"),
+            (gettext_lazy("Name"), "name"),
+            (gettext_lazy("Onset"), "onset_at"),
+            (gettext_lazy("Severity"), "severity"),
+            (gettext_lazy("Area"), "body_area"),
         ],
         "detail_fields": [
             "name",
@@ -520,22 +548,22 @@ RESOURCES = {
     "checkins": {
         "model": M.Checkin,
         "form": F.CheckinForm,
-        "title": "Check-ins",
+        "title": gettext_lazy("Check-ins"),
         "domain": "checkins",
         "columns": [
-            ("At", "at"),
-            ("Energy", "energy"),
-            ("Mood", "mood"),
-            ("Sleep", "sleep_quality"),
+            (gettext_lazy("At"), "at"),
+            (gettext_lazy("Energy"), "energy"),
+            (gettext_lazy("Mood"), "mood"),
+            (gettext_lazy("Sleep"), "sleep_quality"),
         ],
         "detail_fields": ["at", *R.CHECKIN_FIELDS, "note"],
     },
     "notes": {
         "model": M.Note,
         "form": F.NoteForm,
-        "title": "Notes",
+        "title": gettext_lazy("Notes"),
         "domain": "notes",
-        "columns": [("At", "at"), ("Note", "body")],
+        "columns": [(gettext_lazy("At"), "at"), (gettext_lazy("Note"), "body")],
         "detail_fields": ["at", "body", "tags", "source", "reported_by"],
     },
 }
@@ -720,7 +748,7 @@ def labs_list(request):
         request,
         "records/labs_list.html",
         {
-            "title": "Labs",
+            "title": gettext_lazy("Labs"),
             "domain": "labs",
             "page_obj": page,
             "pager_query": params.urlencode(),
@@ -813,7 +841,7 @@ def labs_new(request):
                     lab.save()
                     first = first or lab
             audit(user, "create", "records.Lab", first.pk)
-            messages.success(request, "Panel saved.")
+            messages.success(request, gettext("Panel saved."))
             return see_other(reverse("records:labs_detail", args=[first.pk]))
     if error:
         messages.error(request, error)
@@ -821,7 +849,7 @@ def labs_new(request):
         request,
         "records/labs_form.html",
         {
-            "title": "Add a lab panel",
+            "title": gettext_lazy("Add a lab panel"),
             "panel_form": panel_form,
             "formset": formset,
             "known_panels": M.Lab._default_manager.filter(user=user)
@@ -865,7 +893,7 @@ LabDelete = type(
     (RecordDelete,),
     {
         "model": M.Lab,
-        "title": "Delete result",
+        "title": gettext_lazy("Delete result"),
         "success_url_name": "records:labs_list",
     },
 ).as_view()
@@ -893,7 +921,7 @@ def dashboard(request):
     lines = summary.domain_lines(user)
     profile = {"identity", "environment", "conditions", "allergies", "medications"}
     context = {
-        "title": "Today",
+        "title": gettext_lazy("Today"),
         "lines": lines,
         "profile_lines": [line for line in lines if line["domain"] in profile],
         "other_lines": [line for line in lines if line["domain"] not in profile],
@@ -930,7 +958,7 @@ def _singleton_form(request, form_class, instance, title, url_name, kind):
     if request.method == "POST" and form.is_valid():
         form.save()
         audit(request.user, "update", kind, instance.pk or "")
-        messages.success(request, "Saved.")
+        messages.success(request, gettext("Saved."))
         return see_other(reverse(url_name))
     return render(
         request,
@@ -938,7 +966,7 @@ def _singleton_form(request, form_class, instance, title, url_name, kind):
         {
             "form": form,
             "title": title,
-            "submit_label": "Save",
+            "submit_label": gettext("Save"),
             "cancel_url": reverse("records:dashboard"),
         },
     )
@@ -1033,7 +1061,7 @@ def quick_form(request, form_class, title, kind):
         form.save()
         audit(request.user, "create", kind)
         notify_warnings(request, form)
-        messages.success(request, "Saved.")
+        messages.success(request, gettext("Saved."))
         return see_other(reverse("records:dashboard"))
     return render(
         request,
@@ -1041,7 +1069,7 @@ def quick_form(request, form_class, title, kind):
         {
             "form": form,
             "title": title,
-            "submit_label": "Save",
+            "submit_label": gettext("Save"),
             "cancel_url": reverse("records:quick"),
             "compact": True,
         },
@@ -1110,7 +1138,7 @@ def quick_dose(request):
         request,
         "records/quick_dose.html",
         {
-            "title": "Log a dose",
+            "title": gettext_lazy("Log a dose"),
             "slots": S.planned_slots(request.user, today, today),
             "today": today,
             "prn_courses": M.Medication._default_manager.filter(
@@ -1177,7 +1205,7 @@ def memory_list(request):
     context = _paged(
         request,
         query,
-        title="Memory",
+        title=gettext("Memory"),
         statuses=R.MEMORY_STATUS,
         kinds=R.MEMORY_KIND,
         filters={"status": status, "kind": kind, "subject": subject, "q": search},
@@ -1205,7 +1233,7 @@ def memory_detail(request, pk):
         request,
         "records/memory_detail.html",
         {
-            "title": "Memory entry",
+            "title": gettext_lazy("Memory entry"),
             "entry": entry,
             "ancestors": ancestors,
             "corrections": entry.corrected_by.all(),
@@ -1224,15 +1252,15 @@ def memory_new(request):
     if request.method == "POST" and form.is_valid():
         entry = form.save()
         audit(request.user, "create", "records.MemoryEntry", entry.pk)
-        messages.success(request, "Saved.")
+        messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
         request,
         "records/form.html",
         {
             "form": form,
-            "title": "Add a memory entry",
-            "submit_label": "Save",
+            "title": gettext_lazy("Add a memory entry"),
+            "submit_label": gettext("Save"),
             "cancel_url": reverse("records:memory_list"),
         },
     )
@@ -1242,21 +1270,21 @@ def memory_new(request):
 def memory_edit(request, pk):
     entry = _memory_entry(request, pk)
     if entry.locked:
-        messages.error(request, "This entry is locked; unlock it before editing it.")
+        messages.error(request, gettext("This entry is locked; unlock it before editing it."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     form = F.MemoryEditForm(request.POST or None, user=request.user, instance=entry)
     if request.method == "POST" and form.is_valid():
         form.save()
         audit(request.user, "update", "records.MemoryEntry", entry.pk)
-        messages.success(request, "Saved.")
+        messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
         request,
         "records/form.html",
         {
             "form": form,
-            "title": "Edit wording or tags",
-            "submit_label": "Save",
+            "title": gettext_lazy("Edit wording or tags"),
+            "submit_label": gettext("Save"),
             "cancel_url": reverse("records:memory_detail", args=[entry.pk]),
         },
     )
@@ -1266,10 +1294,12 @@ def memory_edit(request, pk):
 def memory_correct(request, pk):
     old = _memory_entry(request, pk)
     if old.locked:
-        messages.error(request, "This entry is locked; unlock it before correcting it.")
+        messages.error(request, gettext("This entry is locked; unlock it before correcting it."))
         return see_other(reverse("records:memory_detail", args=[old.pk]))
     if old.status != "active":
-        messages.error(request, "This claim was already corrected; correct its replacement.")
+        messages.error(
+            request, gettext("This claim was already corrected; correct its replacement.")
+        )
         latest = old.corrected_by.order_by("-observed_at").first()
         return see_other(reverse("records:memory_detail", args=[(latest or old).pk]))
     instance = M.MemoryEntry(user=request.user, corrects=old, subject=old.subject)
@@ -1285,18 +1315,20 @@ def memory_correct(request, pk):
         try:
             entry = form.save()
         except ValidationError:
-            messages.error(request, "This claim changed; open it again before correcting it.")
+            messages.error(
+                request, gettext("This claim changed; open it again before correcting it.")
+            )
             return see_other(reverse("records:memory_detail", args=[old.pk]))
         audit(request.user, "correct", "records.MemoryEntry", entry.pk)
-        messages.success(request, "Saved as a correction; the old claim is superseded.")
+        messages.success(request, gettext("Saved as a correction; the old claim is superseded."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
         request,
         "records/form.html",
         {
             "form": form,
-            "title": "Correct the claim",
-            "submit_label": "Save correction",
+            "title": gettext_lazy("Correct the claim"),
+            "submit_label": gettext("Save correction"),
             "cancel_url": reverse("records:memory_detail", args=[old.pk]),
         },
     )
@@ -1306,7 +1338,7 @@ def memory_correct(request, pk):
 def memory_delete(request, pk):
     entry = _memory_entry(request, pk)
     if entry.locked:
-        messages.error(request, "This entry is locked; unlock it before deleting it.")
+        messages.error(request, gettext("This entry is locked; unlock it before deleting it."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     if request.method != "POST":
         return render(request, "records/delete.html", {"title": "Forget this entry"})
@@ -1314,10 +1346,10 @@ def memory_delete(request, pk):
     try:
         entry.delete()
     except ProtectedError:
-        messages.error(request, "A newer entry corrects this one; delete that first.")
+        messages.error(request, gettext("A newer entry corrects this one; delete that first."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     audit(request.user, "delete", "records.MemoryEntry", object_id)
-    messages.success(request, "Deleted.")
+    messages.success(request, gettext("Deleted."))
     return see_other(reverse("records:memory_list"))
 
 
@@ -1328,7 +1360,11 @@ def _toggle(request, pk, field, label):
     setattr(entry, field, not getattr(entry, field))
     entry.save(update_fields=[field, "updated_at"])
     audit(request.user, "update", "records.MemoryEntry", entry.pk, {field: getattr(entry, field)})
-    messages.success(request, f"{label} off." if not getattr(entry, field) else f"{label} on.")
+    messages.success(
+        request,
+        gettext("%(label)s off." if not getattr(entry, field) else "%(label)s on.")
+        % {"label": label},
+    )
     return see_other(reverse("records:memory_detail", args=[entry.pk]))
 
 
@@ -1344,7 +1380,7 @@ def memory_done(request, pk):
     entry.status = "done"
     entry.save(update_fields=["status", "updated_at"])
     audit(request.user, "update", "records.MemoryEntry", entry.pk, {"status": "done"})
-    messages.success(request, "Follow-up closed.")
+    messages.success(request, gettext("Follow-up closed."))
     return see_other(reverse("records:memory_detail", args=[entry.pk]))
 
 
@@ -1410,7 +1446,7 @@ def memory_review(request):
         request,
         "records/memory_review.html",
         {
-            "title": "Review client writes",
+            "title": gettext_lazy("Review client writes"),
             "rows": rows,
             "spot": [
                 {"text": text, "kind": kind, "url": reverse(url_name, args=[pk])}
@@ -1440,7 +1476,7 @@ def promote_symptom(request, pk, target):
     if request.method == "POST" and form.is_valid():
         obj = form.save()
         audit(request.user, "promote", label, obj.pk)
-        messages.success(request, "Created from the symptom; the symptom is unchanged.")
+        messages.success(request, gettext("Created from the symptom; the symptom is unchanged."))
         return see_other(reverse(url_name, args=[obj.pk]))
     return render(
         request,
@@ -1448,7 +1484,7 @@ def promote_symptom(request, pk, target):
         {
             "form": form,
             "title": f"Promote symptom to {target}",
-            "submit_label": "Save",
+            "submit_label": gettext("Save"),
             "cancel_url": reverse("records:symptoms_detail", args=[symptom.pk]),
         },
     )
@@ -1476,12 +1512,12 @@ def tokens(request):
             # the secret is never stored anywhere.
             new_token_name = form.cleaned_data["name"]
             form = F.TokenForm(user=user)
-            messages.success(request, "Token issued. Copy it now.")
+            messages.success(request, gettext("Token issued. Copy it now."))
     return render(
         request,
         "records/tokens.html",
         {
-            "title": "Tokens",
+            "title": gettext_lazy("Tokens"),
             "form": form,
             "rows": M.ApiToken._default_manager.filter(user=user),
             "new_token": new_token,
@@ -1499,7 +1535,7 @@ def token_revoke(request, pk):
     token = get_object_or_404(M.ApiToken._default_manager.filter(user=request.user), pk=pk)
     token.revoke()
     audit(request.user, "token_revoke", "records.ApiToken", token.pk)
-    messages.success(request, "Token revoked.")
+    messages.success(request, gettext("Token revoked."))
     return see_other(reverse("records:tokens"))
 
 
@@ -1510,12 +1546,16 @@ def token_delete(request, pk):
         return HttpResponseNotAllowed(["POST"])
     token = get_object_or_404(M.ApiToken._default_manager.filter(user=request.user), pk=pk)
     if token.is_active:
-        messages.error(request, "Revoke this token first; a working token cannot be deleted.")
+        messages.error(
+            request, gettext("Revoke this token first; a working token cannot be deleted.")
+        )
         return see_other(reverse("records:tokens"))
     name = token.name
     token.delete()
     audit(request.user, "token_delete", "records.ApiToken", pk)
-    messages.success(request, f"Deleted {name}. That name can be used again.")
+    messages.success(
+        request, gettext("Deleted %(name)s. That name can be used again.") % {"name": name}
+    )
     return see_other(reverse("records:tokens"))
 
 
@@ -1527,7 +1567,7 @@ def settings_page(request):
         request,
         "records/settings.html",
         {
-            "title": "Settings",
+            "title": gettext_lazy("Settings"),
             "person": person,
             "tokens": M.ApiToken._default_manager.filter(
                 user=user, revoked_at__isnull=True
@@ -1543,7 +1583,7 @@ def audit_log(request):
         request,
         M.AuditEntry._default_manager.filter(user=request.user),
         per_page=100,
-        title="Audit",
+        title=gettext("Audit"),
     )
     return render(request, "records/audit.html", context)
 
@@ -1603,7 +1643,7 @@ def purge(request):
     if request.method != "POST":
         return render(request, "records/purge.html", {"title": "Delete all health data"})
     if request.POST.get("confirm") != "purge":
-        messages.error(request, "Type purge to confirm.")
+        messages.error(request, gettext("Type purge to confirm."))
         return see_other(reverse("records:purge"))
     user = request.user
     counts = {}
@@ -1619,7 +1659,7 @@ def purge(request):
             if deleted:
                 counts[model._meta.label] = deleted
     audit(user, "purge", "records", detail={"counts": counts})
-    messages.success(request, "All health records deleted.")
+    messages.success(request, gettext("All health records deleted."))
     return see_other(reverse("records:dashboard"))
 
 
@@ -1719,7 +1759,7 @@ def search(request):
         request,
         "records/search.html",
         {
-            "title": "Search",
+            "title": gettext_lazy("Search"),
             "query": query,
             "results": results,
             "more": more,

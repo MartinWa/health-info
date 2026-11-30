@@ -1,38 +1,38 @@
 {% extends "records/base.html" %}
-{% load formatting %}
+{% load formatting i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Blood work</span>
+      <span class="card-eyebrow">{% translate "Blood work" %}</span>
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:labs_new' %}">Add a panel</a>
+      <a class="button" href="{% url 'records:labs_new' %}">{% translate "Add a panel" %}</a>
     </div>
   </div>
 
-  <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="Is this recorded?">
+  <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
     {% csrf_token %}
     {% if state != "present" %}
-      <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>Not asked yet</button>
-      <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>None</button>
+      <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>
+      <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
     {% endif %}
-    <a class="tap" href="{% url 'records:labs_new' %}"{% if state == "present" %} aria-current="true"{% endif %}>Yes…</a>
+    <a class="tap" href="{% url 'records:labs_new' %}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>
   </form>
 
   {% if panels %}
     <div class="table-wrap">
       <table class="records">
         <thead>
-          <tr><th scope="col">Panel</th><th scope="col">Collected</th><th scope="col">Results</th><th scope="col"><span class="visually-hidden">Open</span></th></tr>
+          <tr><th scope="col">{% translate "Panel" %}</th><th scope="col">{% translate "Collected" %}</th><th scope="col">{% translate "Results" %}</th><th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th></tr>
         </thead>
         <tbody>
           {% for row in panels %}
             <tr>
-              <td data-label="Panel">{{ row.panel }}</td>
-              <td data-label="Collected">{{ row.collected_at }}</td>
-              <td data-label="Results">{{ row.count|num }}</td>
-              <td class="row-actions"><a href="{{ row.url }}">Open</a></td>
+              <td data-label="{% translate "Panel" %}">{{ row.panel }}</td>
+              <td data-label="{% translate "Collected" %}">{{ row.collected_at }}</td>
+              <td data-label="{% translate "Results" %}">{{ row.count|num }}</td>
+              <td class="row-actions"><a href="{{ row.url }}">{% translate "Open" %}</a></td>
             </tr>
           {% endfor %}
         </tbody>
@@ -42,8 +42,8 @@
   {% else %}
     <div class="empty">
       <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6.5L6.2 17a3 3 0 0 0 2.7 4.4h6.2A3 3 0 0 0 17.8 17L14 9.5V3"/><path d="M7.6 15h8.8"/></svg>
-      <p>No lab results yet.</p>
-      <a class="button" href="{% url 'records:labs_new' %}">Add the first panel</a>
+      <p>{% translate "No lab results yet." %}</p>
+      <a class="button" href="{% url 'records:labs_new' %}">{% translate "Add the first panel" %}</a>
     </div>
   {% endif %}
 {% endblock %}

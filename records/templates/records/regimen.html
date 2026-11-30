@@ -1,27 +1,27 @@
 {% extends "records/base.html" %}
-{% load formatting %}
+{% load formatting i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Medication</span>
+      <span class="card-eyebrow">{% translate "Medication" %}</span>
       <h1>Regimen</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:medications_new' %}">Add course</a>
+      <a class="button" href="{% url 'records:medications_new' %}">{% translate "Add course" %}</a>
     </div>
   </div>
   {% if rows %}
     <div class="table-wrap">
       <table class="records">
-        <thead><tr><th scope="col">Substance</th><th scope="col">Schedule</th><th scope="col">Started</th><th scope="col">Stopped</th><th scope="col">Doses</th></tr></thead>
+        <thead><tr><th scope="col">{% translate "Substance" %}</th><th scope="col">{% translate "Schedule" %}</th><th scope="col">{% translate "Started" %}</th><th scope="col">{% translate "Stopped" %}</th><th scope="col">{% translate "Doses" %}</th></tr></thead>
         <tbody>
           {% for row in rows %}
             <tr>
-              <td data-label="Substance"><a href="{{ row.detail_url }}">{{ row.course.substance }}</a></td>
-              <td data-label="Schedule">{{ row.schedule }}</td>
-              <td data-label="Started"><time datetime="{{ row.course.started|isodate:"day" }}">{{ row.course.started|isodate:"day" }}</time></td>
-              <td data-label="Stopped">{% if row.course.stopped %}<time datetime="{{ row.course.stopped|isodate:"day" }}">{{ row.course.stopped|isodate:"day" }}</time>{% else %}ongoing{% endif %}</td>
-              <td data-label="Doses">{{ row.doses|num }}</td>
+              <td data-label="{% translate "Substance" %}"><a href="{{ row.detail_url }}">{{ row.course.substance }}</a></td>
+              <td data-label="{% translate "Schedule" %}">{{ row.schedule }}</td>
+              <td data-label="{% translate "Started" %}"><time datetime="{{ row.course.started|isodate:"day" }}">{{ row.course.started|isodate:"day" }}</time></td>
+              <td data-label="{% translate "Stopped" %}">{% if row.course.stopped %}<time datetime="{{ row.course.stopped|isodate:"day" }}">{{ row.course.stopped|isodate:"day" }}</time>{% else %}{% translate "ongoing" %}{% endif %}</td>
+              <td data-label="{% translate "Doses" %}">{{ row.doses|num }}</td>
             </tr>
           {% endfor %}
         </tbody>
@@ -31,10 +31,10 @@
     <div class="card">
       <div class="empty">
         <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/></svg>
-        <p>No courses recorded.</p>
-        <a class="button" href="{% url 'records:medications_new' %}">Add a course</a>
+        <p>{% translate "No courses recorded." %}</p>
+        <a class="button" href="{% url 'records:medications_new' %}">{% translate "Add a course" %}</a>
       </div>
-      <div class="actions"><a class="button" href="{% url 'records:medications_new' %}">Add the first course</a></div>
+      <div class="actions"><a class="button" href="{% url 'records:medications_new' %}">{% translate "Add the first course" %}</a></div>
     </div>
   {% endif %}
 {% endblock %}

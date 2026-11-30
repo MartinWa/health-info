@@ -1,10 +1,11 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Blood work</span>
+      <span class="card-eyebrow">{% translate "Blood work" %}</span>
       <h1>{{ title }}</h1>
-      <p class="subtitle">One panel, several analytes. Units and reference bounds prefill from the last panel with the same name.</p>
+      <p class="subtitle">{% translate "One panel, several analytes. Units and reference bounds prefill from the last panel with the same name." %}</p>
     </div>
   </div>
 
@@ -21,7 +22,7 @@
     {% endif %}
     {% for form in formset %}
       <fieldset class="panel-row">
-        <legend>Result {{ forloop.counter }}</legend>
+        <legend>{% blocktranslate with number=forloop.counter %}Result {{ number }}{% endblocktranslate %}</legend>
         {% if form.non_field_errors %}
           <div class="errors" role="alert">{{ form.non_field_errors }}</div>
         {% endif %}
@@ -30,8 +31,8 @@
     {% endfor %}
 
     <div class="actions">
-      <button class="button" type="submit" data-label-busy="Saving…">Save panel</button>
-      <a class="button quiet" href="{{ cancel_url }}">Cancel</a>
+      <button class="button" type="submit" data-label-busy="{% translate "Saving…" %}">{% translate "Save panel" %}</button>
+      <a class="button quiet" href="{{ cancel_url }}">{% translate "Cancel" %}</a>
     </div>
   </form>
 

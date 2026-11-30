@@ -400,3 +400,387 @@ msgstr "Natt"
 
 msgid "Dose logged."
 msgstr "Dos loggad."
+
+msgid "%(label)s off."
+msgstr "%(label)s av."
+
+msgid "%(label)s on."
+msgstr "%(label)s på."
+
+msgid "A newer entry corrects this one; delete that first."
+msgstr "En nyare post rättar den här; radera den först."
+
+msgid "API access"
+msgstr "API-åtkomst"
+
+msgid "Action"
+msgstr "Åtgärd"
+
+msgid "Actions"
+msgstr "Åtgärder"
+
+msgid "Active tokens"
+msgstr "Aktiva nycklar"
+
+msgid "Add"
+msgstr "Lägg till"
+
+msgid "Add a course"
+msgstr "Lägg till en kur"
+
+msgid "Add a panel"
+msgstr "Lägg till ett svar"
+
+msgid "Add course"
+msgstr "Lägg till kur"
+
+msgid "Add the first course"
+msgstr "Lägg till den första kuren"
+
+msgid "Add the first one"
+msgstr "Lägg till den första"
+
+msgid "Add the first panel"
+msgstr "Lägg till det första svaret"
+
+msgid "All health records deleted."
+msgstr "Alla hälsodata raderade."
+
+msgid "All sources"
+msgstr "Alla källor"
+
+msgid "Analyte"
+msgstr "Analys"
+
+msgid "Back"
+msgstr "Tillbaka"
+
+msgid "Back to all matches"
+msgstr "Tillbaka till alla träffar"
+
+msgid "Back to labs"
+msgstr "Tillbaka till labb"
+
+msgid "Back to the first matches"
+msgstr "Tillbaka till första träffarna"
+
+msgid "Blood work"
+msgstr "Blodprov"
+
+msgid "Clear"
+msgstr "Rensa"
+
+msgid "Clear the filter"
+msgstr "Rensa filtret"
+
+msgid "Clear the search"
+msgstr "Rensa sökningen"
+
+msgid "Client"
+msgstr "Klient"
+
+msgid "Collected"
+msgstr "Insamlat"
+
+msgid "Copied"
+msgstr "Kopierat"
+
+msgid "Copy"
+msgstr "Kopiera"
+
+msgid "Copy it now. It cannot be recovered; replace a lost token with a new one."
+msgstr "Kopiera den nu. Den kan inte återskapas; ersätt en förlorad nyckel med en ny."
+
+msgid "Counts and file names only; never a value."
+msgstr "Bara antal och filnamn; aldrig ett värde."
+
+msgid "Created from the symptom; the symptom is unchanged."
+msgstr "Skapad från symtomet; symtomet är oförändrat."
+
+msgid "Delete"
+msgstr "Ta bort"
+
+msgid "Delete all health data"
+msgstr "Radera all hälsodata"
+
+msgid "Delete for good"
+msgstr "Radera permanent"
+
+msgid "Deleted %(name)s. That name can be used again."
+msgstr "%(name)s raderad. Namnet kan användas igen."
+
+msgid "Deleted."
+msgstr "Raderad."
+
+msgid "Delete…"
+msgstr "Radera…"
+
+msgid "Deleting…"
+msgstr "Raderar…"
+
+msgid "Detail"
+msgstr "Detalj"
+
+msgid "Doses"
+msgstr "Doser"
+
+msgid "Expires"
+msgstr "Går ut"
+
+msgid "Export all data (zip)"
+msgstr "Exportera all data (zip)"
+
+msgid "Fasting"
+msgstr "Fastande"
+
+msgid "Filter"
+msgstr "Filtrera"
+
+msgid "Filter records"
+msgstr "Filtrera journalen"
+
+msgid "Find"
+msgstr "Sök"
+
+msgid "Follow-up closed."
+msgstr "Uppföljningen stängd."
+
+msgid "Import"
+msgstr "Import"
+
+msgid "Is this recorded?"
+msgstr "Är detta registrerat?"
+
+msgid "Issue token"
+msgstr "Skapa nyckel"
+
+msgid "Issued"
+msgstr "Utfärdad"
+
+msgid "Issuing…"
+msgstr "Skapar…"
+
+msgid "Lab"
+msgstr "Laboratorium"
+
+msgid "Lab panel"
+msgstr "Labbsvar"
+
+msgid "Last used"
+msgstr "Senast använd"
+
+msgid "Metric"
+msgstr "Mätvärde"
+
+msgid "Name"
+msgstr "Namn"
+
+msgid "New panel, prefilled"
+msgstr "Nytt svar, förifyllt"
+
+msgid "Next"
+msgstr "Nästa"
+
+msgid "No courses recorded."
+msgstr "Inga kurer registrerade."
+
+msgid "No lab results yet."
+msgstr "Inga labbsvar än."
+
+msgid "No more matches."
+msgstr "Inga fler träffar."
+
+msgid "No record contains that text."
+msgstr "Ingen post innehåller den texten."
+
+msgid "No records match this source."
+msgstr "Inga poster matchar den här källan."
+
+msgid "No tokens yet. Issue one to read this record over the API."
+msgstr "Inga nycklar än. Skapa en för att läsa journalen via API:et."
+
+msgid "Not asked yet"
+msgstr "Inte frågat än"
+
+msgid "Open"
+msgstr "Öppna"
+
+msgid "Owner"
+msgstr "Ägare"
+
+msgid "Page %(number)s"
+msgstr "Sida %(number)s"
+
+msgid "Pagination"
+msgstr "Sidnumrering"
+
+msgid "Panel"
+msgstr "Svar"
+
+msgid "Panel saved."
+msgstr "Svar sparat."
+
+msgid "Person and time zone"
+msgstr "Person och tidszon"
+
+msgid "Prefix"
+msgstr "Prefix"
+
+msgid "Press Ctrl+C"
+msgstr "Tryck Ctrl+C"
+
+msgid "Previous"
+msgstr "Föregående"
+
+msgid "Previous matches"
+msgstr "Tidigare träffar"
+
+msgid "Reference"
+msgstr "Referens"
+
+msgid "Results"
+msgstr "Resultat"
+
+msgid "Revoke"
+msgstr "Återkalla"
+
+msgid "Revoke this token first; a working token cannot be deleted."
+msgstr "Återkalla nyckeln först; en fungerande nyckel kan inte raderas."
+
+msgid "Revoking…"
+msgstr "Återkallar…"
+
+msgid "Row"
+msgstr "Rad"
+
+msgid "Save"
+msgstr "Spara"
+
+msgid "Save correction"
+msgstr "Spara rättelse"
+
+msgid "Saved as a correction; the old claim is superseded."
+msgstr "Sparad som rättelse; det gamla påståendet ersätts."
+
+msgid "Saved."
+msgstr "Sparad."
+
+msgid "Schedule"
+msgstr "Schema"
+
+msgid "Search records"
+msgstr "Sök i journalen"
+
+msgid "Source"
+msgstr "Källa"
+
+msgid "Started"
+msgstr "Startad"
+
+msgid "State"
+msgstr "Status"
+
+msgid "Stopped"
+msgstr "Avslutad"
+
+msgid "Substance"
+msgstr "Substans"
+
+msgid "The reference is public; every call from it still needs one of these tokens."
+msgstr "Referensen är offentlig; varje anrop från den kräver fortfarande en av de här nycklarna."
+
+msgid "This claim changed; open it again before correcting it."
+msgstr "Påståendet har ändrats; öppna det igen innan du rättar det."
+
+msgid "This claim was already corrected; correct its replacement."
+msgstr "Påståendet är redan rättat; rätta ersättningen i stället."
+
+msgid "This entry is locked; unlock it before correcting it."
+msgstr "Posten är låst; lås upp den innan du rättar den."
+
+msgid "This entry is locked; unlock it before deleting it."
+msgstr "Posten är låst; lås upp den innan du raderar den."
+
+msgid "This entry is locked; unlock it before editing it."
+msgstr "Posten är låst; lås upp den innan du redigerar den."
+
+msgid "This removes the record permanently. There is no undo and no revision history."
+msgstr "Detta tar bort posten permanent. Det går inte att ångra och det finns ingen revisionshistorik."
+
+msgid "Time zone"
+msgstr "Tidszon"
+
+msgid "Token issued. Copy it now."
+msgstr "Nyckel skapad. Kopiera den nu."
+
+msgid "Token revoked."
+msgstr "Nyckel återkallad."
+
+msgid "Token — shown only once"
+msgstr "Nyckel — visas bara en gång"
+
+msgid "Type purge to confirm."
+msgstr "Skriv purge för att bekräfta."
+
+msgid "Unit"
+msgstr "Enhet"
+
+msgid "Units"
+msgstr "Enheter"
+
+msgid "Value"
+msgstr "Värde"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "When"
+msgstr "När"
+
+msgid "Yes…"
+msgstr "Ja…"
+
+msgid "active"
+msgstr "aktiv"
+
+msgid "expired"
+msgstr "utgången"
+
+msgid "llms.txt (API guide for a model)"
+msgstr "llms.txt (API-guide för en modell)"
+
+msgid "ongoing"
+msgstr "pågående"
+
+msgid "revoked"
+msgstr "återkallad"
+
+msgid "Nothing recorded yet."
+msgstr "Inget registrerat än."
+
+msgid "One panel, several analytes. Units and reference bounds prefill from the last panel with the same name."
+msgstr "Ett svar, flera analyser. Enheter och referensgränser fylls i från föregående svar med samma namn."
+
+msgid "Save panel"
+msgstr "Spara svar"
+
+msgid "Result %(number)s"
+msgstr "Resultat %(number)s"
+
+msgid "Any"
+msgstr "Alla"
+
+msgid "Kind"
+msgstr "Sort"
+
+msgid "Subject"
+msgstr "Gäller"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Filter memory"
+msgstr "Filtrera minnet"
+
+msgid "Add the first entry"
+msgstr "Lägg till den första posten"
