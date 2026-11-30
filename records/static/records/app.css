@@ -227,6 +227,41 @@ p:last-child { margin-bottom: 0; }
 :root[data-theme="dark"] .theme-icon-sun { display: none; }
 :root[data-theme="dark"] .theme-icon-moon { display: inline-flex; }
 
+.nav-more { position: relative; }
+.nav-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nav-more-toggle:hover { background: var(--surface-2); color: var(--ink); }
+.nav-more-toggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+.nav-more-toggle .icon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nav-more-panel { left: 0; top: calc(100% + 8px); width: min(46rem, calc(100vw - 2rem)); }
+.user-menu-panel { width: min(20rem, calc(100vw - 2rem)); grid-template-columns: minmax(0, 1fr); }
+@media print {
+  .nav-more { display: none; }
+}
+@supports selector(:popover-open) {
+  .nav-more-panel { position: fixed; inset: 4.5rem auto auto 1.25rem; }
+}
 .account { position: relative; }
 .account-toggle {
   display: inline-flex;
@@ -262,7 +297,7 @@ p:last-child { margin-bottom: 0; }
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.user-menu-panel {
+.menu-panel {
   /* Without popover support the script leaves the panel here, under its button. */
   position: absolute;
   right: 0;
@@ -285,15 +320,15 @@ p:last-child { margin-bottom: 0; }
   box-shadow: var(--shadow-pop);
 }
 @supports selector(:popover-open) {
-  .user-menu-panel:not(:popover-open) { display: none; }
-  .user-menu-panel {
+  .menu-panel:not(:popover-open) { display: none; }
+  .menu-panel {
     position: fixed;
     inset: 4.5rem 1.25rem auto auto;
     width: min(560px, calc(100vw - 2.5rem));
   }
 }
-.user-menu-panel .menu-group { min-width: 0; }
-.user-menu-panel h3 {
+.menu-panel .menu-group { min-width: 0; }
+.menu-panel h3 {
   margin: 4px 0 6px;
   padding: 0 10px;
   font-size: 11px;
@@ -302,7 +337,7 @@ p:last-child { margin-bottom: 0; }
   letter-spacing: 0.06em;
   color: var(--muted);
 }
-.user-menu-panel a, .user-menu-panel button {
+.menu-panel a, .menu-panel button {
   display: flex;
   align-items: center;
   width: 100%;
@@ -318,7 +353,7 @@ p:last-child { margin-bottom: 0; }
   text-decoration: none;
   cursor: pointer;
 }
-.user-menu-panel a:hover, .user-menu-panel button:hover { background: var(--surface-2); color: var(--ink); }
+.menu-panel a:hover, .menu-panel button:hover { background: var(--surface-2); color: var(--ink); }
 .language-form {
   grid-column: 1 / -1;
   display: flex;
@@ -338,8 +373,8 @@ p:last-child { margin-bottom: 0; }
 }
 .language-form select { flex: 1 1 auto; min-width: 0; }
 .language-hint { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
-.user-menu-panel .menu-signout { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
-.user-menu-panel .menu-signout button { color: var(--muted); }
+.menu-panel .menu-signout { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.menu-panel .menu-signout button { color: var(--muted); }
 
 .container {
   width: 100%;
@@ -1084,7 +1119,7 @@ code.token {
   .bento { gap: 16px; }
   .stack { gap: 16px; }
   /* The menu becomes a bottom sheet: always on screen, scrolls inside itself. */
-  .user-menu-panel {
+  .menu-panel {
     position: fixed;
     inset: auto 12px 12px 12px;
     grid-template-columns: 1fr;

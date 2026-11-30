@@ -26,7 +26,7 @@ HEIGHT_ONLY = (
     r"\.segmented (button|a)",
     r"\.pill-option span",
     r"\.skip-btn",
-    r"\.user-menu-panel (a|button)",
+    r"\.menu-panel (a|button)",
 )
 # Form fields take the width of the form, so they must say so.
 FIELD = (r'input\[type="text"\]', r'input\[type="number"\]', r"^select$", r"^textarea$")

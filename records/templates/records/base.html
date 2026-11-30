@@ -48,6 +48,47 @@
             <a href="{% url 'records:labs_list' %}"{% if "labs" in request.resolver_match.url_name %} aria-current="page"{% endif %}>{% translate "Labs" %}</a>
             <a href="{% url 'records:timeline' %}"{% if request.resolver_match.url_name == "timeline" %} aria-current="page"{% endif %}>{% translate "Timeline" %}</a>
           </nav>
+          <div class="nav-more">
+            <button class="nav-more-toggle" type="button" popovertarget="nav-more" aria-controls="nav-more" aria-expanded="false" data-nav-toggle>
+              <span>{% translate "More" %}</span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="nav-more" popover="auto" class="menu-panel nav-more-panel" aria-label="{% translate "More" %}">
+              <div class="menu-group">
+                <h3>{% translate "Log" %}</h3>
+                <a href="{% url 'records:quick' %}"{% if request.resolver_match.url_name == "quick" %} aria-current="page"{% endif %}>{% translate "Log something" %}</a>
+                <a href="{% url 'records:quick_dose' %}"{% if request.resolver_match.url_name == "quick_dose" %} aria-current="page"{% endif %}>{% translate "Doses" %}</a>
+                <a href="{% url 'records:symptoms_list' %}"{% if request.resolver_match.url_name == "symptoms_list" %} aria-current="page"{% endif %}>{% translate "Symptoms" %}</a>
+                <a href="{% url 'records:checkins_list' %}"{% if request.resolver_match.url_name == "checkins_list" %} aria-current="page"{% endif %}>{% translate "Check-ins" %}</a>
+                <a href="{% url 'records:notes_list' %}"{% if request.resolver_match.url_name == "notes_list" %} aria-current="page"{% endif %}>{% translate "Notes" %}</a>
+                <a href="{% url 'records:events_list' %}"{% if request.resolver_match.url_name == "events_list" %} aria-current="page"{% endif %}>{% translate "Events" %}</a>
+              </div>
+              <div class="menu-group">
+                <h3>{% translate "Health context" %}</h3>
+                <a href="{% url 'records:conditions_list' %}"{% if request.resolver_match.url_name == "conditions_list" %} aria-current="page"{% endif %}>{% translate "Conditions" %}</a>
+                <a href="{% url 'records:injuries_list' %}"{% if request.resolver_match.url_name == "injuries_list" %} aria-current="page"{% endif %}>{% translate "Injuries" %}</a>
+                <a href="{% url 'records:allergies_list' %}"{% if request.resolver_match.url_name == "allergies_list" %} aria-current="page"{% endif %}>{% translate "Allergies" %}</a>
+                <a href="{% url 'records:vaccinations_list' %}"{% if request.resolver_match.url_name == "vaccinations_list" %} aria-current="page"{% endif %}>{% translate "Vaccinations" %}</a>
+                <a href="{% url 'records:appointments_list' %}"{% if request.resolver_match.url_name == "appointments_list" %} aria-current="page"{% endif %}>{% translate "Appointments" %}</a>
+                <a href="{% url 'records:practitioners_list' %}"{% if request.resolver_match.url_name == "practitioners_list" %} aria-current="page"{% endif %}>{% translate "Practitioners" %}</a>
+              </div>
+              <div class="menu-group">
+                <h3>{% translate "Planning" %}</h3>
+                <a href="{% url 'records:goals_list' %}"{% if request.resolver_match.url_name == "goals_list" %} aria-current="page"{% endif %}>{% translate "Goals" %}</a>
+                <a href="{% url 'records:medications_list' %}"{% if request.resolver_match.url_name == "medications_list" %} aria-current="page"{% endif %}>{% translate "Medication courses" %}</a>
+                <a href="{% url 'records:program' %}"{% if request.resolver_match.url_name == "program" %} aria-current="page"{% endif %}>{% translate "Programme" %}</a>
+                <a href="{% url 'records:person' %}"{% if request.resolver_match.url_name == "person" %} aria-current="page"{% endif %}>{% translate "Person" %}</a>
+                <a href="{% url 'records:environment' %}"{% if request.resolver_match.url_name == "environment" %} aria-current="page"{% endif %}>{% translate "Environment" %}</a>
+              </div>
+              <div class="menu-group">
+                <h3>{% translate "Find and manage" %}</h3>
+                <a href="{% url 'records:search' %}"{% if request.resolver_match.url_name == "search" %} aria-current="page"{% endif %}>{% translate "Search" %}</a>
+                <a href="{% url 'records:memory_list' %}"{% if "memory" in request.resolver_match.url_name %} aria-current="page"{% endif %}>{% translate "Memory" %}</a>
+                <a href="{% url 'records:settings' %}"{% if request.resolver_match.url_name == "settings" %} aria-current="page"{% endif %}>{% translate "Settings" %}</a>
+                <a href="{% url 'records:audit' %}"{% if request.resolver_match.url_name == "audit" %} aria-current="page"{% endif %}>{% translate "Audit" %}</a>
+              </div>
+            </div>
+          </div>
         {% endif %}
         <div class="header-actions">
           <button class="theme-toggle" type="button" data-theme-toggle data-label-dark="{% translate "Switch to dark theme" %}" data-label-light="{% translate "Switch to light theme" %}" aria-pressed="false" hidden>
@@ -57,48 +98,15 @@
           </button>
           {% if user.is_authenticated %}
             <div class="account">
-              <button class="account-toggle" type="button" popovertarget="account-menu" aria-controls="account-menu" data-account-toggle>
+              <button class="account-toggle" type="button" popovertarget="account-menu" aria-controls="account-menu" data-account-toggle aria-expanded="false">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
                 <span class="visually-hidden">{% translate "Account menu" %}</span>
               </button>
-              <div id="account-menu" popover="auto" class="user-menu-panel">
+              <div id="account-menu" popover="auto" class="menu-panel user-menu-panel">
                 <p class="account-name">{{ user.get_username }}</p>
                 <div class="menu-group">
-                  <h3>{% translate "Health profile" %}</h3>
-                  <a href="{% url 'records:person' %}">{% translate "Person" %}</a>
-                  <a href="{% url 'records:environment' %}">{% translate "Environment" %}</a>
-                  <a href="{% url 'records:goals_list' %}">{% translate "Goals" %}</a>
-                  <a href="{% url 'records:program' %}">{% translate "Programme" %}</a>
-                  <a href="{% url 'records:conditions_list' %}">{% translate "Conditions" %}</a>
-                  <a href="{% url 'records:injuries_list' %}">{% translate "Injuries" %}</a>
-                  <a href="{% url 'records:allergies_list' %}">{% translate "Allergies" %}</a>
-                  <a href="{% url 'records:vaccinations_list' %}">{% translate "Vaccinations" %}</a>
-                  <a href="{% url 'records:practitioners_list' %}">{% translate "Practitioners" %}</a>
-                </div>
-                <div class="menu-group">
-                  <h3>{% translate "Record" %}</h3>
-                  <a href="{% url 'records:medications_list' %}">{% translate "Medication courses" %}</a>
-                  <a href="{% url 'records:measurements_list' %}">{% translate "Measurements" %}</a>
-                  <a href="{% url 'records:symptoms_list' %}">{% translate "Symptoms" %}</a>
-                  <a href="{% url 'records:checkins_list' %}">{% translate "Check-ins" %}</a>
-                  <a href="{% url 'records:events_list' %}">{% translate "Events" %}</a>
-                  <a href="{% url 'records:notes_list' %}">{% translate "Notes" %}</a>
-                  <a href="{% url 'records:appointments_list' %}">{% translate "Appointments" %}</a>
-                  <a href="{% url 'records:labs_list' %}">{% translate "Labs" %}</a>
-                </div>
-                <div class="menu-group">
-                  <h3>{% translate "Memory" %}</h3>
-                  <a href="{% url 'records:memory_list' %}">{% translate "Entries" %}</a>
-                  <a href="{% url 'records:memory_review' %}">{% translate "Review client writes" %}</a>
-                </div>
-                <div class="menu-group">
-                  <h3>{% translate "Data and account" %}</h3>
-                  <a href="{% url 'records:search' %}">{% translate "Search" %}</a>
-                  <a href="{% url 'records:tokens' %}">{% translate "API tokens" %}</a>
+                  <a href="{% url 'records:tokens' %}"{% if request.resolver_match.url_name == "tokens" %} aria-current="page"{% endif %}>{% translate "API tokens" %}</a>
                   <a href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">{% translate "API reference" %}</a>
-                  <a href="{% url 'records:settings' %}">{% translate "Settings" %}</a>
-                  <a href="{% url 'records:audit' %}">{% translate "Audit" %}</a>
-                  <a href="{% url 'password' %}">{% translate "Change password" %}</a>
                   {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% translate "Administration" %}</a>{% endif %}
                 </div>
                 <form class="language-form" action="{% url 'set_language' %}" method="post">
@@ -143,6 +151,7 @@
     {% block scripts %}{% endblock %}
     <script src="{% static 'records/theme.js' %}" defer></script>
     <script src="{% static 'records/account.js' %}" defer></script>
+    <script src="{% static 'records/nav.js' %}" defer></script>
     <script src="{% static 'records/language.js' %}" defer></script>
     <script src="{% static 'records/scroll.js' %}" defer></script>
     <script src="{% static 'records/print.js' %}" defer></script>

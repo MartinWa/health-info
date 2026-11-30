@@ -784,3 +784,21 @@ msgstr "Filtrera minnet"
 
 msgid "Add the first entry"
 msgstr "Lägg till den första posten"
+
+msgid "More"
+msgstr "Mer"
+
+msgid "Log"
+msgstr "Logga"
+
+msgid "Log something"
+msgstr "Logga något"
+
+msgid "Health context"
+msgstr "Hälsouppgifter"
+
+msgid "Planning"
+msgstr "Planering"
+
+msgid "Find and manage"
+msgstr "Hitta och hantera"
