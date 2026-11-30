@@ -6,8 +6,6 @@ Wearables; this service joins by date.
 
 ## What exists in this build
 
-All six slices of the plan's §10 build order:
-
 - Accounts and context: person, environment, goals, programme, dashboard, domain state,
   audit events, per-account timezone.
 - Medical context: conditions, injuries, allergies, medication courses with a schedule
@@ -18,7 +16,7 @@ All six slices of the plan's §10 build order:
   `/memory/review` for client-written rows, promoting a symptom into an injury or condition,
   API tokens, settings and audit.
 - JSON API at `/api/v1`: bearer tokens from `/tokens`, one success envelope, page blocks,
-  owner-scoped ids (`404`, never `403`), the write rules of §5, `/summary`,
+  owner-scoped ids (`404`, never `403`), the write rules, `/summary`,
   `/expected-doses`, `/adherence`, `/health`, plus public `/docs` (Swagger) and
   `/openapi.json`. The schema is generated from the routes and served at
   `/api/v1/openapi.json` and `/api/v1/docs`.
