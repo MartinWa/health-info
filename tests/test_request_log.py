@@ -8,7 +8,6 @@ import pytest
 from django.urls import reverse
 
 from health_info.settings.base import NeedsTraceback, NoQueryString
-from records import api as A
 from records import views as V
 
 SENTINEL = "SECRETSENTINEL"
@@ -132,7 +131,7 @@ def test_runserver_writes_no_access_line_of_its_own():
 
 
 def test_a_handled_500_is_one_access_line_and_no_status_only_record(
-    capture_into, caplog, api, monkeypatch
+    capture_into, caplog, api, patch_render
 ):
     """The API layer answers 500 itself: django.request has no second line to add."""
     caplog.set_level(logging.INFO, logger="records.request")
@@ -146,7 +145,7 @@ def test_a_handled_500_is_one_access_line_and_no_status_only_record(
     def explode(schema, obj, warnings=(), with_envelope=True):
         raise RuntimeError("sentinel-crash")
 
-    monkeypatch.setattr(A, "render", explode)
+    patch_render(explode)
     response = api.get("/api/v1/goals")
 
     assert response.status_code == 500

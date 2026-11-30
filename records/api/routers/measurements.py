@@ -1,0 +1,219 @@
+"""Measurements: one panel per reading, its components, and the context each metric takes."""
+
+from django.db import transaction
+from django.http import HttpResponse
+from django.utils import timezone
+from ninja import Router
+
+from records import models as M
+from records import registries as R
+
+from ..contract import Problem, invalid_field
+from ..params import parse_window
+from ..queries import (
+    audit,
+    commit,
+    created,
+    fetch,
+    filtered,
+    page,
+    render,
+    resolve_metric_or_422,
+    user_of,
+    validate_fields,
+    warnings_for,
+)
+from ..schemas import MeasurementIn, MeasurementItem, MeasurementOut, MeasurementPatch, Page
+
+router = Router()
+
+
+@router.get("/measurements", response=Page[MeasurementOut])
+def list_measurements(request, limit: int = 50, offset: int = 0):
+    start, end = parse_window(request)
+    queryset = filtered(
+        request,
+        M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
+        "at",
+        start,
+        end,
+        "datetime",
+    ).prefetch_related("components")
+    return page(request, queryset, MeasurementOut, limit, offset)
+
+
+@router.post("/measurements", response={201: MeasurementItem})
+def create_measurement(request, payload: MeasurementIn):
+    metric = resolve_metric_or_422(payload.metric)
+    at = payload.at or timezone.now()
+    if metric.code == "blood_pressure":
+        return _create_blood_pressure(request, payload, at)
+    if payload.components is not None:
+        raise invalid_field("components", "Only a blood pressure reading has components.")
+    if payload.pulse is not None:
+        raise invalid_field("pulse", "Pulse is logged as its own measurement.")
+    if "log" not in metric.use:
+        raise invalid_field("metric", "This metric cannot be measured.")
+    if payload.value is None:
+        raise invalid_field("value", "A measurement needs a value.")
+    if payload.unit and payload.unit != metric.unit:
+        raise Problem(
+            422,
+            "unit_mismatch",
+            "Unit does not match the metric.",
+            [{"path": "unit", "message": "Unit does not match the metric."}],
+        )
+    warnings = warnings_for(metric, payload.value, "value")
+    context = payload.context.model_dump()
+    _check_context(metric, context)
+    obj = M.Measurement(
+        user=user_of(request),
+        source=M.Source.CLIENT,
+        reported_by=request.auth.name,
+        metric=metric.code,
+        value=payload.value,
+        unit=metric.unit,
+        at=at,
+        device=payload.device,
+        note=payload.note,
+        **{key: value for key, value in context.items() if value is not None},
+    )
+    commit(obj)
+    audit(request, "create", "records.Measurement", obj.pk)
+    return created(request, render(MeasurementOut, obj, warnings))
+
+
+def _check_context(metric, context):
+    for name in ("posture", "side", "fasted"):
+        value = context.get(name)
+        if value is not None and name not in metric.contexts:
+            raise invalid_field(f"context.{name}", "This metric does not take that context.")
+
+
+@transaction.atomic
+def _create_blood_pressure(request, payload: MeasurementIn, at):
+    if payload.value is not None:
+        raise invalid_field("value", "A blood pressure reading carries components, not a value.")
+    if payload.components is None:
+        raise invalid_field("components", "A blood pressure reading needs systolic and diastolic.")
+    context = payload.context.model_dump()
+    for name, allowed in (("posture", R.POSTURE), ("side", R.SIDE)):
+        value = context.get(name)
+        if value is not None and value not in allowed:
+            raise invalid_field(f"context.{name}", "Unknown value.")
+    if context.get("fasted") is not None:
+        raise invalid_field("context.fasted", "Blood pressure does not take the fasted context.")
+    readings = {
+        "systolic_bp": payload.components.systolic,
+        "diastolic_bp": payload.components.diastolic,
+    }
+    warnings = []
+    for code, value in readings.items():
+        path = "components." + code.split("_")[0]
+        warnings += warnings_for(R.METRICS[code], value, path)
+    if payload.pulse is not None:
+        warnings += warnings_for(R.METRICS["pulse"], payload.pulse, "pulse")
+
+    user, name = user_of(request), request.auth.name
+    panel = M.Measurement._default_manager.create(
+        user=user,
+        source=M.Source.CLIENT,
+        reported_by=name,
+        metric="blood_pressure",
+        at=at,
+        note=payload.note,
+        device=payload.device,
+        posture=context.get("posture") or "",
+        side=context.get("side") or "",
+    )
+    for code, value in readings.items():
+        metric = R.METRICS[code]
+        M.Measurement._default_manager.create(
+            user=user,
+            source=M.Source.CLIENT,
+            reported_by=name,
+            metric=code,
+            value=value,
+            unit=metric.unit,
+            at=at,
+            parent=panel,
+            posture=context.get("posture") or "",
+            side=context.get("side") or "",
+        )
+    if payload.pulse is not None:
+        M.Measurement._default_manager.create(
+            user=user,
+            source=M.Source.CLIENT,
+            reported_by=name,
+            metric="pulse",
+            value=payload.pulse,
+            unit=R.METRICS["pulse"].unit,
+            at=at,
+        )
+    audit(request, "create", "records.Measurement", panel.pk)
+    return created(request, render(MeasurementOut, panel, warnings))
+
+
+@router.get("/measurements/{id}", response=MeasurementItem)
+def get_measurement(request, id: int):
+    obj = fetch(
+        M.Measurement,
+        request,
+        id,
+        queryset=M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
+    )
+    return render(MeasurementOut, obj)
+
+
+@router.patch("/measurements/{id}", response=MeasurementItem)
+def update_measurement(request, id: int, payload: MeasurementPatch):
+    # The row is read inside the transaction that writes it back: a full-row save of a row
+    # read outside would restore the metric an edit made meanwhile had already changed, and
+    # leave a panel with no numbers. IMMEDIATE mode holds the writer lock from BEGIN, so the
+    # read cannot go stale between here and the save.
+    with transaction.atomic():
+        obj = fetch(
+            M.Measurement,
+            request,
+            id,
+            queryset=M.Measurement._default_manager.filter(
+                user=user_of(request), parent__isnull=True
+            ),
+        )
+        data = payload.model_dump(exclude_unset=True)
+        warnings = ()
+        if obj.metric == "blood_pressure":
+            for field in data:
+                if field not in ("at", "note"):
+                    raise invalid_field(
+                        field, "A blood pressure panel carries only its components."
+                    )
+            for field, value in data.items():
+                setattr(obj, field, value)
+            validate_fields(obj)
+            obj.save()
+            if "at" in data:
+                obj.components.update(at=obj.at)
+        else:
+            if data.get("value") is not None:
+                warnings = warnings_for(R.resolve_metric(obj.metric), data["value"], "value")
+            for field, value in data.items():
+                setattr(obj, field, value)
+            commit(obj)
+        # The answer is built here too: a components list read after the commit can already
+        # describe a newer version of the row than the one this response reports.
+        answer = render(MeasurementOut, obj, warnings)
+    audit(request, "update", "records.Measurement", obj.pk)
+    return answer
+
+
+@router.delete("/measurements/{id}", response={204: None})
+def delete_measurement(request, id: int):
+    obj = fetch(M.Measurement, request, id)
+    if obj.parent_id:
+        raise Problem(
+            404, "not_found", "Not found.", [{"path": "id", "message": "Unknown record."}]
+        )
+    obj.delete()
+    audit(request, "delete", "records.Measurement", id)
+    return HttpResponse(status=204)

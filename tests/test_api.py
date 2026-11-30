@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from django.db import connection
@@ -533,8 +534,13 @@ def test_the_removed_routes_answer_404():
 
 
 def test_api_has_no_bare_default_manager_calls():
-    source = open(A.__file__, encoding="utf-8").read()
-    assert ".objects." not in source
+    """Every API module goes through `_default_manager`, so a swapped manager cannot slip by."""
+    modules = sorted(Path(A.__file__).parent.rglob("*.py"))
+    assert len(modules) > 10
+    offenders = [
+        module.name for module in modules if ".objects." in module.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
 
 
 def test_the_registry_version_is_the_envelope_value(api):
@@ -715,7 +721,7 @@ def test_an_explicit_null_for_a_non_nullable_field_is_422(api):
     assert response.status_code == 422
 
 
-def test_a_patch_builds_its_answer_before_it_releases_the_row(api, user, monkeypatch):
+def test_a_patch_builds_its_answer_before_it_releases_the_row(api, user, patch_render):
     """A components list read after the commit can describe a newer version of the row.
 
     The write is protected by the transaction, so the payload has to be built in there too -
@@ -738,7 +744,7 @@ def test_a_patch_builds_its_answer_before_it_releases_the_row(api, user, monkeyp
         seen.append(len(connection.savepoint_ids))
         return render(schema, obj, warnings, with_envelope)
 
-    monkeypatch.setattr(A, "render", watched)
+    patch_render(watched)
     response = patch(api, f"/api/v1/measurements/{created_panel['id']}", {"note": "from a client"})
     assert response.status_code == 200
     assert seen == [depth + 1]
@@ -778,13 +784,13 @@ def test_every_422_detail_is_only_a_path_and_a_message(api):
             assert set(detail) == {"path", "message"}, (url, detail)
 
 
-def test_a_forced_error_inside_a_route_leaks_no_traceback(api, monkeypatch):
+def test_a_forced_error_inside_a_route_leaks_no_traceback(api, patch_render):
     post(api, "/api/v1/goals", {"metric": "body_weight", "direction": "decrease", "target": 90})
 
     def explode(schema, obj, warnings=(), with_envelope=True):
         raise RuntimeError("sentinel-traceback")
 
-    monkeypatch.setattr(A, "render", explode)
+    patch_render(explode)
     response = api.get("/api/v1/goals")
 
     assert response.status_code == 500

@@ -1,0 +1,170 @@
+"""Every row access the routers share: owner scope, one payload shape, one page block."""
+
+from datetime import datetime, time, timedelta
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import HttpRequest
+
+from records import models as M
+from records import registries as R
+from records import schedule as S
+
+from .contract import Problem, envelope, invalid, invalid_field
+from .core import api
+from .params import parse_window
+from .schemas import component_rank
+
+
+def user_of(request: HttpRequest):
+    return request.auth.user
+
+
+def fetch(model, request, pk, *, queryset=None, path="id"):
+    rows = (
+        queryset if queryset is not None else model._default_manager.filter(user=user_of(request))
+    )
+    obj = rows.filter(pk=pk).first()
+    if obj is None:
+        message = "Unknown record."
+        raise Problem(404, "not_found", "Not found.", [{"path": path, "message": message}])
+    return obj
+
+
+def reject_nulls(obj):
+    for field in obj._meta.concrete_fields:
+        if field.null or field.primary_key or not field.editable:
+            continue
+        if getattr(obj, field.attname) is None:
+            raise invalid_field(field.name, "This field cannot be null.")
+
+
+def validate_fields(obj):
+    """Field-level checks only: a panel has no scalar metric for `clean()` to accept."""
+    reject_nulls(obj)
+    try:
+        obj.clean_fields()
+    except DjangoValidationError as exc:
+        raise invalid(exc) from exc
+
+
+def commit(obj):
+    reject_nulls(obj)
+    try:
+        obj.full_clean()
+        obj.save()
+    except DjangoValidationError as exc:
+        raise invalid(exc) from exc
+    return obj
+
+
+def audit(request, action, kind, object_id=""):
+    M.AuditEntry._default_manager.create(
+        user=user_of(request), action=action, object_kind=kind, object_id=str(object_id)
+    )
+
+
+def created(request, payload):
+    response = api.create_response(request, payload, status=201)
+    response["Location"] = f"{request.path.rstrip('/')}/{payload['id']}"
+    return response
+
+
+def render(schema, obj, warnings=(), with_envelope=True):
+    data = schema.model_validate(obj).model_dump()
+    data["warnings"] = list(warnings)
+    if with_envelope:
+        data.update(envelope())
+    return data
+
+
+def page(request, queryset, schema, limit, offset, renderer=None):
+    limit = max(1, min(limit, 1000))
+    offset = max(0, offset)
+    total = queryset.count()
+    rows = list(queryset[offset : offset + limit])
+    renderer = renderer or (lambda row: render(schema, row, with_envelope=False))
+    return {
+        **envelope(),
+        "items": [renderer(row) for row in rows],
+        "count": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(rows) < total,
+    }
+
+
+def filtered(request, queryset, field, start, end, kind):
+    zone = S.account_timezone(user_of(request))
+    if kind == "date":
+        return queryset.filter(**{f"{field}__gte": start, f"{field}__lte": end})
+    first = datetime.combine(start, time(0, 0), tzinfo=zone)
+    after = datetime.combine(end + timedelta(days=1), time(0, 0), tzinfo=zone)
+    return queryset.filter(**{f"{field}__gte": first, f"{field}__lt": after})
+
+
+def new_object(model, request, data, **forced):
+    obj = model(
+        user=user_of(request),
+        source=M.Source.CLIENT,
+        reported_by=request.auth.name,
+        **forced,
+    )
+    for field, value in data.items():
+        setattr(obj, field, value)
+    return obj
+
+
+def new_record(model, request, data, **forced):
+    return commit(new_object(model, request, data, **forced))
+
+
+def resolve_metric_or_422(code: str) -> R.Metric:
+    try:
+        return R.resolve_metric(code)
+    except DjangoValidationError:
+        raise invalid_field("metric", "Unknown metric.") from None
+
+
+def warnings_for(metric, value, path):
+    try:
+        return R.check_value(metric, value)
+    except DjangoValidationError:
+        raise invalid_field(path, "Value is outside the accepted range.") from None
+
+
+def goal_warnings(user, metric, direction, status, pk=None):
+    warnings = []
+    if R.METRICS[metric].authority.startswith("external:"):
+        warnings.append("This metric is recorded outside healthinfo; the goal cannot track it.")
+    if status == "active":
+        others = M.Goal._default_manager.filter(user=user, metric=metric, status="active").exclude(
+            pk=pk
+        )
+        if any(other.direction != direction for other in others):
+            warnings.append("Another active goal on this metric has the opposite direction.")
+    return warnings
+
+
+def practitioner_for(request, practitioner_id):
+    if practitioner_id is None:
+        return None
+    return fetch(M.Practitioner, request, practitioner_id, path="practitioner_id")
+
+
+def apply_practitioner(request, obj, data):
+    if "practitioner_id" in data:
+        obj.practitioner = practitioner_for(request, data.pop("practitioner_id"))
+
+
+def handle_list(request, model, schema, limit, offset, date_field=None, date_kind="datetime"):
+    queryset = model._default_manager.filter(user=user_of(request))
+    if date_field is None:
+        return page(request, queryset, schema, limit, offset)
+    start, end = parse_window(request)
+    queryset = filtered(request, queryset, date_field, start, end, date_kind)
+    return page(request, queryset, schema, limit, offset)
+
+
+def ordered_components(panel):
+    """A panel's components in registry order, whatever order the rows arrive in."""
+    return sorted(panel.components.all(), key=component_rank)

@@ -1,0 +1,109 @@
+"""The dashboard composite: one account's context, constraints and coverage in one read."""
+
+from django.conf import settings
+from django.utils import timezone
+from ninja import Router
+
+from records import models as M
+from records import registries as R
+from records import schedule as S
+
+from ..contract import envelope
+from ..queries import user_of
+from ..schemas import (
+    SummaryAllergy,
+    SummaryCondition,
+    SummaryEnvelope,
+    SummaryGoal,
+    SummaryInjury,
+    SummaryProgram,
+)
+
+router = Router()
+
+
+@router.get("/summary", response=SummaryEnvelope)
+def summary(request):
+    return {**envelope(), "summary": build_summary(request)}
+
+
+def build_summary(request):
+    user = user_of(request)
+    person = M.Person._default_manager.filter(user=user).first()
+    environment = M.Environment._default_manager.filter(user=user).first()
+    program = (
+        M.Program._default_manager.filter(user=user).order_by("-started", "-created_at").first()
+    )
+    goals = M.Goal._default_manager.filter(user=user, status="active").order_by("priority", "by")
+    active_courses = list(M.Medication._default_manager.filter(user=user, stopped__isnull=True))
+    last_measurement = (
+        M.Measurement._default_manager.filter(user=user, parent__isnull=True)
+        .order_by("-at")
+        .first()
+    )
+    last_lab = M.Lab._default_manager.filter(user=user).order_by("-collected_at").first()
+    zone = S.account_timezone(user)
+
+    def local_date(value):
+        return timezone.localtime(value, zone).date() if value else None
+
+    def block(domain, model, items, schema):
+        return {
+            "state": M.domain_state(user, domain),
+            "items": [schema.model_validate(item).model_dump() for item in items],
+        }
+
+    return {
+        "person": {
+            "age_years": person.age_years if person else None,
+            "sex_at_birth": person.sex_at_birth if person else "unknown",
+            "height_cm": person.height_cm if person else None,
+            "timezone": person.timezone if person else settings.TIME_ZONE,
+        },
+        "goals": [SummaryGoal.model_validate(goal).model_dump() for goal in goals],
+        "program": SummaryProgram.model_validate(program).model_dump() if program else None,
+        "environment": {
+            "gym_access": environment.gym_access if environment else "",
+            "work_pattern": environment.work_pattern if environment else "unknown",
+        },
+        "constraints": {
+            "allergies": block(
+                "allergies", M.Allergy, M.Allergy._default_manager.filter(user=user), SummaryAllergy
+            ),
+            "injuries": block(
+                "injuries", M.Injury, M.Injury._default_manager.filter(user=user), SummaryInjury
+            ),
+            "conditions": block(
+                "conditions",
+                M.Condition,
+                M.Condition._default_manager.filter(user=user),
+                SummaryCondition,
+            ),
+        },
+        "regimen": {
+            "active_medications": len(active_courses),
+            "indication_recorded": bool(active_courses)
+            and all(course.indication.strip() for course in active_courses),
+        },
+        "availability": {
+            "labs": {
+                "state": M.domain_state(user, "labs"),
+                "count": M.Lab._default_manager.filter(user=user).count(),
+                "last_at": local_date(last_lab.collected_at) if last_lab else None,
+            },
+            "measurements": {
+                "state": M.domain_state(user, "measurements"),
+                "count": M.Measurement._default_manager.filter(
+                    user=user, parent__isnull=True
+                ).count(),
+                "last_at": local_date(last_measurement.at) if last_measurement else None,
+            },
+        },
+        "missing": [domain for domain in R.DOMAINS if M.domain_state(user, domain) == "unknown"],
+        "memory": {
+            "pinned": M.MemoryEntry._default_manager.filter(user=user, pinned=True).count(),
+            "open_follow_ups": M.MemoryEntry._default_manager.filter(
+                user=user, kind="follow_up", status="active"
+            ).count(),
+        },
+    }

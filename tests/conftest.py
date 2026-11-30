@@ -1,3 +1,4 @@
+import sys
 from datetime import date
 
 import pytest
@@ -99,3 +100,23 @@ def api(api_token):
 def other_api(stranger):
     _, raw = M.ApiToken.issue(stranger, "bob-token")
     return Client(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+
+@pytest.fixture
+def patch_render(monkeypatch):
+    """Replace the payload builder every API module holds.
+
+    `render` is imported by name into each module that builds an answer, so patching
+    `records.api.render` alone would leave the routers calling the original.
+    """
+
+    def install(replacement):
+        patched = []
+        for name, module in list(sys.modules.items()):
+            if name.startswith("records.api") and hasattr(module, "render"):
+                monkeypatch.setattr(module, "render", replacement, raising=False)
+                patched.append(name)
+        assert patched, "no API module holds render"
+        return patched
+
+    return install
