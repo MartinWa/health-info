@@ -814,13 +814,17 @@ class MemoryCorrectionForm(MemoryForm):
         return M.supersede(old, self.instance)
 
 
+TOKEN_NAME_TAKEN = "An active token already has this name."  # noqa: S105
+TOKEN_MAX_DAYS = 3650
+
+
 class TokenForm(SafeErrors, forms.Form):
     name = forms.CharField(max_length=100, help_text="Where this token is used, e.g. health-mcp.")
     expires_at = forms.DateTimeField(
         required=False,
         label="Expires at",
         widget=LocalDateTimeInput(attrs={"class": "input"}),
-        help_text="Leave empty for no expiry.",
+        help_text="Leave empty for no expiry, or pick a time up to ten years ahead.",
     )
 
     def __init__(self, *args, user, **kwargs):
@@ -833,8 +837,20 @@ class TokenForm(SafeErrors, forms.Form):
         if M.ApiToken._default_manager.filter(
             user=self.user, name=name, revoked_at__isnull=True
         ).exists():
-            raise ValidationError("An active token already has this name.")
+            raise ValidationError(TOKEN_NAME_TAKEN)
         return name
+
+    def clean_expires_at(self):
+        """A token that is already over, or outlives the app, is a typo, not a choice."""
+        expires_at = self.cleaned_data["expires_at"]
+        if expires_at is None:
+            return None
+        now = timezone.now()
+        if expires_at <= now:
+            raise ValidationError("Pick a time in the future, or leave it empty for no expiry.")
+        if expires_at > now + timedelta(days=TOKEN_MAX_DAYS):
+            raise ValidationError(f"Pick a time within {TOKEN_MAX_DAYS} days.")
+        return expires_at
 
 
 class NoteForm(OwnerForm):

@@ -17,7 +17,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Min, ProtectedError, Q
 from django.forms import formset_factory
 from django.http import (
@@ -1459,14 +1459,21 @@ def tokens(request):
     new_token = None
     form = F.TokenForm(request.POST or None, user=user)
     if request.method == "POST" and form.is_valid():
-        token, new_token = M.ApiToken.issue(
-            user, form.cleaned_data["name"], form.cleaned_data.get("expires_at")
-        )
-        audit(user, "token_issue", "records.ApiToken", token.pk)
-        # Rendered once in this response: never a redirect, a message or the session, so
-        # the secret is never stored anywhere.
-        form = F.TokenForm(user=user)
-        messages.success(request, "Token issued. Copy it now.")
+        try:
+            with transaction.atomic():
+                token, new_token = M.ApiToken.issue(
+                    user, form.cleaned_data["name"], form.cleaned_data.get("expires_at")
+                )
+        except IntegrityError:
+            # Two submits passed clean_name before either row existed; the constraint caught
+            # the loser, so it answers like the name was taken, which it now is.
+            form.add_error("name", F.TOKEN_NAME_TAKEN)
+        else:
+            audit(user, "token_issue", "records.ApiToken", token.pk)
+            # Rendered once in this response: never a redirect, a message or the session, so
+            # the secret is never stored anywhere.
+            form = F.TokenForm(user=user)
+            messages.success(request, "Token issued. Copy it now.")
     return render(
         request,
         "records/tokens.html",
@@ -1475,6 +1482,8 @@ def tokens(request):
             "form": form,
             "rows": M.ApiToken._default_manager.filter(user=user),
             "new_token": new_token,
+            # A delete waits for the row's own confirmation link, which names it here.
+            "confirm": request.GET.get("confirm", ""),
         },
     )
 
@@ -1487,6 +1496,22 @@ def token_revoke(request, pk):
     token.revoke()
     audit(request.user, "token_revoke", "records.ApiToken", token.pk)
     messages.success(request, "Token revoked.")
+    return see_other(reverse("records:tokens"))
+
+
+@login_required
+def token_delete(request, pk):
+    """A revoked or expired token is dead weight; a live one has to be revoked first."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    token = get_object_or_404(M.ApiToken._default_manager.filter(user=request.user), pk=pk)
+    if token.is_active:
+        messages.error(request, "Revoke this token first; a working token cannot be deleted.")
+        return see_other(reverse("records:tokens"))
+    name = token.name
+    token.delete()
+    audit(request.user, "token_delete", "records.ApiToken", pk)
+    messages.success(request, f"Deleted {name}. That name can be used again.")
     return see_other(reverse("records:tokens"))
 
 

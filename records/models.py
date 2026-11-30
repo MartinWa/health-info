@@ -148,6 +148,13 @@ class ApiToken(models.Model):
         self.revoked_at = timezone.now()
         self.save(update_fields=["revoked_at"])
 
+    @property
+    def is_active(self):
+        """A client can still use it: neither revoked nor past its expiry."""
+        return self.revoked_at is None and (
+            self.expires_at is None or self.expires_at > timezone.now()
+        )
+
 
 class AuditEntry(models.Model):
     """Counts and file names only; never a value, an attempted name or a token prefix."""

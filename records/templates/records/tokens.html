@@ -46,13 +46,22 @@
               <td data-label="Issued">{{ token.created_at|date:"j M Y" }}</td>
               <td data-label="Last used">{{ token.last_used_at|date:"j M Y"|default:"never" }}</td>
               <td data-label="Expires">{{ token.expires_at|date:"j M Y"|default:"—" }}</td>
-              <td data-label="State">{% if token.revoked_at %}revoked{% else %}active{% endif %}</td>
+              <td data-label="State">{% if token.revoked_at %}revoked{% elif token.is_active %}active{% else %}expired{% endif %}</td>
               <td class="row-actions">
-                {% if not token.revoked_at %}
+                {% if token.is_active %}
                   <form method="post" action="{% url 'records:token_revoke' token.pk %}" class="inline">
                     {% csrf_token %}
                     <button class="button quiet small">Revoke</button>
                   </form>
+                {% elif confirm == token.pk|stringformat:"s" %}
+                  <form method="post" action="{% url 'records:token_delete' token.pk %}" class="inline">
+                    {% csrf_token %}
+                    <button class="button quiet small">Delete for good</button>
+                    <a class="button quiet small" href="{% url 'records:tokens' %}">Cancel</a>
+                  </form>
+                  <p class="hint">Removes {{ token.name }} permanently; the name can be used again.</p>
+                {% else %}
+                  <a class="button quiet small" href="{% url 'records:tokens' %}?confirm={{ token.pk }}">Delete…</a>
                 {% endif %}
               </td>
             </tr>
