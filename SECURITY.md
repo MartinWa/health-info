@@ -1,22 +1,60 @@
-# Security
+# Security policy
 
-Each account's data is only returned to that account by the UI and by `/api/v1`. There is
-no admin data API and no health model in Django admin: the admin holds accounts and
-API-token metadata only. A superuser can reset a password, read the database file and read
-its backups, so the operator is trusted. There is no encryption at rest and no client-side
-encryption.
+## Reporting a vulnerability
 
-API tokens are digest hashes (`sha256`, prefix lookup then `compare_digest`); the secret is
-shown once and never stored or logged. A token carries no scopes: it can write every
-resource the API exposes for its account. Another account's id answers `404`, never `403`,
-and error messages never echo a value, dose, substance or note. `/api/v1/docs` and
-`/api/v1/openapi.json` are public: the contract describes the shapes, never the data, and
-every call still needs a token. Requests over 64 KiB on
-`/api/v1` are rejected; there is no per-token rate limit, so `429` there comes from the
-proxy.
+Report vulnerabilities privately through GitHub advisory reporting:
 
-Sessions are `__Host-health_info_session` (`Secure`, `HttpOnly`, `SameSite=Lax`). Sign-in
-locks out after 5 failures in 15 minutes per username and client IP (`429`), an in-process
-dict that a restart clears. The proxy rate zones are the second, independent limit.
+<https://github.com/MartinWa/health-info/security/advisories/new>
 
-Report a vulnerability privately to the operator rather than in a public issue.
+Do not open a public issue for a security problem. Include the affected version,
+the impact and a minimal reproduction. Reports are acknowledged within 7 days;
+fixes are coordinated privately and the advisory is published after disclosure.
+
+## Data isolation
+
+Each account's data is only returned to that account by the UI and by `/api/v1`. There
+is no admin data API and no health model in Django admin: the admin holds accounts and
+API-token metadata only. A superuser can reset a password, read the database file and
+read its backups, so the operator is trusted. There is no encryption at rest and no
+client-side encryption.
+
+API tokens are digest hashes (`sha256`, prefix lookup then `compare_digest`); the secret
+is shown once and never stored or logged. A token carries no scopes: it can write every
+resource the API exposes for its account. Another account's id answers `404`, never
+`403`, and error messages never echo a value, dose, substance or note. `/api/v1/docs`
+and `/api/v1/openapi.json` are public: the contract describes the shapes, never the
+data, and every call still needs a token. Requests over 64 KiB on `/api/v1` are
+rejected; there is no per-token rate limit, so `429` there comes from the proxy.
+
+Sessions are `__Host-health_info_session` (`Secure`, `HttpOnly`, `SameSite=Lax`).
+Sign-in locks out after 5 failures in 15 minutes per username and client IP (`429`), an
+in-process dict that a restart clears. The proxy rate zones are the second, independent
+limit.
+
+## Personal data
+
+Health records are personal data and this repository is public, so it must contain none
+of them:
+
+- no real measurements, doses, notes, dates or account data
+- no real names, accounts, e-mail addresses, tokens or token hashes
+- no real hostnames, volume paths, usernames, groups or UIDs
+- no database, backup, CSV or `.env` files
+
+Fixtures, screenshots, examples and documentation are wholly synthetic; redacting real
+data is not sufficient. `.gitignore` excludes `*.csv`, `*.sqlite3`, `.data/` and
+`reference/`, so a commit that carries one of them got there past the ignore rules and
+is worth reporting. CI fails if such a file or a secret is tracked
+(`python tools/check_no_private_data.py`). The same script with `--untracked` runs
+those name and content checks over the files git would add, so a stray export is caught
+before it is committed; ignored paths stay outside that scan.
+
+## Self-hosting
+
+Run the app behind a TLS reverse proxy; it publishes no ports. Set
+`HEALTH_INFO_SECRET_KEY` and `HEALTH_INFO_ALLOWED_HOSTS`, and keep the SQLite database
+and its backups private: `HEALTH_INFO_DATA_DIR` decides where the file lives, `.data/`
+by default, and that directory is the thing to protect. Mark a token you no longer need
+as revoked instead of leaving it live. The README says how to
+[run it as a container](README.md#run-it-as-a-container), and how to
+[back up and restore](README.md#backup-and-restore).

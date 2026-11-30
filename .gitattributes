@@ -1,5 +1,7 @@
 * text=auto eol=lf
 
+*.sqlite3 binary
+*.db binary
 *.png binary
 *.jpg binary
 *.gif binary

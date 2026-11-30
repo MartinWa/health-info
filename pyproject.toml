@@ -3,7 +3,9 @@ name = "healthinfo"
 # Local tooling metadata only; published container versions come from Git tags.
 version = "0.0.1"
 description = "One household's health records: server-rendered UI and versioned JSON API"
+readme = "README.md"
 requires-python = ">=3.14,<3.15"
+license = "PolyForm-Noncommercial-1.0.0"
 dependencies = [
     "Django==5.2.18",
     "django-ninja==1.8.0",
@@ -34,4 +36,16 @@ target-version = "py314"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "B", "UP", "SIM", "S"]
+
+# The records/ and tests/ code predates these rules, so each entry names the one file
+# and the one check it silences instead of turning the check off for the tree.
+[tool.ruff.lint.per-file-ignores]
+"*/migrations/*.py" = ["E501"]
+"health_info/settings/*.py" = ["S105"]
+"records/backup.py" = ["S608"]
+"records/forms.py" = ["SIM102"]
+"records/models.py" = ["SIM108"]
+"tests/**" = ["S101", "S105", "S106", "S311", "SIM114", "SIM115", "SIM300"]
+"tests/test_restore.py" = ["S608"]
+"tools/*.py" = ["S101", "S105", "S603", "S606", "S607", "SIM300"]

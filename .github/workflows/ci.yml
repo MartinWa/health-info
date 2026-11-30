@@ -21,6 +21,7 @@ concurrency:
 
 env:
   UV_VERSION: "0.13.7"
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
   checks:
@@ -140,7 +141,8 @@ jobs:
           # cached layer keeps serving packages whose fixed point release has shipped, and
           # Trivy then fails the audit on CVEs that are already patched upstream. Bypassing
           # only that stage is not enough, because the stages above it are restored from
-          # cache. A fresh build also refreshes the cache that release.yml consumes.
+          # cache. release.yml passes the same no-cache, so a published image never
+          # carries a cached layer either.
           no-cache: true
           cache-from: type=gha,scope=ci-production
           cache-to: type=gha,scope=ci-production,mode=max
@@ -154,5 +156,49 @@ jobs:
             health-info:ci python -m tools.check_production
       - name: Verify the image runs as non-root
         run: test "$(docker run --rm health-info:ci id -u)" != "0"
+      - name: Start the image as shipped and wait for its healthcheck
+        # The shipped CMD, USER and HEALTHCHECK are what this proves: the app has to come
+        # up on an empty data directory, stay running and report healthy by itself.
+        run: |
+          data_directory="$RUNNER_TEMP/data"
+          rm -rf "$data_directory"
+          mkdir -p "$data_directory"
+          chmod 0777 "$data_directory"
+          docker run --detach --name health-info-ci \
+            --read-only \
+            --tmpfs /tmp:size=536870912,mode=1777 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --volume "$data_directory:/data" \
+            --env HEALTH_INFO_SECRET_KEY=synthetic-ci-container-key-never-for-runtime-00000000000000 \
+            --env HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
+            --env HEALTH_INFO_CSRF_TRUSTED_ORIGINS=https://127.0.0.1 \
+            --env HEALTH_INFO_DATA_DIR=/data \
+            health-info:ci
+          for attempt in $(seq 1 45); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' health-info-ci \
+              2> /dev/null || echo missing)
+            if [ "$status" = healthy ]; then break; fi
+            if [ "$status" = unhealthy ] || [ "$status" = missing ]; then
+              echo "::error::the shipped image reports $status on attempt $attempt"
+              docker logs health-info-ci || true
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$(docker inspect --format '{{.State.Health.Status}}' health-info-ci)" != healthy ]; then
+            echo "::error::the shipped image did not report healthy within 90 seconds"
+            docker logs health-info-ci
+            exit 1
+          fi
+          # Startup migrated the empty directory, so a clean check proves the schema the
+          # image applied is the one the committed migrations describe.
+          docker exec health-info-ci python manage.py migrate --check
       - name: Audit the production image
         run: bash tools/audit_image.sh health-info:ci
+      - name: Remove the startup probe container
+        if: always()
+        run: |
+          docker logs health-info-ci 2> /dev/null | tail -50 || true
+          docker rm --force health-info-ci || true
+          rm -rf "$RUNNER_TEMP/data"
