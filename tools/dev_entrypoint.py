@@ -28,13 +28,21 @@ def main():
         check=True,
     )
     # The compiled catalogue is gitignored, so a fresh checkout has none and the switcher
-    # would silently stay English.
+    # would silently stay English. It is written into the state volume, not the working copy:
+    # on a CI runner the checkout is bind-mounted and not writable by this user.
     if (Path("/app") / "locale").is_dir():
+        (state / "locale").mkdir(exist_ok=True)
         subprocess.run(
-            [str(environment / "bin/python"), "tools/compile_translations.py"],
+            [
+                str(environment / "bin/python"),
+                "tools/compile_translations.py",
+                "--output",
+                str(state / "locale"),
+            ],
             cwd="/app",
             check=True,
         )
+        os.environ["HEALTH_INFO_LOCALE_DIR"] = str(state / "locale")
     os.execvp(sys.argv[1], sys.argv[1:])
 
 

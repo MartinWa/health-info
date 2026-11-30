@@ -135,6 +135,11 @@ LOGOUT_REDIRECT_URL = "login"
 LANGUAGE_CODE = "en"
 LANGUAGES = [("en", "English"), ("sv", "Svenska")]
 LOCALE_PATHS = [BASE_DIR / "locale"]
+# The development container compiles the catalogue into its writable state volume, because the
+# bind-mounted working copy belongs to the host user. Nothing sets this in a released image.
+_extra_locale_dir = os.environ.get("HEALTH_INFO_LOCALE_DIR", "").strip()
+if _extra_locale_dir:
+    LOCALE_PATHS.insert(0, Path(_extra_locale_dir))
 LANGUAGE_COOKIE_HTTPONLY = True
 LANGUAGE_COOKIE_SAMESITE = "Lax"
 TIME_ZONE = os.environ.get("HEALTH_INFO_TIME_ZONE", "Europe/Stockholm")
