@@ -19,7 +19,8 @@ Wearables; this service joins by date.
   owner-scoped ids (`404`, never `403`), the write rules, `/summary`,
   `/expected-doses`, `/adherence`, `/health`, plus public `/docs` (Swagger) and
   `/openapi.json`. The schema is generated from the routes and served at
-  `/api/v1/openapi.json` and `/api/v1/docs`.
+  `/api/v1/openapi.json` and `/api/v1/docs`, and documents every error response. The
+  contract in prose — codes, paging, parameters and sort keys — is [docs/api.md](docs/api.md).
 - Labs: `/labs` lists panels, `/labs/new` adds one panel's analytes in a single form and
   pre-fills analytes, units and reference bounds from the last panel with the same name.
 - Polish: `/export` (zip of the account's JSON), `/purge`, `/search` and `/llms.txt`.
@@ -92,8 +93,9 @@ docker compose -f compose.yaml -f compose.proxy-network.yaml up -d
 
 The app listens on `0.0.0.0:8000` inside the container and never publicly; TLS terminates
 in the proxy. `/healthz`, `/login`, `/logout`, `/password`, `/favicon.ico` and the API's own
-`/api/v1/docs` and `/api/v1/openapi.json` are anonymous; every other route needs a session or
-a token. `/data` holds `db.sqlite3` and must be a private, host-local filesystem.
+`/api/v1/healthz`, `/api/v1/docs` and `/api/v1/openapi.json` are anonymous; every other route
+needs a session or a token. `/api/v1/healthz` probes the database, so a probe distinguishes a
+running process from one that cannot read its own data. `/data` holds `db.sqlite3` and must be a private, host-local filesystem.
 `compose.host-port.yaml` publishes `127.0.0.1:8000` for a host proxy;
 `compose.local-build.yaml` builds the image from this working copy instead of pulling a
 published one.
