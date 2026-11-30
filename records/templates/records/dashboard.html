@@ -5,9 +5,6 @@
     <div>
       <span class="card-eyebrow">{{ today|date:"l j F Y" }}</span>
       <h1>{{ greeting }}</h1>
-      <p class="subtitle">
-        {% if all_taken %}{% translate "Everything logged for today." %}{% else %}{% translate "Your medication and profile in one place." %}{% endif %}
-      </p>
     </div>
     <div class="hero-actions">
       <a class="btn" href="{% url 'records:quick' %}">
@@ -16,6 +13,10 @@
       </a>
     </div>
   </div>
+
+  {% if all_taken %}
+    <p class="msg msg-success">{% translate "Everything logged for today." %}</p>
+  {% endif %}
 
   {% include "records/_stats.html" %}
 

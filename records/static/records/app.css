@@ -105,7 +105,12 @@
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Reserve the scrollbar track on every page, so a short page is not a few pixels
+     wider than a long one and the content does not jump as pages change length. */
+  scrollbar-gutter: stable;
+}
 
 body {
   margin: 0;

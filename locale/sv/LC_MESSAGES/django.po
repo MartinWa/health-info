@@ -224,9 +224,6 @@ msgstr "God kväll"
 msgid "Everything logged for today."
 msgstr "Allt för i dag är loggat."
 
-msgid "Your medication and profile in one place."
-msgstr "Din medicinering och din profil på ett ställe."
-
 msgid "Quick add"
 msgstr "Snabbtillägg"
 
