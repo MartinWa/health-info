@@ -1,12 +1,12 @@
 {% extends "records/base.html" %}
 {% load formatting i18n %}
 {% block content %}
-  <div class="hero">
+  <div class="page-head">
     <div>
       <span class="card-eyebrow">{{ today|date:"l j F Y" }}</span>
       <h1>{{ greeting }}</h1>
     </div>
-    <div class="hero-actions">
+    <div class="page-actions">
       <a class="btn" href="{% url 'records:quick' %}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         {% translate "Quick add" %}

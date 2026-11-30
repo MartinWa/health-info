@@ -422,19 +422,6 @@ main {
 .page-head h1 { margin: 0; }
 .page-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
-/* --- Hero on Today ------------------------------------------------------------------ */
-
-.hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
-  margin: 4px 0 28px;
-}
-.hero h1 { font-size: 32px; }
-.hero .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-
 /* --- Cards and bento grid ------------------------------------------------------------ */
 
 .card {
@@ -1085,7 +1072,6 @@ code.token {
   .header-actions { margin-left: auto; }
   .container { padding-left: 16px; padding-right: 16px; }
   main { padding-top: 24px; padding-bottom: 72px; }
-  .hero h1 { font-size: 26px; }
   .card { padding: 20px; }
   .bento { gap: 16px; }
   .stack { gap: 16px; }
