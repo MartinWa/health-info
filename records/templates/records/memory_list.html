@@ -7,7 +7,7 @@
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:memory_new' %}">{% translate "Add" %}</a>
+      <a class="btn" href="{% url 'records:memory_new' %}">{% translate "Add" %}</a>
     </div>
   </div>
 
@@ -33,7 +33,7 @@
     <div class="empty">
       <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>
       <p>{% translate "Nothing recorded yet." %}</p>
-      <a class="button" href="{% url 'records:memory_new' %}">{% translate "Add the first entry" %}</a>
+      <a class="btn" href="{% url 'records:memory_new' %}">{% translate "Add the first entry" %}</a>
     </div>
   {% endif %}
 
@@ -69,6 +69,6 @@
         {% endfor %}
       </select>
     </div>
-    <div class="actions"><button class="button" type="submit">{% translate "Filter" %}</button></div>
+    <div class="actions"><button class="btn" type="submit">{% translate "Filter" %}</button></div>
   </form>
 {% endblock %}

@@ -116,7 +116,7 @@
                   <select id="language-select" name="language" data-language-select>
                     {% for code, name in LANGUAGES %}<option value="{{ code }}" lang="{{ code }}"{% if code == LANGUAGE_CODE %} selected{% endif %}>{{ name }}</option>{% endfor %}
                   </select>
-                  <button class="button quiet small" type="submit">{% translate "Change" %}</button>
+                  <button class="btn btn-ghost btn-sm" type="submit">{% translate "Change" %}</button>
                   <p class="language-hint" id="language-hint" data-language-hint hidden>{% translate "Choosing a language reloads the page." %}</p>
                 </form>
                 <form method="post" action="{% url 'logout' %}" class="menu-signout">

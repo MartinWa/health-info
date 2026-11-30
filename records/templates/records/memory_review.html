@@ -29,7 +29,7 @@
                 <button class="tap" name="action" value="confirm">Confirm</button>
                 <button class="tap" name="action" value="dismiss">Dismiss</button>
               </form>
-              <a class="button quiet small" href="{{ row.edit_url }}">Edit</a>
+              <a class="btn btn-ghost btn-sm" href="{{ row.edit_url }}">Edit</a>
             </li>
           {% endfor %}
         </ul>
@@ -56,6 +56,6 @@
       {% endif %}
     </section>
 
-    <p><a class="button quiet" href="{% url 'records:memory_list' %}">Memory</a></p>
+    <p><a class="btn btn-ghost" href="{% url 'records:memory_list' %}">Memory</a></p>
   </div>
 {% endblock %}

@@ -10,7 +10,7 @@
         {% if form.non_field_errors %}<div class="errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
         {% for field in form %}{% include "records/_field.html" %}{% endfor %}
         <input type="hidden" name="next" value="{{ next }}">
-        <div class="actions"><button class="button" type="submit" data-label-busy="{% translate 'Signing in…' %}">{% translate "Sign in" %}</button></div>
+        <div class="actions"><button class="btn" type="submit" data-label-busy="{% translate 'Signing in…' %}">{% translate "Sign in" %}</button></div>
       </form>
       <p class="hint">{% translate "No signup and no self-service reset; the operator creates accounts." %}</p>
     </div>

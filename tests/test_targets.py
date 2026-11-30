@@ -19,12 +19,11 @@ SQUARE = (
 )
 # Controls whose width comes from their text and padding; only the height is a number.
 HEIGHT_ONLY = (
-    r"\.button",
+    r"\.btn",
     r"button\.tap",
     r"\.pager a",
     r"\.filters a",
     r"\.segmented (button|a)",
-    r"\.pill-option span",
     r"\.skip-btn",
     r"\.menu-panel (a|button)",
 )

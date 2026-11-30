@@ -2,9 +2,9 @@
 {% load i18n %}
   <nav class="pager" aria-label="{% translate "Pagination" %}">
     {% if page_obj.has_previous %}
-      <a class="button quiet small" href="{% querystring page=page_obj.previous_page_number %}" rel="prev">{% translate "Previous" %}</a>
+      <a class="btn btn-ghost btn-sm" href="{% querystring page=page_obj.previous_page_number %}" rel="prev">{% translate "Previous" %}</a>
     {% else %}
-      <a class="button quiet small" aria-disabled="true" tabindex="0">{% translate "Previous" %}</a>
+      <a class="btn btn-ghost btn-sm" aria-disabled="true" tabindex="0">{% translate "Previous" %}</a>
     {% endif %}
     <span class="pager-pages">
       {% for number in page_obj|elided_pages %}
@@ -18,9 +18,9 @@
       {% endfor %}
     </span>
     {% if page_obj.has_next %}
-      <a class="button quiet small" href="{% querystring page=page_obj.next_page_number %}" rel="next">{% translate "Next" %}</a>
+      <a class="btn btn-ghost btn-sm" href="{% querystring page=page_obj.next_page_number %}" rel="next">{% translate "Next" %}</a>
     {% else %}
-      <a class="button quiet small" aria-disabled="true" tabindex="0">{% translate "Next" %}</a>
+      <a class="btn btn-ghost btn-sm" aria-disabled="true" tabindex="0">{% translate "Next" %}</a>
     {% endif %}
   </nav>
 {% endif %}

@@ -28,23 +28,23 @@
   </dl>
 
   <div class="actions">
-    <a class="button" href="{% url 'records:memory_edit' entry.pk %}">Edit wording</a>
-    <a class="button" href="{% url 'records:memory_correct' entry.pk %}">Correct the claim</a>
+    <a class="btn" href="{% url 'records:memory_edit' entry.pk %}">Edit wording</a>
+    <a class="btn" href="{% url 'records:memory_correct' entry.pk %}">Correct the claim</a>
     <form method="post" action="{% url 'records:memory_pin' entry.pk %}" class="inline">
       {% csrf_token %}
-      <button class="button quiet">{% if entry.pinned %}Unpin{% else %}Pin{% endif %}</button>
+      <button class="btn btn-ghost">{% if entry.pinned %}Unpin{% else %}Pin{% endif %}</button>
     </form>
     <form method="post" action="{% url 'records:memory_lock' entry.pk %}" class="inline">
       {% csrf_token %}
-      <button class="button quiet">{% if entry.locked %}Unlock{% else %}Lock{% endif %}</button>
+      <button class="btn btn-ghost">{% if entry.locked %}Unlock{% else %}Lock{% endif %}</button>
     </form>
     {% if entry.kind == "follow_up" and entry.status == "active" %}
       <form method="post" action="{% url 'records:memory_done' entry.pk %}" class="inline">
         {% csrf_token %}
-        <button class="button">Close follow-up</button>
+        <button class="btn">Close follow-up</button>
       </form>
     {% endif %}
-    <a class="button danger" href="{% url 'records:memory_delete' entry.pk %}">Forget</a>
+    <a class="btn btn-danger" href="{% url 'records:memory_delete' entry.pk %}">Forget</a>
   </div>
   </div>
 

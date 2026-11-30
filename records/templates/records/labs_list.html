@@ -7,7 +7,7 @@
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:labs_new' %}">{% translate "Add a panel" %}</a>
+      <a class="btn" href="{% url 'records:labs_new' %}">{% translate "Add a panel" %}</a>
     </div>
   </div>
 
@@ -22,7 +22,7 @@
 
   {% if panels %}
     <div class="table-wrap">
-      <table class="records">
+      <table class="data-table">
         <thead>
           <tr><th scope="col">{% translate "Panel" %}</th><th scope="col">{% translate "Collected" %}</th><th scope="col">{% translate "Results" %}</th><th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th></tr>
         </thead>
@@ -43,7 +43,7 @@
     <div class="empty">
       <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6.5L6.2 17a3 3 0 0 0 2.7 4.4h6.2A3 3 0 0 0 17.8 17L14 9.5V3"/><path d="M7.6 15h8.8"/></svg>
       <p>{% translate "No lab results yet." %}</p>
-      <a class="button" href="{% url 'records:labs_new' %}">{% translate "Add the first panel" %}</a>
+      <a class="btn" href="{% url 'records:labs_new' %}">{% translate "Add the first panel" %}</a>
     </div>
   {% endif %}
 {% endblock %}

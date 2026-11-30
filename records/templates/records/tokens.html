@@ -9,7 +9,7 @@
       <p class="hint">{% translate "The reference is public; every call from it still needs one of these tokens." %}</p>
     </div>
     <div class="page-actions">
-      <a class="button quiet" href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">{% translate "API reference" %}</a>
+      <a class="btn btn-ghost" href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">{% translate "API reference" %}</a>
     </div>
   </div>
 
@@ -18,7 +18,7 @@
       <h2 class="secret-label" id="new-token-heading">{% if new_token_name %}Token for {{ new_token_name }} — shown only once{% else %}{% translate "Token — shown only once" %}{% endif %}</h2>
       <div class="secret-row">
         <code id="token-secret">{{ new_token }}</code>
-        <button class="button quiet small" type="button" data-copy="#token-secret" data-copy-label="{% translate "Copy" %}" data-copied-label="{% translate "Copied" %}" data-fallback-label="{% translate "Press Ctrl+C" %}">{% translate "Copy" %}</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="#token-secret" data-copy-label="{% translate "Copy" %}" data-copied-label="{% translate "Copied" %}" data-fallback-label="{% translate "Press Ctrl+C" %}">{% translate "Copy" %}</button>
       </div>
       <p class="hint">{% translate "Copy it now. It cannot be recovered; replace a lost token with a new one." %}</p>
     </section>
@@ -27,12 +27,12 @@
   <form method="post" class="record-form compact">
     {% csrf_token %}
     {% for field in form %}{% include "records/_field.html" %}{% endfor %}
-    <div class="actions"><button class="button" type="submit" data-label-busy="{% translate "Issuing…" %}">{% translate "Issue token" %}</button></div>
+    <div class="actions"><button class="btn" type="submit" data-label-busy="{% translate "Issuing…" %}">{% translate "Issue token" %}</button></div>
   </form>
 
   {% if rows %}
     <div class="table-wrap u-mt-24">
-      <table class="records">
+      <table class="data-table">
         <thead>
           <tr><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Prefix" %}</th><th scope="col">{% translate "Issued" %}</th><th scope="col">{% translate "Last used" %}</th><th scope="col">{% translate "Expires" %}</th><th scope="col">{% translate "State" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr>
         </thead>
@@ -53,17 +53,17 @@
                 {% if token.is_active %}
                   <form method="post" action="{% url 'records:token_revoke' token.pk %}" class="inline">
                     {% csrf_token %}
-                    <button class="button quiet small" data-label-busy="{% translate "Revoking…" %}">{% translate "Revoke" %}</button>
+                    <button class="btn btn-ghost btn-sm" data-label-busy="{% translate "Revoking…" %}">{% translate "Revoke" %}</button>
                   </form>
                 {% elif confirm == token.pk|stringformat:"s" %}
                   <form method="post" action="{% url 'records:token_delete' token.pk %}" class="inline">
                     {% csrf_token %}
-                    <button class="button quiet small" data-label-busy="{% translate "Deleting…" %}">{% translate "Delete for good" %}</button>
-                    <a class="button quiet small" href="{% url 'records:tokens' %}">{% translate "Cancel" %}</a>
+                    <button class="btn btn-ghost btn-sm" data-label-busy="{% translate "Deleting…" %}">{% translate "Delete for good" %}</button>
+                    <a class="btn btn-ghost btn-sm" href="{% url 'records:tokens' %}">{% translate "Cancel" %}</a>
                   </form>
                   <p class="hint">Removes {{ token.name }} permanently; the name can be used again.</p>
                 {% else %}
-                  <a class="button quiet small" href="{% url 'records:tokens' %}?confirm={{ token.pk }}">{% translate "Delete…" %}</a>
+                  <a class="btn btn-ghost btn-sm" href="{% url 'records:tokens' %}?confirm={{ token.pk }}">{% translate "Delete…" %}</a>
                 {% endif %}
               </td>
             </tr>

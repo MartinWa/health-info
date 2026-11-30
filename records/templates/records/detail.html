@@ -16,10 +16,10 @@
       {% endfor %}
     </dl>
     <div class="actions">
-      {% if edit_url %}<a class="button" href="{{ edit_url }}">{% translate "Edit" %}</a>{% endif %}
-      {% for label, url in detail_actions %}<a class="button quiet" href="{{ url }}">{{ label }}</a>{% endfor %}
-      {% if delete_url %}<a class="button danger" href="{{ delete_url }}">{% translate "Delete" %}</a>{% endif %}
-      <button class="button ghost" type="button" data-back>{% translate "Back" %}</button>
+      {% if edit_url %}<a class="btn" href="{{ edit_url }}">{% translate "Edit" %}</a>{% endif %}
+      {% for label, url in detail_actions %}<a class="btn btn-ghost" href="{{ url }}">{{ label }}</a>{% endfor %}
+      {% if delete_url %}<a class="btn btn-danger" href="{{ delete_url }}">{% translate "Delete" %}</a>{% endif %}
+      <button class="btn btn-text" type="button" data-back>{% translate "Back" %}</button>
     </div>
   </div>
 {% endblock %}

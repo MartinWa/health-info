@@ -474,7 +474,7 @@ main {
 
 /* --- Buttons ------------------------------------------------------------------------ */
 
-.button, button.tap {
+.btn, button.tap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -492,17 +492,17 @@ main {
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
 }
-.button:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink); }
-.button:active { transform: translateY(1px); }
-.button[disabled], .button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
-.button.quiet { background: var(--surface); color: var(--text); border-color: var(--border); }
-.button.quiet:hover { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
-.button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
-.button.ghost:hover { background: var(--surface-2); color: var(--text); }
-.button.danger { background: var(--surface); border-color: var(--border); color: var(--danger); }
-.button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
-.button.small, button.tap { min-height: 44px; padding: 0 14px; font-size: 13px; border-radius: 10px; }
-.button svg { width: 17px; height: 17px; }
+.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink); }
+.btn:active { transform: translateY(1px); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.btn-ghost { background: var(--surface); color: var(--text); border-color: var(--border); }
+.btn-ghost:hover { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+.btn-text { background: transparent; border-color: transparent; color: var(--muted); }
+.btn-text:hover { background: var(--surface-2); color: var(--text); }
+.btn-danger { background: var(--surface); border-color: var(--border); color: var(--danger); }
+.btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+.btn-sm, button.tap { min-height: 44px; padding: 0 14px; font-size: 13px; border-radius: 10px; }
+.btn svg { width: 17px; height: 17px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
 .inline { display: inline-flex; gap: 8px; align-items: center; }
 
@@ -513,7 +513,7 @@ main {
 
 /* --- Pills, badges, states ---------------------------------------------------------- */
 
-.pill, .badge, .state {
+.badge, .state {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -525,11 +525,6 @@ main {
   line-height: 1.5;
   white-space: nowrap;
 }
-.pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentcolor; }
-.pill-normal { background: var(--success-soft); color: var(--success); }
-.pill-borderline { background: var(--warning-soft); color: var(--warning); }
-.pill-out { background: var(--danger-soft); color: var(--danger); }
-.pill-neutral { background: var(--surface-2); color: var(--muted); }
 .badge { background: var(--surface-2); color: var(--muted); font-weight: 500; }
 .badge-ok { background: var(--success-soft); color: var(--success); }
 .badge-success { background: var(--success-soft); color: var(--success); }
@@ -690,9 +685,9 @@ main {
 /* --- Tables ------------------------------------------------------------------------- */
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-table.records { width: 100%; border-collapse: collapse; }
-table.records th, table.records td { text-align: left; padding: 12px 16px; }
-table.records th {
+table.data-table { width: 100%; border-collapse: collapse; }
+table.data-table th, table.data-table td { text-align: left; padding: 12px 16px; }
+table.data-table th {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -701,31 +696,31 @@ table.records th {
   background: var(--surface-2);
   white-space: nowrap;
 }
-table.records tbody tr + tr td { border-top: 1px solid var(--border); }
-table.records tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
-table.records td { font-size: 14px; color: var(--text-2); }
-table.records td a { font-weight: 500; }
+table.data-table tbody tr + tr td { border-top: 1px solid var(--border); }
+table.data-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+table.data-table td { font-size: 14px; color: var(--text-2); }
+table.data-table td a { font-weight: 500; }
 .row-actions { text-align: right; white-space: nowrap; }
 .row-actions a, .row-actions .inline { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 6px; font-size: 13px; }
 .row-actions form { margin: 0; }
 
 @media (max-width: 700px) {
   .table-wrap { border: 0; background: none; overflow: visible; }
-  table.records, table.records tbody, table.records tr, table.records td { display: block; width: 100%; }
-  table.records { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
-  table.records thead { display: none; }
-  table.records tr + tr { border-top: 1px solid var(--border); }
-  table.records td { border: 0; padding: 6px 16px; }
-  table.records tr td:first-child { padding-top: 14px; font-weight: 600; color: var(--text); }
-  table.records tr td:last-child { padding-bottom: 14px; }
-  table.records td::before {
+  table.data-table, table.data-table tbody, table.data-table tr, table.data-table td { display: block; width: 100%; }
+  table.data-table { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+  table.data-table thead { display: none; }
+  table.data-table tr + tr { border-top: 1px solid var(--border); }
+  table.data-table td { border: 0; padding: 6px 16px; }
+  table.data-table tr td:first-child { padding-top: 14px; font-weight: 600; color: var(--text); }
+  table.data-table tr td:last-child { padding-bottom: 14px; }
+  table.data-table td::before {
     content: attr(data-label) ": ";
     color: var(--muted);
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
-  table.records tr td:first-child::before { content: none; }
+  table.data-table tr td:first-child::before { content: none; }
   .row-actions { text-align: left; }
 }
 
@@ -925,35 +920,6 @@ textarea { min-height: 108px; resize: vertical; }
 .field > div[id^="id_"] label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .field > div[id^="id_"] input:disabled + * { opacity: 0.5; }
 
-fieldset.pills { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
-fieldset.pills legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.pill-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.pill-option { position: relative; display: inline-flex; }
-.pill-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.pill-option span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
-}
-.pill-option span:hover { border-color: var(--border-strong); }
-.pill-option input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.pill-option input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-fieldset.pills.invalid legend { color: var(--danger); }
 
 .segmented {
   display: inline-flex;
@@ -983,7 +949,7 @@ fieldset.pills.invalid legend { color: var(--danger); }
 .segmented button[aria-pressed="true"], .segmented a[aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
-  .button, .take-btn { transition: none; }
+  .btn, .take-btn { transition: none; }
 }
 
 /* --- Quick add ---------------------------------------------------------------------- */

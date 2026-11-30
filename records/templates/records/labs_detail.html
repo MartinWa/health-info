@@ -7,7 +7,7 @@
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:labs_new' %}?panel={{ title|urlencode }}">{% translate "New panel, prefilled" %}</a>
+      <a class="btn" href="{% url 'records:labs_new' %}?panel={{ title|urlencode }}">{% translate "New panel, prefilled" %}</a>
     </div>
   </div>
 
@@ -21,7 +21,7 @@
     </div>
 
     <div class="table-wrap">
-      <table class="records">
+      <table class="data-table">
         <thead>
           <tr><th scope="col">{% translate "Analyte" %}</th><th scope="col">{% translate "Value" %}</th><th scope="col">{% translate "Unit" %}</th><th scope="col">{% translate "Reference" %}</th><th scope="col"><span class="visually-hidden">{% translate "Row" %}</span></th></tr>
         </thead>
@@ -43,7 +43,7 @@
     </div>
 
     <div class="actions">
-      <a class="button quiet" href="{% url 'records:labs_list' %}">{% translate "Back to labs" %}</a>
+      <a class="btn btn-ghost" href="{% url 'records:labs_list' %}">{% translate "Back to labs" %}</a>
     </div>
   </div>
 {% endblock %}

@@ -11,7 +11,7 @@
       {% translate "Taken" %}
     </span>
   {% elif slot.status %}
-    <span class="pill pill-neutral">{% translate "Skipped" %}</span>
+    <span class="badge">{% translate "Skipped" %}</span>
   {% else %}
     <form method="post" action="{% url 'records:quick_dose' %}" class="dose-actions" data-once>
       {% csrf_token %}

@@ -13,10 +13,10 @@
   <div class="empty">
     {% if user.is_authenticated %}
       <p>{% translate "Check the link, or start from today's record." %}</p>
-      <a class="button" href="{% url 'records:dashboard' %}">{% translate "Go to today" %}</a>
+      <a class="btn" href="{% url 'records:dashboard' %}">{% translate "Go to today" %}</a>
     {% else %}
       <p>{% translate "Check the link, or sign in to continue." %}</p>
-      <a class="button" href="{% url 'login' %}">{% translate "Sign in" %}</a>
+      <a class="btn" href="{% url 'login' %}">{% translate "Sign in" %}</a>
     {% endif %}
   </div>
 {% endblock %}
