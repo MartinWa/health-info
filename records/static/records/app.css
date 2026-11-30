@@ -114,11 +114,15 @@ html {
 
 body {
   margin: 0;
+  /* A flex column whose `main` grows: on a page shorter than the viewport the footer still sits
+     at the bottom, the way the two sibling apps lay their pages out. */
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
   background: var(--bg);
   color: var(--text);
   font: 15px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-feature-settings: "cv11", "ss01";
-  min-height: 100vh;
 }
 
 h1, h2, h3, .brand, .page-title {
@@ -397,6 +401,8 @@ p:last-child { margin-bottom: 0; }
 }
 
 main {
+  /* Fills the space left over under the header, so the footer meets the bottom edge. */
+  flex: 1 0 auto;
   padding-top: 32px;
   padding-bottom: 96px;
 }
