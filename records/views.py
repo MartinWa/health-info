@@ -29,7 +29,7 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import formats, timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext, gettext_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -762,13 +762,28 @@ def labs_list(request):
                 for row in page.object_list
             ],
             "state": M.domain_state(request.user, "labs"),
+            "stats": _panel_stats(summary.latest_analytes(request.user)),
         },
     )
+
+
+def _panel_stats(latest):
+    """One card per analyte: its newest value anywhere, linking to the panel it came from."""
+    return [
+        {
+            "label": lab.analyte,
+            "value": f"{display(lab, 'value')} {lab.unit}".strip(),
+            "sub": formats.date_format(timezone.localtime(lab.collected_at), "j M Y"),
+            "url": reverse("records:labs_detail", args=[lab.pk]),
+        }
+        for lab in latest
+    ]
 
 
 @login_required
 def labs_detail(request, pk):
     row = get_object_or_404(M.Lab._default_manager.filter(user=request.user), pk=pk)
+    group = list(_lab_group(request.user, row).order_by("analyte"))
     return render(
         request,
         "records/labs_detail.html",
@@ -783,13 +798,42 @@ def labs_detail(request, pk):
                     "value": display(lab, "value") if lab.value is not None else lab.value_text,
                     "unit": lab.unit,
                     "reference": _reference(lab),
+                    "outside": _outside_reference(lab),
                     "edit_url": reverse("records:labs_edit", args=[lab.pk]),
                     "delete_url": reverse("records:labs_delete", args=[lab.pk]),
                 }
-                for lab in _lab_group(request.user, row).order_by("analyte")
+                for lab in group
             ],
+            "stats": _panel_detail_stats(row, group),
+            "chart": summary.analyte_chart(request.user, {lab.analyte for lab in group}),
         },
     )
+
+
+def _outside_reference(lab):
+    """True when a number sits outside its reference range; text values never do."""
+    if lab.value is None:
+        return False
+    if lab.ref_low is not None and lab.value < lab.ref_low:
+        return True
+    return lab.ref_high is not None and lab.value > lab.ref_high
+
+
+def _panel_detail_stats(row, group):
+    outside = sum(1 for lab in group if _outside_reference(lab))
+    return [
+        {"label": gettext("Analytes"), "value": str(len(group)), "sub": ""},
+        {
+            "label": gettext("Outside reference"),
+            "value": str(outside),
+            "sub": gettext("flagged") if outside else gettext("all in range"),
+        },
+        {
+            "label": gettext("Collected"),
+            "value": formats.date_format(timezone.localtime(row.collected_at), "j M Y"),
+            "sub": "",
+        },
+    ]
 
 
 LabAnalyteFormSet = formset_factory(F.LabAnalyteForm, extra=12)
@@ -919,6 +963,11 @@ def dashboard(request):
     ]
     slots = S.planned_slots(user, today, today)
     lines = summary.domain_lines(user)
+    groups = summary.dose_groups(slots)
+    weight = summary.weight_chart(user)
+    follow_ups = M.MemoryEntry._default_manager.filter(
+        user=user, kind="follow_up", status="active", due_at__lte=timezone.now()
+    ).order_by("due_at")[:5]
     profile = {"identity", "environment", "conditions", "allergies", "medications"}
     context = {
         "title": gettext_lazy("Today"),
@@ -933,17 +982,69 @@ def dashboard(request):
             user=user, at__gte=timezone.now(), status="planned"
         ).order_by("at")[:3],
         "slots": slots,
-        "dose_groups": summary.dose_groups(slots),
+        "dose_groups": groups,
+        "stats": _dashboard_stats(
+            summary.dose_progress(groups), weight, summary.next_dose(slots), len(follow_ups)
+        ),
+        "chart": weight,
+        "heatmap": summary.adherence_weeks(user),
         "all_taken": bool(slots) and all(slot["status"] == "taken" for slot in slots),
         "recent": summary.recent_activity(user),
         "today": today,
         "greeting": _greeting(),
         "review_url": reverse("records:memory_review"),
-        "follow_ups": M.MemoryEntry._default_manager.filter(
-            user=user, kind="follow_up", status="active", due_at__lte=timezone.now()
-        ).order_by("due_at")[:5],
+        "follow_ups": follow_ups,
     }
     return render(request, "records/dashboard.html", context)
+
+
+def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
+    """The cards above the checklist, from numbers this page already has."""
+    if progress["total"]:
+        doses = {
+            "label": gettext("Doses today"),
+            "value": f"{progress['taken']} / {progress['total']}",
+            "sub": gettext("%(percent)s%% logged") % {"percent": progress["percent"]},
+        }
+    else:
+        doses = {
+            "label": gettext("Doses today"),
+            "value": "—",
+            "sub": gettext("Nothing scheduled"),
+        }
+    if weight:
+        last_weight = {
+            "label": gettext("Last weight"),
+            "value": f"{weight['last']['text']} {weight['unit']}".strip(),
+            "sub": formats.date_format(timezone.localtime(weight["last"]["when"]), "j M Y"),
+            "url": reverse("records:measurements_list"),
+        }
+    else:
+        last_weight = {
+            "label": gettext("Last weight"),
+            "value": "—",
+            "sub": gettext("Not recorded"),
+            "url": reverse("records:measurements_list"),
+        }
+    if upcoming:
+        next_dose = {
+            "label": gettext("Next dose"),
+            "value": formats.date_format(timezone.localtime(upcoming["scheduled_for"]), "H:i"),
+            "sub": upcoming["substance"],
+        }
+    else:
+        next_dose = {"label": gettext("Next dose"), "value": gettext("None left"), "sub": ""}
+    return [
+        doses,
+        last_weight,
+        next_dose,
+        {
+            "label": gettext("Follow-ups due"),
+            "value": str(due_follow_ups),
+            "sub": gettext("open"),
+            "url": reverse("records:memory_list"),
+        },
+    ]
 
 
 def _greeting():

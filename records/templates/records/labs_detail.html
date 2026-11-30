@@ -11,7 +11,21 @@
     </div>
   </div>
 
+  {% include "records/_stats.html" %}
+
   <div class="stack">
+    {% if chart %}
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Over time" %}</span>
+            <h2>{{ chart.label }}</h2>
+          </div>
+        </div>
+        {% include "records/_trend_chart.html" %}
+      </div>
+    {% endif %}
+
     <div class="card">
       <dl class="detail">
         <div><dt>{% translate "Collected" %}</dt><dd>{{ collected_at }}</dd></div>
@@ -29,7 +43,7 @@
           {% for row in rows %}
             <tr>
               <td data-label="{% translate "Analyte" %}">{{ row.analyte }}</td>
-              <td data-label="{% translate "Value" %}">{{ row.value }}</td>
+              <td data-label="{% translate "Value" %}">{{ row.value }}{% if row.outside %} <span class="badge badge-warning">{% translate "outside" %}</span>{% endif %}</td>
               <td data-label="{% translate "Unit" %}">{{ row.unit }}</td>
               <td data-label="{% translate "Reference" %}">{{ row.reference }}</td>
               <td class="row-actions">

@@ -1,12 +1,14 @@
 """Dashboard lines and the overview cards: today's doses, recent activity."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import formats, timezone
 from django.utils.translation import gettext
 
 from records import models as M
+from records import schedule as S
+from records.templatetags.formatting import num as number
 
 DOMAIN_LABELS = {
     "identity": "Person",
@@ -270,3 +272,179 @@ def domain_lines(user):
         }
         for domain, summary, url_name, action in lines
     ]
+
+
+# --- Numbers as cards and charts --------------------------------------------------------
+#
+# The dashboard and the labs pages get their numbers from here so the markup stays a
+# template concern and the arithmetic is testable.
+
+
+def dose_progress(dose_groups):
+    """Today's taken and expected doses, from the bands the checklist already draws."""
+    taken = sum(group["taken"] for group in dose_groups)
+    total = sum(group["total"] for group in dose_groups)
+    return {
+        "taken": taken,
+        "total": total,
+        "percent": round(taken * 100 / total) if total else None,
+    }
+
+
+def next_dose(slots):
+    """The soonest slot today that is still unlogged and still ahead."""
+    pending = [
+        slot for slot in slots if not slot["status"] and slot["scheduled_for"] >= timezone.now()
+    ]
+    return min(pending, key=lambda slot: slot["scheduled_for"]) if pending else None
+
+
+def latest_readings(user, metric, limit=30):
+    """The newest `limit` readings of one metric, oldest first: a trend reads left to right."""
+    rows = list(
+        M.Measurement._default_manager.filter(
+            user=user, metric=metric, value__isnull=False, parent__isnull=True
+        ).order_by("-at")[:limit]
+    )
+    return list(reversed(rows))
+
+
+def trend_chart(points, label, unit=""):
+    """Inline-SVG geometry for one series: no chart library and nothing to build.
+
+    `points` is a sequence of (when, value). The plot is a fixed viewBox with the values
+    mapped into it, so the stylesheet decides the size and the numbers decide the shape.
+    """
+    pairs = [(when, float(value)) for when, value in points if value is not None]
+    if len(pairs) < 2:
+        return None
+    values = [value for _, value in pairs]
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+    width, height = 620, 170
+    left, right, top, bottom = 46, 12, 16, 140
+    step = (width - left - right) / (len(pairs) - 1)
+    dots = [
+        {
+            "x": round(left + index * step, 1),
+            "y": round(bottom - (value - low) / span * (bottom - top), 1),
+            "value": value,
+            "when": when,
+        }
+        for index, (when, value) in enumerate(pairs)
+    ]
+    path = " ".join(
+        f"{'M' if index == 0 else 'L'}{dot['x']} {dot['y']}" for index, dot in enumerate(dots)
+    )
+    first, last = pairs[0], pairs[-1]
+    return {
+        "label": label,
+        "unit": unit,
+        "dots": dots,
+        "path": path,
+        "first": {"when": first[0], "value": values[0], "text": number(values[0])},
+        "last": {"when": last[0], "value": values[-1], "text": number(values[-1])},
+        "plot": {"width": width, "height": height, "left": left, "right": right, "bottom": bottom},
+        "axis": {
+            "high": high,
+            "low": low,
+            "top": top,
+            "bottom": bottom,
+            "high_text": number(high),
+            "low_text": number(low),
+        },
+        "aria": gettext("%(label)s: %(count)s readings, from %(first)s to %(last)s")
+        % {
+            "label": label,
+            "count": len(pairs),
+            "first": number(values[0]),
+            "last": number(values[-1]),
+        },
+    }
+
+
+def weight_chart(user, limit=30):
+    """The weight trend the dashboard draws, or None while there is nothing to draw."""
+    readings = latest_readings(user, "body_weight", limit)
+    return trend_chart([(row.at, row.value) for row in readings], gettext("Weight"), unit="kg")
+
+
+def latest_analytes(user, limit=4):
+    """One row per analyte, its newest value across every panel."""
+    seen, newest = set(), []
+    for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at"):
+        if lab.analyte in seen:
+            continue
+        seen.add(lab.analyte)
+        newest.append(lab)
+        if len(newest) == limit:
+            break
+    return newest
+
+
+def analyte_chart(user, analytes):
+    """The analyte of this panel with the longest numeric history, as a trend."""
+    series = {}
+    for lab in M.Lab._default_manager.filter(
+        user=user, analyte__in=list(analytes), value__isnull=False
+    ).order_by("collected_at"):
+        series.setdefault(lab.analyte, []).append(lab)
+    longest = max(series.values(), key=len, default=[])
+    if len(longest) < 2:
+        return None
+    return trend_chart(
+        [(lab.collected_at, lab.value) for lab in longest], longest[0].analyte, unit=longest[0].unit
+    )
+
+
+def heat_level(day):
+    """How full a day's cell is: 3 all taken, 2 some, 1 skipped only, 0 unlogged, None none due."""
+    if not day["expected"]:
+        return None
+    if day["taken"] >= day["expected"]:
+        return 3
+    if day["taken"]:
+        return 2
+    return 1 if day["skipped"] else 0
+
+
+def adherence_weeks(user, weeks=12):
+    """Monday-first columns of seven days, ending with the current week, for the heatmap."""
+    today = timezone.localdate()
+    first = today - timedelta(days=weeks * 7 - 1)
+    first -= timedelta(days=first.weekday())
+    days = S.adherence_by_day(user, first, today)
+    columns, column, taken, expected = [], [], 0, 0
+    day = first
+    while day <= today:
+        entry = days[day.isoformat()]
+        taken += entry["taken"]
+        expected += entry["expected"]
+        column.append(
+            {
+                "date": day,
+                "level": heat_level(entry),
+                "title": gettext("%(taken)s of %(expected)s doses logged")
+                % {"taken": entry["taken"], "expected": entry["expected"]}
+                if entry["expected"]
+                else gettext("Nothing expected"),
+            }
+        )
+        if day.weekday() == 6 or day == today:
+            columns.append({"label": "", "cells": column})
+            column = []
+        day += timedelta(days=1)
+    for index, column in enumerate(columns):
+        if index % 2 == 0:
+            column["label"] = formats.date_format(column["cells"][0]["date"], "j M")
+    return {
+        "weeks": columns,
+        "taken": taken,
+        "expected": expected,
+        "start": first,
+        "end": today,
+        "aria": gettext("%(taken)s of %(expected)s expected doses logged")
+        % {"taken": taken, "expected": expected}
+        if expected
+        else gettext("No doses were expected in this window"),
+    }

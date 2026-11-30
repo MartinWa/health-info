@@ -916,3 +916,87 @@ msgstr "låst"
 
 msgid "pinned"
 msgstr "fäst"
+
+msgid "%(label)s: %(count)s readings, from %(first)s to %(last)s"
+msgstr "%(label)s: %(count)s mätvärden, från %(first)s till %(last)s"
+
+msgid "%(percent)s%% logged"
+msgstr "%(percent)s %% loggat"
+
+msgid "%(taken)s of %(expected)s doses logged"
+msgstr "%(taken)s av %(expected)s doser loggade"
+
+msgid "Adherence"
+msgstr "Följsamhet"
+
+msgid "Analytes"
+msgstr "Analyser"
+
+msgid "Doses today"
+msgstr "Doser i dag"
+
+msgid "Follow-ups due"
+msgstr "Uppföljningar att göra"
+
+msgid "Fri"
+msgstr "fre"
+
+msgid "Last 12 weeks"
+msgstr "Senaste 12 veckorna"
+
+msgid "Last weight"
+msgstr "Senaste vikten"
+
+msgid "Less"
+msgstr "Mindre"
+
+msgid "Mon"
+msgstr "mån"
+
+msgid "Next dose"
+msgstr "Nästa dos"
+
+msgid "No doses were expected in this window"
+msgstr "Inga doser förväntades i den här perioden"
+
+msgid "None left"
+msgstr "Inga kvar"
+
+msgid "Nothing expected"
+msgstr "Inget förväntat"
+
+msgid "Nothing scheduled"
+msgstr "Inget inplanerat"
+
+msgid "Outside reference"
+msgstr "Utanför referens"
+
+msgid "Over time"
+msgstr "Över tid"
+
+msgid "Sun"
+msgstr "sön"
+
+msgid "Wed"
+msgstr "ons"
+
+msgid "Weight"
+msgstr "Vikt"
+
+msgid "all in range"
+msgstr "alla inom referens"
+
+msgid "flagged"
+msgstr "markerade"
+
+msgid "open"
+msgstr "öppna"
+
+msgid "outside"
+msgstr "utanför"
+
+msgid "%(count)s readings"
+msgstr "%(count)s mätvärden"
+
+msgid "%(taken)s of %(expected)s expected doses logged"
+msgstr "%(taken)s av %(expected)s förväntade doser loggade"

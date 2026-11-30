@@ -1,0 +1,12 @@
+{% load i18n %}
+{% if stats %}
+  <div class="stat-grid">
+    {% for stat in stats %}
+      {% if stat.url %}<a class="stat" href="{{ stat.url }}">{% else %}<div class="stat">{% endif %}
+        <span class="stat-label">{{ stat.label }}</span>
+        <span class="stat-value">{{ stat.value }}</span>
+        {% if stat.sub %}<span class="stat-sub">{{ stat.sub }}</span>{% endif %}
+      {% if stat.url %}</a>{% else %}</div>{% endif %}
+    {% endfor %}
+  </div>
+{% endif %}

@@ -17,6 +17,8 @@
     </div>
   </div>
 
+  {% include "records/_stats.html" %}
+
   {% if follow_ups or review_rows %}
     <section class="card alert-card span-12" aria-labelledby="attention-heading">
       <div class="card-head">
@@ -79,6 +81,31 @@
         <a class="btn btn-ghost btn-sm" href="{% url 'records:quick_dose' %}">{% translate "Log another dose" %}</a>
       </div>
     </section>
+
+    {% if chart %}
+      <section class="card span-7" aria-labelledby="weight-heading">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Measurements" %}</span>
+            <h2 id="weight-heading">{% translate "Weight" %}</h2>
+          </div>
+          <a class="card-link" href="{% url 'records:measurements_list' %}">{% translate "All" %}</a>
+        </div>
+        {% include "records/_trend_chart.html" %}
+      </section>
+    {% endif %}
+
+    {% if heatmap.expected %}
+      <section class="card span-5" aria-labelledby="adherence-heading">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Last 12 weeks" %}</span>
+            <h2 id="adherence-heading">{% translate "Adherence" %}</h2>
+          </div>
+        </div>
+        {% include "records/_heatmap.html" %}
+      </section>
+    {% endif %}
 
     <section class="card span-7" aria-labelledby="recent-heading">
       <div class="card-head">
