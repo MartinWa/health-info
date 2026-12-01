@@ -160,7 +160,13 @@ def _public_document_paths():
 
 
 class ApiGuardMiddleware:
-    """A 64 KiB body limit on /api/v1, no-store for a signed-in visitor, JSON for every failure."""
+    """A 64 KiB body limit on /api/v1, no-store for a signed-in visitor, JSON for every failure.
+
+    This sits above WhiteNoiseMiddleware and above authentication, so an answer WhiteNoise
+    serves never carries a user: it is passed through unchanged, with the caching headers
+    WhiteNoise set. Every response that needs the user is rendered below authentication,
+    where the attribute exists.
+    """
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -168,7 +174,8 @@ class ApiGuardMiddleware:
     def __call__(self, request):
         if not is_api_path(request.path):
             response = self.get_response(request)
-            if request.user.is_authenticated:
+            user = getattr(request, "user", None)
+            if user is not None and user.is_authenticated:
                 response["Cache-Control"] = "no-store"
             return response
         response = self._api_response(request)
