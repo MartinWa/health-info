@@ -168,7 +168,8 @@ class ApiGuardMiddleware:
     def __call__(self, request):
         if not is_api_path(request.path):
             response = self.get_response(request)
-            if request.user.is_authenticated:
+            user = getattr(request, "user", None)
+            if user is not None and user.is_authenticated:
                 response["Cache-Control"] = "no-store"
             return response
         response = self._api_response(request)
