@@ -167,3 +167,20 @@ def test_a_failed_sign_in_keeps_no_password_in_its_attempt_record(user, client):
 
     assert "wrong-password-1" not in attempt.post_data
     assert '"alice"' not in attempt.post_data
+
+
+def test_a_failed_sign_in_keeps_no_return_url_in_its_attempt_record(user, client):
+    """The masked row covers the return URL too, which can carry a search's query."""
+    target = "/search?q=synthetic-search-term"
+
+    client.post(
+        f"{reverse('login')}?next={target}",
+        {"username": "alice", "password": "wrong-password-1", "next": target},
+    )
+
+    attempt = AccessAttempt.objects.get()
+
+    assert "synthetic-search-term" not in attempt.get_data
+    assert "synthetic-search-term" not in attempt.post_data
+    assert target not in attempt.get_data
+    assert target not in attempt.post_data

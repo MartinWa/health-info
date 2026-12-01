@@ -35,8 +35,9 @@ from one client address pause that pair for an hour, a paused attempt is answere
 the count early. The name is counted the way Django matches it — trimmed and lowercased —
 so `alice`, `Alice` and `aLiCe` share one count instead of getting five tries each. The
 record is a database row, so it is shared by every worker, survives a restart and is not
-lost when the container is replaced; the password is masked before anything is written. The
-counter keys on the client address the proxy forwards as well as the username: behind
+lost when the container is replaced; the password is masked before anything is written, and
+so is the `next` return URL, which can carry a search page's query. The counter keys on
+the client address the proxy forwards as well as the username: behind
 `compose.proxy-network.yaml` `REMOTE_ADDR` is the proxy for every visitor, so counting it
 alone would let one stranger's failures pause the owner's sign-in. The app believes
 `X-Forwarded-For` from one peer only — the address named in `HEALTH_INFO_TRUSTED_PROXY` —
