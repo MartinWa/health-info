@@ -58,11 +58,11 @@ def test_the_page_carries_the_name_and_the_icon(logged_in):
     assert dark_theme in body
 
 
-def test_a_static_asset_survives_the_chain_without_authentication(settings, client):
-    settings.WHITENOISE_USE_FINDERS = True
+def test_a_static_asset_survives_the_chain_without_authentication(client):
     response = client.get("/static/records/app.css")
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/css")
+    assert "no-store" not in response["Cache-Control"]
 
 
 def test_favicon_ico_redirects_to_the_icon(client):

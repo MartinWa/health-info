@@ -104,7 +104,15 @@ def test_no_template_holds_an_inline_script_a_style_attribute_or_a_handler():
 
 @pytest.mark.parametrize(
     "url",
-    ["/", "/healthz", "/api/v1/goals", "/api/v1/docs", "/api/v1/openapi.json", "/nowhere"],
+    [
+        "/",
+        "/healthz",
+        "/api/v1/goals",
+        "/api/v1/docs",
+        "/api/v1/openapi.json",
+        "/static/records/app.css",
+        "/nowhere",
+    ],
 )
 def test_no_route_answers_with_a_cors_header(url, logged_in, api):
     for client in (logged_in, api, Client()):
