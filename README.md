@@ -164,10 +164,11 @@ the "Backup and restore" section above says how to back up and restore. An upgra
 
 Before it builds anything the workflow refuses a tag whose commit has no successful CI push
 run on `main`. A merge made with `GITHUB_TOKEN` starts no push run, so
-`dependabot-auto-merge.yml` merges with the `AUTOMERGE_TOKEN` repository secret: a token with
-`contents: write`, stored under Dependabot secrets because Actions secrets are not visible to
-workflows that Dependabot triggers. Without it that job fails instead of merging a commit no
-release can be tagged on.
+`dependabot-auto-merge.yml` merges with the `AUTOMERGE_TOKEN` Dependabot secret: a fine-grained
+token limited to this repository with `contents: write` and `pull requests: write`, stored
+under Dependabot secrets because Actions secrets are not visible to workflows that Dependabot
+triggers. Without it that job fails in seconds, before waiting on CI, instead of leaving a
+commit no release can be tagged on.
 
 ## License
 
