@@ -159,6 +159,7 @@ jobs:
             echo "$VERSION is already published, attested, released and public; this $EVENT_NAME run has nothing to do." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          [ "${provenance:-0}" -gt 0 ] || fail "the published image for $VERSION has no build provenance from the run that built it; this run did not build the image and cannot truthfully attest provenance for it. Delete the GHCR package version for $VERSION and run the workflow again so it rebuilds and attests, or release a new version."
           echo "resume=true" >> "$GITHUB_OUTPUT"
           {
             echo "index_digest=$index_digest"
@@ -206,6 +207,7 @@ jobs:
         env:
           IMAGE: ${{ steps.release.outputs.image }}@${{ steps.overwrite.outputs.amd64_digest || steps.amd64.outputs.digest }}
           VERSION: ${{ steps.release.outputs.version }}
+          REVISION: ${{ steps.release.outputs.commit }}
           SBOM: ${{ runner.temp }}/sbom-amd64.spdx.json
           PLATFORM: linux/amd64
         run: bash tools/check_release_image.sh
@@ -215,6 +217,7 @@ jobs:
         env:
           IMAGE: ${{ steps.release.outputs.image }}@${{ steps.overwrite.outputs.arm64_digest || steps.arm64.outputs.digest }}
           VERSION: ${{ steps.release.outputs.version }}
+          REVISION: ${{ steps.release.outputs.commit }}
           SBOM: ${{ runner.temp }}/sbom-arm64.spdx.json
           PLATFORM: linux/arm64
         run: bash tools/check_release_image.sh
@@ -233,7 +236,9 @@ jobs:
           printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
           printf 'Published %s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Attest build provenance
-        if: ${{ steps.overwrite.outputs.skip != 'true' }}
+        # A resumed run did not build the image, so it must not attest build provenance for
+        # it; the original build's provenance is the one the release keeps.
+        if: ${{ steps.overwrite.outputs.skip != 'true' && steps.overwrite.outputs.resume != 'true' }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.release.outputs.image }}
