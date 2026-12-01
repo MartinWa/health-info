@@ -8,9 +8,10 @@ Instructions for automated agents working in this repository.
 - `reference/` is private and gitignored: never commit or copy its contents out.
 - Never commit health records, CSV, database, backup, `.env` or token files. Every
   fixture, screenshot and example is wholly synthetic; redacting real data is not enough.
-  `python tools/check_no_private_data.py` enforces this on the tracked tree, and
-  `--untracked` runs it over the files git would add. Ignored paths stay outside that
-  scan, so never force-add one with `git add -f`.
+  `python tools/check_no_private_data.py` enforces the file-name and content rules on the
+  tracked tree, and `--untracked` runs it over the files git would add. It reads image
+  metadata, not pixels, so a screenshot of real data is yours to catch. Ignored paths stay
+  outside that scan, so never force-add one with `git add -f`.
 - Use Django migrations, checked in, never hand-edited; there are no down-migrations.
 - The app believes `X-Forwarded-For` only from the peer named in
   `HEALTH_INFO_TRUSTED_PROXY`, and refuses to start with `HEALTH_INFO_TRUST_PROXY` on and no

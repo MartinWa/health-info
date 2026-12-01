@@ -37,8 +37,11 @@ BAD_SUFFIXES = (
     ".dump",
     ".env",
     ".gz",
+    ".json",
     ".key",
+    ".ndjson",
     ".p12",
+    ".parquet",
     ".pdf",
     ".pem",
     ".rar",
@@ -47,6 +50,8 @@ BAD_SUFFIXES = (
     ".sqlite3",
     ".tar",
     ".tgz",
+    ".tsv",
+    ".xlsx",
     ".zip",
 )
 PRIVATE_DIRECTORIES = frozenset({"reference"})
