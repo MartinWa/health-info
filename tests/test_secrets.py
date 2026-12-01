@@ -17,6 +17,9 @@ NEEDED = (
     "HEALTH_INFO_CSRF_TRUSTED_ORIGINS",
 )
 HOST = "records.example.test"
+# A sample value, written so that no line in this file looks like a real key to the
+# guard that scans it.
+PADDED_BASE64 = "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=="
 
 
 def configured(monkeypatch, tmp_path, **env):
@@ -82,3 +85,26 @@ def test_the_guard_excuses_the_same_values(marker):
 
 def test_the_guard_does_not_excuse_a_generated_value():
     assert not hygiene.is_placeholder(secrets.token_urlsafe(64))
+
+
+def test_a_padded_base64_value_is_still_a_secret():
+    """``=`` padding used to end the match before the value did."""
+    assert hygiene.has_assigned_secret([f'SECRET_KEY = "{PADDED_BASE64}"'])
+
+
+def test_an_unquoted_assignment_is_still_a_secret():
+    assert hygiene.has_assigned_secret([f"HEALTH_INFO_SECRET_KEY={PADDED_BASE64}"])
+
+
+def test_a_marker_in_the_name_does_not_excuse_the_value():
+    """The exemption reads the matched value, not the line it sits on."""
+    assert hygiene.has_assigned_secret(['EXAMPLE_TOKEN = "' + "z" * 40 + '"'])
+
+
+def test_a_dotted_expression_is_not_a_secret():
+    assert not hygiene.has_assigned_secret(['"tokens": M.ApiToken._default_manager.filter('])
+
+
+@pytest.mark.parametrize("name", ["server.key", "bundle.pem", "cert.p12", "exports.rar"])
+def test_the_key_and_archive_suffixes_are_flagged(name):
+    assert hygiene.is_violation(name)

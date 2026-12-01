@@ -34,3 +34,6 @@ build/
 *.egg-info/
 *.log
 data/
+.data/
+.vibe/
+*.mo

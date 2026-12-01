@@ -9,10 +9,20 @@ from waitress import serve
 
 from .settings.base import trusted_proxy
 
+DEFAULT_PORT = 8000
+
+
+def listen_address():
+    """The address waitress binds; ``tools/healthcheck.py`` reads the same variable."""
+    port = os.environ.get("HEALTH_INFO_PORT", "").strip() or str(DEFAULT_PORT)
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        raise ImproperlyConfigured(f"HEALTH_INFO_PORT must be a port number, not {port!r}.")
+    return f"0.0.0.0:{port}"
+
 
 def server_options():
     options = {
-        "listen": "0.0.0.0:8000",
+        "listen": listen_address(),
         "threads": 2,
         "connection_limit": 20,
         "clear_untrusted_proxy_headers": True,

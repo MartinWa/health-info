@@ -37,7 +37,11 @@ BAD_SUFFIXES = (
     ".dump",
     ".env",
     ".gz",
+    ".key",
+    ".p12",
     ".pdf",
+    ".pem",
+    ".rar",
     ".sql",
     ".sqlite",
     ".sqlite3",
@@ -59,8 +63,9 @@ MAX_LOCAL_PART = 64
 MAX_DOMAIN = 255
 ASSIGNED_SECRET_LABEL = "assigned secret"
 # A value that names itself a placeholder is not a secret: the development and test
-# settings and the production check carry such keys on purpose, and the ``hygiene:
-# allow`` marker cannot be added to a line this guard does not own.
+# settings carry such keys on purpose, and the ``hygiene: allow`` marker cannot be added to
+# a line this guard does not own. ``health_info.settings.production`` keeps the same list,
+# so a key the settings refuse is a key this guard excuses; a test holds the two together.
 PLACEHOLDER_MARKERS = (
     "changeme",
     "development-only",
@@ -69,6 +74,17 @@ PLACEHOLDER_MARKERS = (
     "not-for-real",
     "placeholder",
     "synthetic",
+)
+# The name can be prefixed (HEALTH_INFO_SECRET_KEY) or bare (secret_key), and the value can
+# be quoted or not, base64-padded or a token_urlsafe string. A dot is deliberately not part
+# of the value: it would turn a dotted expression into a "secret", and a real value only
+# needs its first 32 characters recognised.
+ASSIGNED_SECRET = re.compile(
+    r"""(?ix)
+    [A-Za-z0-9_-]* (?: secret[_-]?key | api[_-]?key | token | password ) [A-Za-z0-9_-]*
+    \s* [:=] \s*
+    (?P<value> ["']? [A-Za-z0-9_\-/+=]{32,} ["']? )
+    """
 )
 
 CONTENT_PATTERNS = (
@@ -79,12 +95,6 @@ CONTENT_PATTERNS = (
         re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,})"),
     ),
     ("Slack token", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
-    (
-        ASSIGNED_SECRET_LABEL,
-        re.compile(
-            r"(?i)\b(secret[_-]?key|api[_-]?key|token|password)\b\s*[:=]\s*[\"'][A-Za-z0-9_\-/+]{32,}[\"']"
-        ),
-    ),
     (
         "absolute host path",
         re.compile(
@@ -177,9 +187,19 @@ def has_reportable_email(text: str) -> bool:
     return False
 
 
-def is_placeholder(line: str) -> bool:
-    lowered = line.lower()
+def is_placeholder(value: str) -> bool:
+    """A value that announces itself as a placeholder, not a secret."""
+    lowered = value.lower()
     return any(marker in lowered for marker in PLACEHOLDER_MARKERS)
+
+
+def has_assigned_secret(variants: Iterable[str]) -> bool:
+    """A long value assigned to a secret-shaped name, unless the value is a placeholder."""
+    for variant in variants:
+        for match in ASSIGNED_SECRET.finditer(variant):
+            if not is_placeholder(match.group("value")):
+                return True
+    return False
 
 
 def line_findings(path: str, line_number: int, line: bytes) -> list[str]:
@@ -189,11 +209,10 @@ def line_findings(path: str, line_number: int, line: bytes) -> list[str]:
     findings = []
     variants = [text, text.replace('"', "")] if '"' in text else [text]
     for label, pattern in CONTENT_PATTERNS:
-        if not any(pattern.search(variant) for variant in variants):
-            continue
-        if label == ASSIGNED_SECRET_LABEL and is_placeholder(text):
-            continue
-        findings.append(f"{path}:{line_number}: {label}")
+        if any(pattern.search(variant) for variant in variants):
+            findings.append(f"{path}:{line_number}: {label}")
+    if has_assigned_secret(variants):
+        findings.append(f"{path}:{line_number}: {ASSIGNED_SECRET_LABEL}")
     if has_reportable_email(text):
         findings.append(f"{path}:{line_number}: email address")
     return findings

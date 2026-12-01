@@ -9,6 +9,24 @@ from waitress.server import create_server
 
 from health_info import server as S
 from health_info.settings.base import trusted_proxy
+from tools import healthcheck
+
+
+def test_the_server_and_the_healthcheck_read_the_same_port(monkeypatch):
+    """Setting HEALTH_INFO_PORT used to move the server only, leaving the probe dead."""
+    monkeypatch.setenv("HEALTH_INFO_PORT", "8020")
+
+    assert S.server_options()["listen"] == "0.0.0.0:8020"
+    assert healthcheck.target_url() == "http://127.0.0.1:8020/api/v1/healthz"
+
+
+def test_the_port_defaults_to_8000_and_a_bad_one_refuses_to_start(monkeypatch):
+    monkeypatch.delenv("HEALTH_INFO_PORT", raising=False)
+    assert S.server_options()["listen"] == "0.0.0.0:8000"
+
+    monkeypatch.setenv("HEALTH_INFO_PORT", "8000; rm -rf /")
+    with pytest.raises(ImproperlyConfigured, match="HEALTH_INFO_PORT"):
+        S.server_options()
 
 
 def test_proxying_without_an_address_refuses_to_start(monkeypatch):
