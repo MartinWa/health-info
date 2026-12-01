@@ -162,6 +162,13 @@ re-run when the published image lacks its build's provenance. There are no down-
 the "Backup and restore" section above says how to back up and restore. An upgrade from
 0.2.0 needs `HEALTH_INFO_TRUSTED_PROXY` set before the replacement container starts.
 
+Before it builds anything the workflow refuses a tag whose commit has no successful CI push
+run on `main`. A merge made with `GITHUB_TOKEN` starts no push run, so
+`dependabot-auto-merge.yml` merges with the `AUTOMERGE_TOKEN` repository secret: a token with
+`contents: write`, stored under Dependabot secrets because Actions secrets are not visible to
+workflows that Dependabot triggers. Without it that job fails instead of merging a commit no
+release can be tagged on.
+
 ## License
 
 PolyForm Noncommercial License 1.0.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE));

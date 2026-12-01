@@ -85,7 +85,15 @@ jobs:
       - name: Enable auto-merge for patch updates
         if: steps.metadata.outputs.update-type == 'version-update:semver-patch'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
+        run: |
+          # A merge made with GITHUB_TOKEN starts no push workflow, so its commit reaches
+          # main untested and the release workflow refuses to tag it. Refuse to merge with
+          # that token rather than leave main in a state no release can use.
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::AUTOMERGE_TOKEN is not set. Add a token with contents: write to the repository's Dependabot secrets; Actions secrets are not visible to Dependabot-triggered runs."
+            exit 1
+          fi
+          gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
