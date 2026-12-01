@@ -184,3 +184,22 @@ def test_a_failed_sign_in_keeps_no_return_url_in_its_attempt_record(user, client
     assert "synthetic-search-term" not in attempt.post_data
     assert target not in attempt.get_data
     assert target not in attempt.post_data
+
+
+def test_the_forwarded_protocol_is_believed_only_from_the_named_peer(monkeypatch, tmp_path):
+    module = configured(
+        monkeypatch,
+        tmp_path,
+        HEALTH_INFO_TRUST_PROXY="true",
+        HEALTH_INFO_TRUSTED_PROXY="172.18.0.2",
+    )
+
+    assert module.TRUSTED_PROXY == "172.18.0.2"
+    assert module.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
+
+
+def test_without_a_named_peer_no_forwarded_protocol_is_believed(monkeypatch, tmp_path):
+    module = configured(monkeypatch, tmp_path)
+
+    assert module.TRUSTED_PROXY is None
+    assert module.SECURE_PROXY_SSL_HEADER is None

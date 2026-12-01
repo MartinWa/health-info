@@ -68,5 +68,4 @@ SECURE_HSTS_SECONDS = 31536000
 # The same named peer that waitress believes owns the protocol header: a client that can
 # reach the port without going through the proxy cannot claim to have arrived over HTTPS.
 TRUSTED_PROXY = trusted_proxy()
-if TRUSTED_PROXY:
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if TRUSTED_PROXY else None
