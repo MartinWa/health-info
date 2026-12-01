@@ -383,12 +383,16 @@ def latest_analytes(user, limit=4):
 
 
 def analyte_chart(user, analytes):
-    """The analyte of this panel with the longest numeric history, as a trend."""
+    """The analyte of this panel with the longest numeric history, as a trend.
+
+    One series per analyte and unit, so a unit change starts a new series instead of a
+    jump in the measured value.
+    """
     series = {}
     for lab in M.Lab._default_manager.filter(
         user=user, analyte__in=list(analytes), value__isnull=False
     ).order_by("collected_at"):
-        series.setdefault(lab.analyte, []).append(lab)
+        series.setdefault((lab.analyte, lab.unit), []).append(lab)
     longest = max(series.values(), key=len, default=[])
     if len(longest) < 2:
         return None
@@ -413,7 +417,7 @@ def adherence_weeks(user, weeks=12):
     today = timezone.localdate()
     first = today - timedelta(days=weeks * 7 - 1)
     first -= timedelta(days=first.weekday())
-    days = S.adherence_by_day(user, first, today)
+    days = S.slot_adherence_by_day(user, first, today)
     columns, column, taken, expected = [], [], 0, 0
     day = first
     while day <= today:

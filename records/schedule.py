@@ -117,6 +117,34 @@ def planned_slots(user, start, end):
     return rows
 
 
+def slot_adherence_by_day(user, start, end):
+    """Every local day in the range with its expected slots and their matched statuses.
+
+    The counts follow the Today checklist's slot matching, so a dose logged outside any
+    slot — an as-needed dose — never counts toward a day.
+    """
+    rows = planned_slots(user, start, end)
+    expected_by_day = Counter(row["date"] for row in rows)
+    taken_by_day = Counter()
+    skipped_by_day = Counter()
+    for row in rows:
+        if row["status"] == "taken":
+            taken_by_day[row["date"]] += 1
+        elif row["status"]:
+            skipped_by_day[row["date"]] += 1
+    days = {}
+    day = start
+    while day <= end:
+        key = day.isoformat()
+        days[key] = {
+            "expected": expected_by_day[key],
+            "taken": taken_by_day[key],
+            "skipped": skipped_by_day[key],
+        }
+        day += timedelta(days=1)
+    return days
+
+
 def adherence_by_day(user, start, end, medication=None):
     """Every local day in the range with its expected, taken and skipped counts.
 

@@ -7,6 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
+from records import schedule as S
+from records import summary
 
 pytestmark = pytest.mark.django_db
 
@@ -58,6 +60,28 @@ def test_the_adherence_heatmap_marks_every_day_of_the_window(user, logged_in, co
     assert "level-" in body
 
 
+def test_an_as_needed_dose_does_not_mark_its_day_complete(user, course):
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    medication = course(started=yesterday)
+    medication.save()
+    slot = S.planned_slots(user, yesterday, yesterday)[0]["scheduled_for"]
+    M.Dose._default_manager.create(
+        user=user, medication=medication, status="taken", at=slot, scheduled_for=slot
+    )
+    M.Dose._default_manager.create(
+        user=user, medication=medication, status="taken", at=timezone.now()
+    )
+    levels = {
+        cell["date"]: cell["level"]
+        for column in summary.adherence_weeks(user)["weeks"]
+        for cell in column["cells"]
+    }
+
+    assert levels[yesterday] == 3
+    assert levels[today] == 0
+
+
 def test_a_lab_value_outside_its_range_is_flagged(user, logged_in):
     M.Lab._default_manager.create(
         user=user,
@@ -76,3 +100,26 @@ def test_a_lab_value_outside_its_range_is_flagged(user, logged_in):
     assert 'class="badge badge-warning"' in body
     assert "Outside reference" in body
     assert "stat-grid" in body
+
+
+def test_lab_readings_in_two_units_stay_on_separate_series(user):
+    for days_ago, value, unit in (
+        (4, 140, "g/L"),
+        (3, 138, "g/L"),
+        (2, 142, "g/L"),
+        (1, 13.8, "g/dL"),
+        (0, 14.2, "g/dL"),
+    ):
+        M.Lab._default_manager.create(
+            user=user,
+            panel="Hematology",
+            analyte="Hemoglobin",
+            value=value,
+            unit=unit,
+            collected_at=timezone.now() - timedelta(days=days_ago),
+        )
+
+    chart = summary.analyte_chart(user, ["Hemoglobin"])
+
+    assert chart["unit"] == "g/L"
+    assert len(chart["dots"]) == 3
