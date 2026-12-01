@@ -38,6 +38,7 @@ urlpatterns = [
     path("memory/<int:pk>/done", V.memory_done, name="memory_done"),
     path("tokens", V.tokens, name="tokens"),
     path("tokens/<int:pk>/revoke", V.token_revoke, name="token_revoke"),
+    path("tokens/<int:pk>/delete", V.token_delete, name="token_delete"),
     path("settings", V.settings_page, name="settings"),
     path("audit", V.audit_log, name="audit"),
     path("labs", V.labs_list, name="labs_list"),

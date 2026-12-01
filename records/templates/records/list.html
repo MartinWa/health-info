@@ -1,40 +1,51 @@
 {% extends "records/base.html" %}
+{% load static i18n %}
+{% block scripts %}<script src="{% static 'records/filters.js' %}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Record</span>
+      <span class="card-eyebrow">{% translate "Record" %}</span>
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      {% if new_url %}<a class="button" href="{{ new_url }}">Add</a>{% endif %}
+      {% if new_url %}<a class="btn" href="{{ new_url }}">{% translate "Add" %}</a>{% endif %}
     </div>
   </div>
 
   {% if domain %}
     {% if state != "present" or new_url %}
-      <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="Is this recorded?">
+      <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
         {% csrf_token %}
         {% if state != "present" %}
-          <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>Not asked yet</button>
-          <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>None</button>
+          <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>
+          <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
         {% endif %}
-        {% if new_url %}<a class="tap" href="{{ new_url }}"{% if state == "present" %} aria-current="true"{% endif %}>Yes…</a>{% endif %}
+        {% if new_url %}<a class="tap" href="{{ new_url }}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>{% endif %}
       </form>
     {% endif %}
   {% endif %}
 
-  <nav class="filters" aria-label="Filter by source">
-    <a href="?"{% if not source_filter %} aria-current="page"{% endif %}>All</a>
-    <a href="?source=owner"{% if source_filter == "owner" %} aria-current="page"{% endif %}>Owner</a>
-    <a href="?source=client"{% if source_filter == "client" %} aria-current="page"{% endif %}>Client</a>
-    <a href="?source=import"{% if source_filter == "import" %} aria-current="page"{% endif %}>Import</a>
-  </nav>
+  <form class="filters" method="get" action="{{ request.path }}" role="search" aria-label="{% translate "Filter records" %}" data-filter-form>
+    <div class="filters-field">
+      <label for="filter-source">{% translate "Source" %}</label>
+      <select id="filter-source" name="source">
+        <option value="">{% translate "All sources" %}</option>
+        <option value="owner"{% if source_filter == "owner" %} selected{% endif %}>{% translate "Owner" %}</option>
+        <option value="client"{% if source_filter == "client" %} selected{% endif %}>{% translate "Client" %}</option>
+        <option value="import"{% if source_filter == "import" %} selected{% endif %}>{% translate "Import" %}</option>
+      </select>
+    </div>
+    <div class="filters-actions">
+      <button class="btn btn-sm" type="submit">{% translate "Filter" %}</button>
+      <a class="btn btn-ghost btn-sm" href="{{ request.path }}">{% translate "Clear" %}</a>
+    </div>
+  </form>
 
   {% if rows %}
     <div class="table-wrap">
-      <table class="records">
+      <table class="data-table">
         <thead>
-          <tr>{% for label in column_labels %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"><span class="visually-hidden">Record</span></th></tr>
+          <tr>{% for label in column_labels %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Record" %}</span></th></tr>
         </thead>
         <tbody>
           {% for row in rows %}
@@ -42,24 +53,25 @@
               {% for cell in row.cells %}<td data-label="{{ column_labels|slice:forloop.counter|last }}">{{ cell }}</td>{% endfor %}
               <td class="row-actions">
                 {% if row.source != "owner" %}<span class="badge">{% if row.reported_by %}{{ row.reported_by }}{% else %}{{ row.source }}{% endif %}</span>{% endif %}
-                {% if row.detail_url %}<a href="{{ row.detail_url }}">Open</a>{% endif %}
+                {% if row.detail_url %}<a href="{{ row.detail_url }}">{% translate "Open" %}</a>{% endif %}
               </td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% if is_paginated %}
-      <nav class="pager" aria-label="Pagination">
-        {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if source_filter %}&source={{ source_filter }}{% endif %}">Newer</a>{% endif %}
-        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-        {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if source_filter %}&source={{ source_filter }}{% endif %}">Older</a>{% endif %}
-      </nav>
-    {% endif %}
+    {% include "records/pager.html" %}
   {% else %}
-    <div class="card">
-      <p class="empty">{{ empty_text }}</p>
-      {% if new_url %}<div class="actions"><a class="button" href="{{ new_url }}">Add the first one</a></div>{% endif %}
+    <div class="empty">
+      {% if source_filter %}
+        <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <p>{% blocktranslate %}No records match this source.{% endblocktranslate %}</p>
+        <a class="btn" href="{{ request.path }}">{% translate "Clear the filter" %}</a>
+      {% else %}
+        <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>
+        <p>{{ empty_text }}</p>
+        {% if new_url %}<a class="btn" href="{{ new_url }}">{% translate "Add the first one" %}</a>{% endif %}
+      {% endif %}
     </div>
   {% endif %}
 {% endblock %}

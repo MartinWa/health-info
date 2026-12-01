@@ -1,0 +1,57 @@
+"""The UI language: cookie only, English everywhere else, and a complete catalogue."""
+
+from django.urls import reverse
+
+from tools.compile_translations import catalogue_paths, catalogue_problems
+
+
+def test_the_cookie_switches_the_page_and_its_language_attribute(client):
+    response = client.get(reverse("login"), HTTP_COOKIE="django_language=sv")
+    body = response.content.decode()
+
+    assert response["Content-Language"] == "sv"
+    assert 'lang="sv"' in body
+    assert "Logga in" in body
+    assert "Sign in" not in body
+
+
+def test_a_first_visit_is_english_whatever_the_browser_asks_for(client):
+    response = client.get(reverse("login"), HTTP_ACCEPT_LANGUAGE="sv-SE,sv;q=0.9")
+
+    assert response["Content-Language"] == "en"
+    assert 'lang="en"' in response.content.decode()
+    assert "Sign in" in response.content.decode()
+
+
+def test_an_unknown_cookie_falls_back_to_english(client):
+    response = client.get(reverse("login"), HTTP_COOKIE="django_language=de")
+
+    assert response["Content-Language"] == "en"
+
+
+def test_the_switcher_sets_the_cookie_and_returns_to_the_page(client):
+    response = client.post(reverse("set_language"), {"language": "sv", "next": "/login/"})
+
+    assert response.status_code == 302
+    assert response["Location"] == "/login/"
+    assert response.cookies["django_language"].value == "sv"
+
+
+def test_the_ui_varies_on_the_cookie_so_a_cache_cannot_mix_languages(client):
+    assert "Cookie" in client.get(reverse("login")).headers["Vary"]
+
+
+def test_the_api_and_the_admin_stay_english(api, client):
+    assert api.get("/api/v1/goals").headers["Content-Language"] == "en"
+
+    response = client.get("/admin/login/", HTTP_COOKIE="django_language=sv")
+    assert response.status_code == 200
+    assert response.headers["Content-Language"] == "en"
+    assert "Logga in" not in response.content.decode()
+
+
+def test_the_catalogue_is_complete_and_has_no_placeholders_of_its_own():
+    sources = catalogue_paths()
+
+    assert sources, "the Swedish catalogue is the point of the language switcher"
+    assert {problem for source in sources for problem in catalogue_problems(source)} == set()

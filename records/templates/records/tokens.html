@@ -1,58 +1,69 @@
 {% extends "records/base.html" %}
+{% load static formatting i18n %}
+{% block scripts %}<script src="{% static 'records/copy.js' %}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">API access</span>
+      <span class="card-eyebrow">{% translate "API access" %}</span>
       <h1>{{ title }}</h1>
-      <p class="hint">The reference is public; every call from it still needs one of these tokens.</p>
+      <p class="hint">{% translate "The reference is public; every call from it still needs one of these tokens." %}</p>
     </div>
     <div class="page-actions">
-      <a class="button quiet" href="{% url 'api:openapi-view' %}" target="_blank" rel="noopener">API reference</a>
+      <a class="btn btn-ghost" href="{{ api_docs_url }}" target="_blank" rel="noopener noreferrer">{% translate "API reference" %}</a>
     </div>
   </div>
 
   {% if new_token %}
-    <section class="strip" aria-labelledby="new-token-heading">
-      <h2 id="new-token-heading">Copy this token now</h2>
-      <p class="hint">It is shown once and never again.</p>
-      <p><code class="token">{{ new_token }}</code></p>
+    <section class="secret" role="status" aria-live="polite" tabindex="-1" data-autofocus aria-labelledby="new-token-heading">
+      <h2 class="secret-label" id="new-token-heading">{% if new_token_name %}{% blocktranslate with name=new_token_name %}Token for {{ name }} — shown only once{% endblocktranslate %}{% else %}{% translate "Token — shown only once" %}{% endif %}</h2>
+      <div class="secret-row">
+        <code id="token-secret">{{ new_token }}</code>
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="#token-secret" data-copy-label="{% translate "Copy" %}" data-copied-label="{% translate "Copied" %}" data-fallback-label="{% translate "Press Ctrl+C" %}">{% translate "Copy" %}</button>
+      </div>
+      <p class="hint">{% translate "Copy it now. It cannot be recovered; replace a lost token with a new one." %}</p>
     </section>
   {% endif %}
 
   <form method="post" class="record-form compact">
     {% csrf_token %}
-    {% for field in form %}
-      <div class="field{% if field.errors %} invalid{% endif %}">
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
-        {% if field.errors %}<div class="errors" role="alert">{{ field.errors }}</div>{% endif %}
-      </div>
-    {% endfor %}
-    <div class="actions"><button class="button" type="submit">Issue token</button></div>
+    {% for field in form %}{% include "records/_field.html" %}{% endfor %}
+    <div class="actions"><button class="btn" type="submit" data-label-busy="{% translate "Issuing…" %}">{% translate "Issue token" %}</button></div>
   </form>
 
   {% if rows %}
     <div class="table-wrap u-mt-24">
-      <table class="records">
+      <table class="data-table">
         <thead>
-          <tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Issued</th><th scope="col">Last used</th><th scope="col">Expires</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+          <tr><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Prefix" %}</th><th scope="col">{% translate "Issued" %}</th><th scope="col">{% translate "Last used" %}</th><th scope="col">{% translate "Expires" %}</th><th scope="col">{% translate "State" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr>
         </thead>
         <tbody>
           {% for token in rows %}
             <tr>
-              <td data-label="Name">{{ token.name }}</td>
-              <td data-label="Prefix">{{ token.prefix }}…</td>
-              <td data-label="Issued">{{ token.created_at|date:"j M Y" }}</td>
-              <td data-label="Last used">{{ token.last_used_at|date:"j M Y"|default:"never" }}</td>
-              <td data-label="Expires">{{ token.expires_at|date:"j M Y"|default:"—" }}</td>
-              <td data-label="State">{% if token.revoked_at %}revoked{% else %}active{% endif %}</td>
+              <td data-label="{% translate "Name" %}">{{ token.name }}</td>
+              <td data-label="{% translate "Prefix" %}">{{ token.prefix }}…</td>
+              <td data-label="{% translate "Issued" %}"><time datetime="{{ token.created_at|isodate }}">{{ token.created_at|isodate }}</time></td>
+              <td data-label="{% translate "Last used" %}"><time datetime="{{ token.last_used_at|isodate }}">{{ token.last_used_at|isodate }}</time></td>
+              <td data-label="{% translate "Expires" %}"><time datetime="{{ token.expires_at|isodate }}">{{ token.expires_at|isodate }}</time></td>
+              <td data-label="{% translate "State" %}">
+                {% if token.revoked_at %}<span class="badge badge-danger">{% translate "revoked" %}</span>
+                {% elif token.is_active %}<span class="badge badge-success">{% translate "active" %}</span>
+                {% else %}<span class="badge badge-warning">{% translate "expired" %}</span>{% endif %}
+              </td>
               <td class="row-actions">
-                {% if not token.revoked_at %}
+                {% if token.is_active %}
                   <form method="post" action="{% url 'records:token_revoke' token.pk %}" class="inline">
                     {% csrf_token %}
-                    <button class="button quiet small">Revoke</button>
+                    <button class="btn btn-ghost btn-sm" data-label-busy="{% translate "Revoking…" %}">{% translate "Revoke" %}</button>
                   </form>
+                {% elif confirm == token.pk|stringformat:"s" %}
+                  <form method="post" action="{% url 'records:token_delete' token.pk %}" class="inline">
+                    {% csrf_token %}
+                    <button class="btn btn-ghost btn-sm" data-label-busy="{% translate "Deleting…" %}">{% translate "Delete for good" %}</button>
+                    <a class="btn btn-ghost btn-sm" href="{% url 'records:tokens' %}">{% translate "Cancel" %}</a>
+                  </form>
+                  <p class="hint">{% blocktranslate with name=token.name %}Removes {{ name }} permanently; the name can be used again.{% endblocktranslate %}</p>
+                {% else %}
+                  <a class="btn btn-ghost btn-sm" href="{% url 'records:tokens' %}?confirm={{ token.pk }}">{% translate "Delete…" %}</a>
                 {% endif %}
               </td>
             </tr>
@@ -61,6 +72,9 @@
       </table>
     </div>
   {% else %}
-    <p class="empty">No tokens issued.</p>
+    <div class="empty">
+      <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8.5" cy="12" r="4.5"/><path d="M13 12h8M18 12v3"/></svg>
+      <p>{% translate "No tokens yet. Issue one to read this record over the API." %}</p>
+    </div>
   {% endif %}
 {% endblock %}

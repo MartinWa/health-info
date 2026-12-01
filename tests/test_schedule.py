@@ -159,6 +159,18 @@ def test_extra_events_do_not_cover_a_later_day(user, saved_course):
     assert result["unlogged"] == 6
 
 
+def test_an_as_needed_dose_does_not_cover_its_day(user, saved_course):
+    medication = saved_course()
+    slot = S.planned_slots(user, date(2026, 11, 2), date(2026, 11, 2))[0]["scheduled_for"]
+    M.Dose._default_manager.create(
+        user=user, medication=medication, status="taken", at=slot, scheduled_for=slot
+    )
+    dose(user, medication, local(date(2026, 11, 4), hour=9))
+    days = S.slot_adherence_by_day(user, *WEEK)
+    assert days["2026-11-02"] == {"expected": 1, "taken": 1, "skipped": 0}
+    assert days["2026-11-04"] == {"expected": 1, "taken": 0, "skipped": 0}
+
+
 def test_adherence_prn_has_no_expected_and_null_coverage(user, saved_course):
     saved_course(schedule={"type": "prn", "max_per_day": 2})
     result = S.adherence(user, *WEEK)

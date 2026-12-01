@@ -68,16 +68,21 @@ RUN python -m pip uninstall --yes --break-system-packages pip \
 COPY manage.py /app/manage.py
 COPY health_info /app/health_info
 COPY records /app/records
+COPY locale /app/locale
 COPY tools/__init__.py tools/check_production.py tools/healthcheck.py /app/tools/
+COPY tools/compile_translations.py /app/tools/
 COPY LICENSE NOTICE /app/
-RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
+# The variables have to reach both commands, and `VAR=x cmd1 && cmd2` only exports into cmd1,
+# so the chain runs inside one `sh -c` where the prefix is part of its environment.
+RUN HEALTH_INFO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
     HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
     HEALTH_INFO_CSRF_TRUSTED_ORIGINS=https://127.0.0.1 \
     HEALTH_INFO_DATA_DIR=/app/data \
-    python manage.py collectstatic --noinput \
-    && chown -R 10001:10001 /app/staticfiles
+    sh -c 'python tools/compile_translations.py \
+        && python manage.py collectstatic --noinput' \
+    && chown -R 10001:10001 /app/staticfiles /app/locale
 USER 10001:10001
-RUN HEALTH_INFO_SECRET_KEY=synthetic-build-key-never-for-runtime-000000000000 \
+RUN HEALTH_INFO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
     HEALTH_INFO_ALLOWED_HOSTS=127.0.0.1 \
     HEALTH_INFO_DATA_DIR=/app/data \
     python -c "from health_info.wsgi import application; assert application"

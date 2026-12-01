@@ -1,0 +1,14 @@
+{% extends "records/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Too many sign-in attempts" %} · healthinfo{% endblock %}
+{% block content %}
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">health<span class="brand-info">info</span></div>
+      <h1>{% translate "Too many sign-in attempts" %}</h1>
+      <p>{% blocktranslate with limit=failure_limit %}Signing in is paused after {{ limit }} failed attempts for this account from this address. The pause lifts on its own within the hour, so you can try again later.{% endblocktranslate %}</p>
+      <p class="hint">{% translate "Waiting is enough. The operator can also clear the pause from the server if you would rather not wait." %}</p>
+      <div class="actions"><a class="btn" href="{% url 'login' %}">{% translate "Back to sign in" %}</a></div>
+    </div>
+  </div>
+{% endblock %}

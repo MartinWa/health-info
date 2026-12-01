@@ -1,12 +1,28 @@
 # Contributing
 
-Thanks for helping. Setup, checks and the development container are in the
-[README](README.md); this page covers the rules and the paperwork.
+Thanks for helping. Setup and the development container are in the
+[README](README.md); the layout and the agent rules are in [AGENTS.md](AGENTS.md). This
+page covers the rules and the paperwork.
 
 ## Before opening a pull request
 
-Run the checks listed under [Check it](README.md#check-it) and make sure CI is green.
-Discuss larger changes in an issue first.
+Run these from the repository root and make sure they pass. Python is pinned by
+`.python-version`, and `uv sync` creates the environment the rest of them use.
+
+```sh
+uv sync
+uv run python manage.py migrate
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
+uv run python manage.py check
+uv run python manage.py makemigrations --check --dry-run
+uv run python tools/check_no_private_data.py
+```
+
+The same checks run in the development container, which is what CI uses:
+[development container](README.md#development-container). Discuss larger changes in an
+issue first.
 
 ## Rules
 
@@ -14,8 +30,12 @@ Discuss larger changes in an issue first.
 - Keep fixtures, screenshots and examples wholly synthetic. Never commit personal
   health data, records, CSVs, databases, backups, secrets or `.env` files;
   [SECURITY.md](SECURITY.md) says what counts as personal data.
+- `reference/` is private and never committed. Keep its contents out of the tree and
+  out of a patch.
 - New behaviour needs a test, and code stays free of comments unless a change
   explicitly requires them.
+- Commit messages read `Area: imperative summary`, for example
+  `records: reject a dose without a schedule`.
 
 ## Contributor agreement
 

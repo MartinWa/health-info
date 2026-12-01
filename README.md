@@ -6,8 +6,6 @@ Wearables; this service joins by date.
 
 ## What exists in this build
 
-All six slices of the plan's §10 build order:
-
 - Accounts and context: person, environment, goals, programme, dashboard, domain state,
   audit events, per-account timezone.
 - Medical context: conditions, injuries, allergies, medication courses with a schedule
@@ -18,13 +16,28 @@ All six slices of the plan's §10 build order:
   `/memory/review` for client-written rows, promoting a symptom into an injury or condition,
   API tokens, settings and audit.
 - JSON API at `/api/v1`: bearer tokens from `/tokens`, one success envelope, page blocks,
-  owner-scoped ids (`404`, never `403`), the write rules of §5, `/summary`,
+  owner-scoped ids (`404`, never `403`), the write rules, `/summary`,
   `/expected-doses`, `/adherence`, `/health`, plus public `/docs` (Swagger) and
   `/openapi.json`. The schema is generated from the routes and served at
-  `/api/v1/openapi.json` and `/api/v1/docs`.
+  `/api/v1/openapi.json` and `/api/v1/docs`, and documents every error response. The
+  contract in prose — codes, paging, parameters and sort keys — is [docs/api.md](docs/api.md).
 - Labs: `/labs` lists panels, `/labs/new` adds one panel's analytes in a single form and
   pre-fills analytes, units and reference bounds from the last panel with the same name.
 - Polish: `/export` (zip of the account's JSON), `/purge`, `/search` and `/llms.txt`.
+- Chrome: every page ends in the footer band with the app version and the repository link,
+  the account menu reaches the API reference, and `404`/`500` are the app's own pages. The
+  sun/moon button pins light or dark for this browser (the system theme is the default, and
+  the pin is applied before the first paint so no page flashes the wrong one). Printing drops
+  the chrome, forces the light palette and expands folded sections. List pages carry the same
+  filters, elided pager and empty state as the sibling apps: a filter form that submits itself,
+  "nothing yet" told apart from "no match", and dates and counts formatted by
+  `records/templatetags/formatting.py` rather than three different `|date` formats.
+- Languages: English and Swedish. The account menu's selector swaps the UI, and the choice is
+  a cookie — the browser's `Accept-Language` is ignored, so a first visit is English, and the
+  admin and the JSON API stay English either way. The Swedish catalogue is maintained by hand
+  in `locale/sv/LC_MESSAGES/django.po` and compiled by `tools/compile_translations.py`, because
+  GNU gettext is not installed here; the `.mo` is gitignored, compiled into the production image
+  and on the way into the development container.
 
 ### Backup and restore
 
@@ -93,9 +106,13 @@ docker compose -f compose.yaml -f compose.proxy-network.yaml up -d
 ```
 
 The app listens on `0.0.0.0:8000` inside the container and never publicly; TLS terminates
-in the proxy. `/healthz`, `/login`, `/logout`, `/password`, `/favicon.ico` and the API's own
-`/api/v1/docs` and `/api/v1/openapi.json` are anonymous; every other route needs a session or
-a token. `/data` holds `db.sqlite3` and must be a private, host-local filesystem.
+in the proxy. With `HEALTH_INFO_TRUST_PROXY=true` the container refuses to start until
+`HEALTH_INFO_TRUSTED_PROXY` names the proxy's own address — one literal IP, never a range
+or a hostname — and it must be set in `.env` before pulling or replacing the container.
+`/healthz`, `/login`, `/logout`, `/password`, `/favicon.ico` and the API's own
+`/api/v1/healthz`, `/api/v1/docs` and `/api/v1/openapi.json` are anonymous; every other route
+needs a session or a token. `/api/v1/healthz` probes the database, so a probe distinguishes a
+running process from one that cannot read its own data. `/data` holds `db.sqlite3` and must be a private, host-local filesystem.
 `compose.host-port.yaml` publishes `127.0.0.1:8000` for a host proxy;
 `compose.local-build.yaml` builds the image from this working copy instead of pulling a
 published one.
@@ -136,9 +153,14 @@ pwsh -File tools/tag_release.ps1 -Push
 
 The tag triggers the release workflow, which builds `linux/amd64` and `linux/arm64`, runs
 `tools/check_production.py` against each image, audits them, publishes the multi-platform
-image to `ghcr.io/martinwa/health-info`, and creates the GitHub Release. There are no
-down-migrations; the "Backup and restore" section above says how to
-back up and restore.
+image to `ghcr.io/martinwa/health-info`, and creates the GitHub Release. A re-run that finds
+the version already published finishes only what a run that did not build the image can
+truthfully do — it re-checks each published platform image against the release commit via
+the revision label stamped at build time, keeps the original build's provenance instead of
+minting new provenance, and stops with instructions to delete the package version and
+re-run when the published image lacks its build's provenance. There are no down-migrations;
+the "Backup and restore" section above says how to back up and restore. An upgrade from
+0.2.0 needs `HEALTH_INFO_TRUSTED_PROXY` set before the replacement container starts.
 
 ## License
 

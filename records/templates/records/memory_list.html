@@ -1,12 +1,13 @@
 {% extends "records/base.html" %}
+{% load formatting i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Memory</span>
+      <span class="card-eyebrow">{% translate "Memory" %}</span>
       <h1>{{ title }}</h1>
     </div>
     <div class="page-actions">
-      <a class="button" href="{% url 'records:memory_new' %}">Add</a>
+      <a class="btn" href="{% url 'records:memory_new' %}">{% translate "Add" %}</a>
     </div>
   </div>
 
@@ -17,9 +18,9 @@
           <li>
             <a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a>
             <p class="hint">
-              {{ entry.get_kind_display }} · {{ entry.subject }} · {{ entry.observed_at|date:"j M Y" }}
-              {% if entry.pinned %}· pinned{% endif %}
-              {% if entry.locked %}· locked{% endif %}
+              {{ entry.get_kind_display }} · {{ entry.subject }} · <time datetime="{{ entry.observed_at|date:'c' }}">{{ entry.observed_at|isodate:"day" }}</time>
+              {% if entry.pinned %}· {% translate "pinned" %}{% endif %}
+              {% if entry.locked %}· {% translate "locked" %}{% endif %}
               {% if entry.status != "active" %}· {{ entry.get_status_display }}{% endif %}
               {% if entry.source != "owner" %}· {{ entry.reported_by|default:entry.source }}{% endif %}
             </p>
@@ -29,41 +30,45 @@
     </div>
     {% include "records/pager.html" %}
   {% else %}
-    <div class="card"><p class="empty">Nothing recorded yet.</p></div>
+    <div class="empty">
+      <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>
+      <p>{% translate "Nothing recorded yet." %}</p>
+      <a class="btn" href="{% url 'records:memory_new' %}">{% translate "Add the first entry" %}</a>
+    </div>
   {% endif %}
 
-  <form method="get" class="record-form compact u-mt-24" aria-label="Filter memory">
+  <form method="get" class="record-form compact u-mt-24" aria-label="{% translate "Filter memory" %}">
     <div class="field">
-      <label for="q">Search</label>
+      <label for="q">{% translate "Search" %}</label>
       <input class="input" id="q" name="q" value="{{ filters.q }}">
     </div>
     <div class="field">
-      <label for="kind">Kind</label>
+      <label for="kind">{% translate "Kind" %}</label>
       <select class="input" id="kind" name="kind">
-        <option value="">Any</option>
-        {% for value in kinds %}
-          <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ value|capfirst }}</option>
+        <option value="">{% translate "Any" %}</option>
+        {% for value, label in kinds %}
+          <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="field">
-      <label for="status">Status</label>
+      <label for="status">{% translate "Status" %}</label>
       <select class="input" id="status" name="status">
         {% for value in statuses %}
           <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ value|capfirst }}</option>
         {% endfor %}
-        <option value="all"{% if filters.status == "all" %} selected{% endif %}>Any</option>
+        <option value="all"{% if filters.status == "all" %} selected{% endif %}>{% translate "Any" %}</option>
       </select>
     </div>
     <div class="field">
-      <label for="subject">Subject</label>
+      <label for="subject">{% translate "Subject" %}</label>
       <select class="input" id="subject" name="subject">
-        <option value="">Any</option>
+        <option value="">{% translate "Any" %}</option>
         {% for value in subjects %}
           <option value="{{ value }}"{% if filters.subject == value %} selected{% endif %}>{{ value }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="actions"><button class="button" type="submit">Filter</button></div>
+    <div class="actions"><button class="btn" type="submit">{% translate "Filter" %}</button></div>
   </form>
 {% endblock %}

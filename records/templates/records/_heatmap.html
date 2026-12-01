@@ -1,0 +1,29 @@
+{% load i18n %}
+{% if heatmap.weeks %}
+  <div class="heatmap-scroll" tabindex="0" role="group" aria-label="{{ heatmap.aria }}">
+    <div class="heatmap">
+      <div class="heatmap-weeks" aria-hidden="true">
+        {% for week in heatmap.weeks %}<span>{{ week.label }}</span>{% endfor %}
+      </div>
+      <div class="heatmap-body">
+        <div class="heatmap-days" aria-hidden="true">
+          <span>{% translate "Mon" %}</span><span></span><span>{% translate "Wed" %}</span><span></span><span>{% translate "Fri" %}</span><span></span><span>{% translate "Sun" %}</span>
+        </div>
+        <div class="heatmap-grid">
+          {% for week in heatmap.weeks %}
+            <div class="heatmap-col">
+              {% for cell in week.cells %}
+                <span class="heat-cell{% if cell.level is None %} is-outside{% else %} level-{{ cell.level }}{% endif %}"{% if cell.level is not None %} title="{{ cell.date|date:"j M Y" }} · {{ cell.title }}"{% endif %}></span>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="chart-note">
+    <span class="heat-legend" aria-hidden="true"><span class="heat-cell level-0"></span><span class="heat-cell level-1"></span><span class="heat-cell level-2"></span><span class="heat-cell level-3"></span></span>
+    {% translate "Less" %} <span aria-hidden="true">→</span> {% translate "More" %} ·
+    {{ heatmap.aria }}
+  </p>
+{% endif %}

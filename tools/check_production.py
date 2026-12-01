@@ -4,6 +4,7 @@ import http.client
 import importlib.util
 import json
 import os
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -11,7 +12,8 @@ import tempfile
 import time
 from pathlib import Path
 
-SECRET_KEY = "synthetic-production-check-key-never-for-runtime-0000000000"
+# Generated per run: a literal here is a public value the production settings refuse.
+SECRET_KEY = secrets.token_urlsafe(64)
 PORT = 8000
 
 

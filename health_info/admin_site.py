@@ -1,18 +1,7 @@
-"""Django admin on the same login lockout as the owner's own sign-in page."""
+"""Admin sign-in is limited by axes, like every other sign-in, so the stock site is enough."""
 
-from django.contrib.admin import AdminSite
 from django.contrib.admin.apps import AdminConfig
-
-from records.lockout import guard_login
-
-
-class HealthInfoAdminSite(AdminSite):
-    def login(self, request, extra_context=None):
-        return guard_login(
-            request,
-            lambda: super(HealthInfoAdminSite, self).login(request, extra_context),
-        )
 
 
 class HealthInfoAdminConfig(AdminConfig):
-    default_site = "health_info.admin_site.HealthInfoAdminSite"
+    """Branding and the read-only token page live in records/admin.py."""

@@ -1,0 +1,22 @@
+{% extends "records/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Not found" %} · healthinfo{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <span class="card-eyebrow">404</span>
+      <h1>{% translate "Page not found" %}</h1>
+      <p class="subtitle">{% translate "That address does not match anything in this installation." %}</p>
+    </div>
+  </div>
+
+  <div class="empty">
+    {% if user.is_authenticated %}
+      <p>{% translate "Check the link, or start from today's record." %}</p>
+      <a class="btn" href="{% url 'records:dashboard' %}">{% translate "Go to today" %}</a>
+    {% else %}
+      <p>{% translate "Check the link, or sign in to continue." %}</p>
+      <a class="btn" href="{% url 'login' %}">{% translate "Sign in" %}</a>
+    {% endif %}
+  </div>
+{% endblock %}

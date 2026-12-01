@@ -275,6 +275,9 @@ def test_memory_filters_and_search(user, logged_in):
     entry(user, kind="fact", subject="training", statement="Trains in the morning.")
     listing = logged_in.get(reverse("records:memory_list"), {"kind": "preference"})
     assert [item.subject for item in listing.context["entries"]] == ["sleep"]
+    options = listing.content.decode()
+    assert "Follow up" in options
+    assert "Follow_up" not in options
     search = logged_in.get(reverse("records:memory_list"), {"q": "cold bedroom"})
     assert [item.kind for item in search.context["entries"]] == ["preference"]
     all_rows = logged_in.get(reverse("records:memory_list"), {"status": "all"})

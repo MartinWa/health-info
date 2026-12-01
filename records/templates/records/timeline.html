@@ -1,8 +1,9 @@
 {% extends "records/base.html" %}
+{% load formatting i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Everything</span>
+      <span class="card-eyebrow">{% translate "Everything" %}</span>
       <h1>{{ title }}</h1>
     </div>
   </div>
@@ -11,14 +12,18 @@
       <ul class="timeline">
         {% for item in items %}
           <li>
-            <time datetime="{{ item.at|date:'c' }}">{{ item.at|date:"j M H:i" }}</time>
+            <time datetime="{{ item.at|date:'c' }}">{{ item.at|isodate }}</time>
             <span>{% if item.url %}<a href="{{ item.url }}">{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}</span>
             <span class="kind">{{ item.kind }}</span>
           </li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="empty">Nothing recorded yet.</p>
+      <div class="empty">
+        <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12.5h4l2-4.5 3 9 2.5-6 1.5 1.5H22"/></svg>
+        <p>{% translate "Nothing recorded yet. A measurement, a dose or a note lands here." %}</p>
+        <a class="btn" href="{% url 'records:quick' %}">{% translate "Log the first thing" %}</a>
+      </div>
     {% endif %}
   </div>
 {% endblock %}

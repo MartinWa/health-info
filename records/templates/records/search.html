@@ -1,18 +1,23 @@
 {% extends "records/base.html" %}
+{% load static i18n %}
+{% block scripts %}<script src="{% static 'records/filters.js' %}" defer></script>{% endblock %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Find</span>
+      <span class="card-eyebrow">{% translate "Find" %}</span>
       <h1>{{ title }}</h1>
     </div>
   </div>
 
-  <form method="get" class="record-form compact" role="search">
-    <div class="field">
-      <label for="q">Search records</label>
-      <input class="input" id="q" name="q" value="{{ query }}" autocomplete="off">
+  <form method="get" class="filters" role="search" aria-label="{% translate "Search records" %}" data-filter-form>
+    <div class="filters-field filters-search">
+      <label for="q">{% translate "Search records" %}</label>
+      <input id="q" name="q" type="search" value="{{ query }}" autocomplete="off">
     </div>
-    <div class="actions"><button class="button" type="submit">Search</button></div>
+    <div class="filters-actions">
+      <button class="btn btn-sm" type="submit">{% translate "Search" %}</button>
+      {% if query %}<a class="btn btn-ghost btn-sm" href="{% url 'records:search' %}">{% translate "Clear" %}</a>{% endif %}
+    </div>
   </form>
 
   {% if query %}
@@ -26,16 +31,23 @@
         {% endfor %}
       </ul>
     {% else %}
-      <p class="empty">
-        {% if offset %}No more matches.{% else %}No record contains that text.{% endif %}
-      </p>
+      <div class="empty">
+        <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        {% if offset %}
+          <p>{% translate "No more matches." %}</p>
+          <a class="btn" href="{% url 'records:search' %}?q={{ query|urlencode }}">{% translate "Back to the first matches" %}</a>
+        {% else %}
+          <p>{% translate "No record contains that text." %}</p>
+          <a class="btn" href="{% url 'records:search' %}">{% translate "Clear the search" %}</a>
+        {% endif %}
+      </div>
     {% endif %}
 
     {% if more or back or all_url %}
       <nav class="pager" aria-label="More matches">
-        {% if back %}<a href="{{ back }}">Previous matches</a>{% endif %}
-        {% for row in more %}<a href="{{ row.url }}">More matches in {{ row.label }}</a>{% endfor %}
-        {% if all_url %}<a href="{{ all_url }}">Back to all matches</a>{% endif %}
+        {% if back %}<a href="{{ back }}">{% translate "Previous matches" %}</a>{% endif %}
+        {% for row in more %}<a href="{{ row.url }}">{% blocktranslate with label=row.label %}More matches in {{ label }}{% endblocktranslate %}</a>{% endfor %}
+        {% if all_url %}<a href="{{ all_url }}">{% translate "Back to all matches" %}</a>{% endif %}
       </nav>
     {% endif %}
   {% endif %}

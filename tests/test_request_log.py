@@ -5,10 +5,11 @@ import logging
 import re
 
 import pytest
+from django.contrib.sessions.backends.db import SessionStore
+from django.db import DatabaseError
 from django.urls import reverse
 
 from health_info.settings.base import NeedsTraceback, NoQueryString
-from records import api as A
 from records import views as V
 
 SENTINEL = "SECRETSENTINEL"
@@ -100,6 +101,23 @@ def test_a_view_that_raises_is_logged_as_a_500(caplog, logged_in, monkeypatch):
     assert "sentinel-crash" not in response.content.decode()
 
 
+def test_a_broken_session_load_still_gets_the_branded_500_page(logged_in, monkeypatch):
+    """The handler answers without touching the session whose load just failed."""
+
+    def broken_load(self):
+        raise DatabaseError("sentinel-session-load")
+
+    monkeypatch.setattr(SessionStore, "load", broken_load)
+    logged_in.raise_request_exception = False
+
+    response = logged_in.get(reverse("records:dashboard"))
+
+    assert response.status_code == 500
+    page = response.content.decode()
+    assert "Something went wrong" in page
+    assert "Server Error (500)" not in page
+
+
 def test_the_log_filter_strips_a_query_string_from_a_record():
     record = logging.LogRecord(
         "django.request", logging.WARNING, __file__, 1, "Not Found: /search?q=%s", (SENTINEL,), None
@@ -132,7 +150,7 @@ def test_runserver_writes_no_access_line_of_its_own():
 
 
 def test_a_handled_500_is_one_access_line_and_no_status_only_record(
-    capture_into, caplog, api, monkeypatch
+    capture_into, caplog, api, patch_render
 ):
     """The API layer answers 500 itself: django.request has no second line to add."""
     caplog.set_level(logging.INFO, logger="records.request")
@@ -146,7 +164,7 @@ def test_a_handled_500_is_one_access_line_and_no_status_only_record(
     def explode(schema, obj, warnings=(), with_envelope=True):
         raise RuntimeError("sentinel-crash")
 
-    monkeypatch.setattr(A, "render", explode)
+    patch_render(explode)
     response = api.get("/api/v1/goals")
 
     assert response.status_code == 500

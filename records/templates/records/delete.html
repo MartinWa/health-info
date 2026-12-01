@@ -1,17 +1,18 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Delete</span>
+      <span class="card-eyebrow">{% translate "Delete" %}</span>
       <h1>{{ title }}</h1>
     </div>
   </div>
   <div class="card">
-    <p>This removes the record permanently. There is no undo and no revision history.</p>
+    <p>{% translate "This removes the record permanently. There is no undo and no revision history." %}</p>
     <form method="post" class="actions">
       {% csrf_token %}
-      <button class="button danger" type="submit">Delete</button>
-      <button class="button quiet" type="button" data-back>Cancel</button>
+      <button class="btn btn-danger" type="submit">{% translate "Delete" %}</button>
+      <button class="btn btn-ghost" type="button" data-back>{% translate "Cancel" %}</button>
     </form>
   </div>
 {% endblock %}

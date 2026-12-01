@@ -1,4 +1,6 @@
 # Publish on loopback only, for a proxy running on the host instead of a network.
+# Loopback is an address any local process can use, so HEALTH_INFO_TRUST_PROXY without
+# HEALTH_INFO_TRUSTED_PROXY=127.0.0.1 behind this file trusts every local caller.
 services:
   app:
     ports:

@@ -1,8 +1,9 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Record</span>
+      <span class="card-eyebrow">{% translate "Record" %}</span>
       <h1>{{ title }}</h1>
     </div>
     {% if source != "owner" %}<span class="badge">{% if reported_by %}{{ reported_by }}{% else %}{{ source }}{% endif %}</span>{% endif %}
@@ -15,10 +16,10 @@
       {% endfor %}
     </dl>
     <div class="actions">
-      {% if edit_url %}<a class="button" href="{{ edit_url }}">Edit</a>{% endif %}
-      {% for label, url in detail_actions %}<a class="button quiet" href="{{ url }}">{{ label }}</a>{% endfor %}
-      {% if delete_url %}<a class="button danger" href="{{ delete_url }}">Delete</a>{% endif %}
-      <button class="button ghost" type="button" data-back>Back</button>
+      {% if edit_url %}<a class="btn" href="{{ edit_url }}">{% translate "Edit" %}</a>{% endif %}
+      {% for label, url in detail_actions %}<a class="btn btn-ghost" href="{{ url }}">{{ label }}</a>{% endfor %}
+      {% if delete_url %}<a class="btn btn-danger" href="{{ delete_url }}">{% translate "Delete" %}</a>{% endif %}
+      <button class="btn btn-text" type="button" data-back>{% translate "Back" %}</button>
     </div>
   </div>
 {% endblock %}

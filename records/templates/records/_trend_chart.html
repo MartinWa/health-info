@@ -1,0 +1,21 @@
+{% load i18n %}
+{% if chart %}
+  <div class="chart-wrap">
+    <svg class="chart" viewBox="0 0 {{ chart.plot.width }} {{ chart.plot.height }}" role="img" aria-label="{{ chart.aria }}">
+      <title>{{ chart.aria }}</title>
+      <line class="chart-gridline" x1="{{ chart.plot.left }}" y1="{{ chart.axis.top }}" x2="{{ chart.plot.width }}" y2="{{ chart.axis.top }}"></line>
+      <line class="chart-gridline" x1="{{ chart.plot.left }}" y1="{{ chart.axis.bottom }}" x2="{{ chart.plot.width }}" y2="{{ chart.axis.bottom }}"></line>
+      <text class="chart-tick" x="2" y="{{ chart.axis.top|add:4 }}">{{ chart.axis.high_text }}</text>
+      <text class="chart-tick" x="2" y="{{ chart.axis.bottom|add:4 }}">{{ chart.axis.low_text }}</text>
+      <path class="chart-line" d="{{ chart.path }}"></path>
+      {% for dot in chart.dots %}
+        <circle class="chart-dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3"><title>{{ dot.value|floatformat:"-1" }} {{ chart.unit }}</title></circle>
+      {% endfor %}
+    </svg>
+  </div>
+  <p class="chart-note">
+    {{ chart.first.text }}{% if chart.unit %} {{ chart.unit }}{% endif %} <span aria-hidden="true">→</span>
+    {{ chart.last.text }}{% if chart.unit %} {{ chart.unit }}{% endif %},
+    {% blocktranslate with count=chart.dots|length %}{{ count }} readings{% endblocktranslate %}
+  </p>
+{% endif %}

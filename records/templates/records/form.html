@@ -1,8 +1,9 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">{% if compact %}Quick add{% else %}Record{% endif %}</span>
+      <span class="card-eyebrow">{% if compact %}{% translate "Quick add" %}{% else %}{% translate "Record" %}{% endif %}</span>
       <h1>{{ title }}</h1>
     </div>
   </div>
@@ -14,7 +15,7 @@
     {% endif %}
     {% if form.panel_quick %}
       <div class="field">
-        <span class="hint">Metric</span>
+        <span class="hint">{% translate "Metric" %}</span>
         <p>{{ form.fixed_metric_label }}</p>
       </div>
     {% endif %}
@@ -22,16 +23,7 @@
       {% if field.is_hidden %}
         {{ field }}
       {% else %}
-        <div class="field{% if field.errors %} invalid{% endif %}{% if field.field.widget.input_type == 'checkbox' %} check{% endif %}">
-          {% if field.field.widget.input_type == "checkbox" %}
-            <label class="check-label">{{ field }} {{ field.label }}</label>
-          {% else %}
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
-          {% endif %}
-          {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
-          {% if field.errors %}<div class="errors" role="alert">{{ field.errors }}</div>{% endif %}
-        </div>
+        {% include "records/_field.html" %}
         {% if form.panel_quick and field.name == "diastolic" %}{% include "records/_form_actions.html" %}{% endif %}
       {% endif %}
     {% endfor %}

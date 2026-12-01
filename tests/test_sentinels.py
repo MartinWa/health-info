@@ -62,7 +62,8 @@ def refuse(client, method, path, payload, sentinel):
     assert sentinel not in response.content.decode(), path
     assert sentinel not in header_text(response), path
     for detail in details(response):
-        assert set(detail) == {"path", "message"}, (path, detail)
+        assert isinstance(detail, str), (path, detail)
+        assert sentinel not in detail, (path, detail)
     return response
 
 
@@ -118,7 +119,7 @@ def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, c
     refused = refuse(
         api, "post", collection, {**BASE[collection], "not_a_field": SENTINEL}, SENTINEL
     )
-    assert "not_a_field" in [detail["path"] for detail in details(refused)]
+    assert "not_a_field" in details(refused)
 
     for field in request_fields(template, "patch"):
         refused = refuse(api, "patch", item, {field: SENTINEL, "not_a_field": "x"}, SENTINEL)
@@ -247,7 +248,7 @@ def test_no_ui_form_shows_a_refused_value_back(slug, user, logged_in, caplog):
         assert response.status_code in (200, 303), (slug, field, response.status_code)
         body = response.content.decode()
         assert sentinel not in header_text(response), (slug, field)
-        if field_block(body, field).startswith(" invalid"):
+        if field_block(body, field).startswith(" field-invalid"):
             refused.append(field)
             assert sentinel not in body, (slug, field)
     assert refused, slug  # a form that refuses nothing would make this sweep a no-op
@@ -278,7 +279,7 @@ def test_a_refused_choice_is_unknown_value_and_is_not_shown_back(logged_in, capl
     assert SENTINEL not in header_text(response)
     assert [line for line in logged_text(caplog) if SENTINEL in line] == []
     block = field_block(body, "status")
-    assert block.startswith(" invalid"), block[:200]
+    assert block.startswith(" field-invalid"), block[:200]
     assert "Unknown value." in block
 
 
@@ -385,7 +386,7 @@ def test_a_hard_range_refusal_blanks_the_value_and_keeps_its_siblings(logged_in,
     assert sentinel not in header_text(response)
     assert [line for line in logged_text(caplog) if sentinel in line] == []
     block = field_block(body, "value")
-    assert block.startswith(" invalid"), block[:200]
+    assert block.startswith(" field-invalid"), block[:200]
     assert "outside the accepted range" in block
     assert 'value="SIB-DEVICE"' in body
 
@@ -406,7 +407,7 @@ def test_a_panel_refusal_from_the_model_blanks_the_value_and_keeps_the_readings(
     body = response.content.decode()
     assert "123456" not in body
     block = field_block(body, "value")
-    assert block.startswith(" invalid"), block[:200]
+    assert block.startswith(" field-invalid"), block[:200]
     assert re.search(r'name="systolic"[^>]*value="120"', body)
     assert re.search(r'name="diastolic"[^>]*value="80"', body)
 
@@ -428,6 +429,6 @@ def test_an_ambiguous_wall_time_is_blanked_and_its_message_redacted(user, logged
     assert "2026-10-25" not in header_text(response)
     assert [line for line in logged_text(caplog) if "02:30" in line or "2026-10-25" in line] == []
     block = field_block(body, "at")
-    assert block.startswith(" invalid"), block[:200]
+    assert block.startswith(" field-invalid"), block[:200]
     assert "occurs twice" in block
     assert re.search(r'name="value"[^>]*value="82"', body)

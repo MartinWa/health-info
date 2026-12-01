@@ -1,0 +1,308 @@
+"""The published contract: the documented error shape, strict queries, bounds and paging."""
+
+import json
+import re
+from datetime import date, timedelta
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.db import OperationalError
+from django.http import HttpResponse
+from django.test import Client, RequestFactory
+
+from records import api as A
+from records import models as M
+from records.middleware import ApiGuardMiddleware
+
+SCHEMA = A.api.get_openapi_schema()
+ERROR_REF = "#/components/schemas/ErrorOut"
+ERROR_STATUSES = (400, 403, 404, 405, 409, 413, 415, 422, 500, 503)
+OPERATIONS = [
+    (path, verb, operation)
+    for path, methods in SCHEMA["paths"].items()
+    for verb, operation in methods.items()
+]
+SORTED = [
+    (path, op)
+    for path, _, op in OPERATIONS
+    if any(parameter.get("name") == "sort" for parameter in op.get("parameters", []))
+]
+
+
+def body(response):
+    return json.loads(response.content)
+
+
+def error_of(response):
+    return body(response)["error"]
+
+
+def test_the_error_shape_is_a_published_component():
+    schemas = SCHEMA["components"]["schemas"]
+    assert "ErrorOut" in schemas
+    error_out = schemas["ErrorOut"]
+    assert set(error_out["properties"]) == {
+        "contract_version",
+        "generated_at",
+        "registry_version",
+        "error",
+    }
+    error_body = schemas["ErrorBody"]
+    assert set(error_body["properties"]) == {"code", "message", "details"}
+    details = error_body["properties"]["details"]
+    assert {option.get("type") for option in details["anyOf"]} == {"array", "null"}
+
+
+@pytest.mark.parametrize(("path", "verb", "operation"), OPERATIONS)
+def test_every_operation_documents_the_error_ref(path, verb, operation):
+    responses = operation["responses"]
+    for status in ERROR_STATUSES:
+        documented = responses.get(status)
+        assert documented is not None, (path, verb, status)
+        assert documented["content"]["application/json"]["schema"]["$ref"] == ERROR_REF
+
+
+@pytest.mark.parametrize(("path", "verb", "operation"), OPERATIONS)
+def test_only_a_route_that_takes_a_token_documents_a_401(path, verb, operation):
+    documented = 401 in operation["responses"]
+    assert documented is ("security" in operation), (path, verb)
+
+
+def test_the_anonymous_liveness_route_asks_for_no_token(db):
+    operation = SCHEMA["paths"]["/api/v1/healthz"]["get"]
+    assert "security" not in operation
+    assert 401 not in operation["responses"]
+    assert Client().get("/api/v1/healthz").status_code == 200
+
+
+@pytest.mark.parametrize(("path", "verb", "operation"), OPERATIONS)
+def test_every_operation_carries_a_summary(path, verb, operation):
+    assert operation.get("summary"), (path, verb)
+
+
+def test_every_sorted_collection_describes_its_keys():
+    assert len(SORTED) > 10
+    for path, operation in SORTED:
+        parameter = next(p for p in operation["parameters"] if p["name"] == "sort")
+        description = parameter["description"]
+        assert "Allowed keys:" in description, path
+        assert "'-' for descending" in description, path
+        assert "Ties are broken by id ascending." in description, path
+
+
+def test_the_status_table_is_the_one_place_a_code_comes_from():
+    assert A.STATUS_CODES[401][0] == "invalid_credentials"
+    assert A.STATUS_CODES[422][0] == "validation_error"
+    assert A.STATUS_CODES[500][0] == "internal_error"
+    assert error_of(Client().get("/api/v1/goals"))["code"] == A.STATUS_CODES[401][0]
+
+
+def test_an_unknown_query_parameter_is_422_and_names_the_key(api):
+    response = api.get("/api/v1/notes?body=sentinel")
+    assert response.status_code == 422
+    error = error_of(response)
+    assert error["code"] == "validation_error"
+    assert error["details"] == ["body"]
+    assert error["message"] == "Unknown query parameter: body"
+
+
+def test_a_misspelled_filter_is_not_silently_ignored(api):
+    response = api.get("/api/v1/goals?statuses=active")
+    assert response.status_code == 422
+    assert error_of(response)["details"] == ["statuses"]
+
+
+@pytest.mark.parametrize(
+    "url", ["/api/v1/person", "/api/v1/summary", "/api/v1/health", "/api/v1/goals/1"]
+)
+def test_a_route_that_takes_no_parameters_refuses_the_query_string(api, url):
+    response = api.get(f"{url}?limit=5")
+    assert response.status_code == 422, url
+    assert error_of(response)["details"] == ["limit"], url
+
+
+def test_a_repeated_query_parameter_is_422(api):
+    response = api.get("/api/v1/notes?limit=1&limit=2")
+    assert response.status_code == 422
+    assert error_of(response)["details"] == ["limit"]
+
+
+@pytest.mark.parametrize(
+    ("query", "named"),
+    [("limit=0", "limit"), ("limit=1001", "limit"), ("offset=-1", "offset")],
+)
+def test_the_page_bounds_are_enforced(api, query, named):
+    response = api.get(f"/api/v1/notes?{query}")
+    assert response.status_code == 422, query
+    assert error_of(response)["details"] == [named]
+
+
+def test_the_largest_page_is_accepted(api):
+    response = api.get(f"/api/v1/notes?limit={A.MAX_LIMIT}")
+    assert response.status_code == 200
+    assert body(response)["count"] == 0
+
+
+def test_a_continuation_path_keeps_every_filter(api):
+    for index in range(3):
+        api.post(
+            "/api/v1/notes",
+            data=json.dumps({"body": f"note {index}", "at": "2026-11-24T09:00:00Z"}),
+            content_type="application/json",
+        )
+    response = api.get("/api/v1/notes?start=2026-11-01&end=2026-11-30&limit=2")
+    page = body(response)
+    assert page["count"] == 3
+    assert page["has_more"] is True
+    assert page["previous"] is None
+    assert page["next"].startswith("/api/v1/notes?")
+    assert "start=2026-11-01" in page["next"]
+    assert "end=2026-11-30" in page["next"]
+    assert "limit=2" in page["next"]
+    assert page["next"].endswith("offset=2")
+    following = api.get(page["next"])
+    assert following.status_code == 200
+    assert body(following)["next"] is None
+
+
+def test_sort_orders_the_rows_and_breaks_ties_by_id(api):
+    goal = {"metric": "body_weight", "direction": "decrease", "target": 90}
+    for priority in (2, 1, 1):
+        api.post(
+            "/api/v1/goals",
+            data=json.dumps({**goal, "priority": priority}),
+            content_type="application/json",
+        )
+    ascending = body(api.get("/api/v1/goals?sort=priority"))["items"]
+    assert [goal["priority"] for goal in ascending] == [1, 1, 2]
+    assert [goal["id"] for goal in ascending[:2]] == sorted(goal["id"] for goal in ascending[:2])
+    descending = body(api.get("/api/v1/goals?sort=-id"))["items"]
+    ids = [goal["id"] for goal in descending]
+    assert ids == sorted(ids, reverse=True)
+
+
+def test_an_unsupported_sort_key_is_422(api):
+    response = api.get("/api/v1/goals?sort=-password")
+    assert response.status_code == 422
+    error = error_of(response)
+    assert error["details"] == ["sort"]
+    assert "Unsupported sort key: password." in error["message"]
+
+
+def test_a_non_json_write_body_is_415(api):
+    response = api.post("/api/v1/notes", data="body=a note", content_type="text/plain")
+    assert response.status_code == 415
+    assert error_of(response)["code"] == "unsupported_media_type"
+    assert response["Content-Type"].startswith("application/json")
+
+
+def test_a_permission_denied_never_renders_html(api):
+    request = RequestFactory().get("/api/v1/goals")
+    response = A.api.on_exception(request, PermissionDenied("sentinel"))
+    assert response.status_code == 403
+    assert "sentinel" not in response.content.decode()
+    assert error_of(response)["code"] == "permission_denied"
+
+
+@pytest.mark.parametrize("status", [400, 403, 404, 405, 500])
+def test_a_django_page_under_the_prefix_becomes_json(status):
+    def page(request):
+        return HttpResponse("<html>sentinel</html>", status=status, content_type="text/html")
+
+    request = RequestFactory().get("/api/v1/goals")
+    response = ApiGuardMiddleware(page)(request)
+    assert response.status_code == status
+    assert response["Content-Type"].startswith("application/json")
+    assert b"sentinel" not in response.content
+    assert error_of(response)["code"] == A.STATUS_CODES[status][0]
+
+
+def test_a_html_404_keeps_its_allow_header():
+    def page(request):
+        response = HttpResponse("<html>no</html>", status=405, content_type="text/html")
+        response["Allow"] = "GET, HEAD"
+        return response
+
+    response = ApiGuardMiddleware(page)(RequestFactory().get("/api/v1/goals"))
+    assert response["Allow"] == "GET, HEAD"
+
+
+def test_a_transient_database_error_is_503_and_anything_else_is_500():
+    request = RequestFactory().get("/api/v1/goals")
+    transient = A.api.on_exception(request, OperationalError("database is locked"))
+    assert transient.status_code == 503
+    assert error_of(transient)["code"] == "service_unavailable"
+    broken = A.api.on_exception(request, OperationalError("no such table: records_goal"))
+    assert broken.status_code == 500
+    assert error_of(broken)["code"] == "internal_error"
+
+
+def test_the_liveness_probe_is_503_when_the_database_cannot_answer(db, monkeypatch):
+    def explode(*args, **kwargs):
+        raise OperationalError("database is locked")
+
+    monkeypatch.setattr(M.Person._default_manager, "values_list", explode)
+    response = Client().get("/api/v1/healthz")
+    assert response.status_code == 503
+    assert error_of(response)["code"] == "service_unavailable"
+
+
+def test_the_liveness_probe_is_anonymous_and_uncached(db):
+    response = Client().get("/api/v1/healthz")
+    assert response.status_code == 200
+    payload = body(response)
+    assert payload["status"] == "ok"
+    assert payload["contract_version"] == A.CONTRACT_VERSION
+    assert response["Cache-Control"] == "no-store"
+
+
+def test_generated_at_is_one_utc_format_everywhere(api, db):
+    stamp = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+    for url in ("/api/v1/notes", "/api/v1/person", "/api/v1/health"):
+        payload = body(api.get(url))
+        assert stamp.fullmatch(payload["generated_at"]), (url, payload["generated_at"])
+    assert stamp.fullmatch(body(Client().get("/api/v1/healthz"))["generated_at"])
+    assert stamp.fullmatch(body(Client().get("/api/v1/goals"))["generated_at"])
+
+
+def test_a_collection_carries_the_whole_page_block(api):
+    payload = body(api.get("/api/v1/notes"))
+    assert set(payload) == {
+        "items",
+        "count",
+        "next",
+        "previous",
+        "has_more",
+        "contract_version",
+        "generated_at",
+        "registry_version",
+    }
+
+
+def test_a_derived_collection_pages_the_same_way(api, course):
+    course().save()
+    payload = body(api.get("/api/v1/expected-doses?start=2026-11-02&end=2026-11-08&limit=2"))
+    assert payload["count"] == 7
+    assert payload["has_more"] is True
+    assert payload["next"].endswith("offset=2")
+    assert [slot["date"] for slot in payload["items"]] == ["2026-11-02", "2026-11-03"]
+
+
+def test_an_out_of_range_date_is_422_and_names_the_parameter(api):
+    response = api.get("/api/v1/notes?start=not-a-date")
+    assert response.status_code == 422
+    assert error_of(response)["details"] == ["start"]
+
+
+def test_a_window_is_still_bounded_to_1830_days(api):
+    start = date(2022, 1, 1)
+    refused = api.get(f"/api/v1/notes?start={start}&end={start + timedelta(days=1830)}")
+    assert refused.status_code == 422
+    error = error_of(refused)
+    assert error["details"] == ["end"]
+    assert "1830 days" in error["message"]
+
+
+def test_a_sort_key_that_is_not_a_column_is_refused(api):
+    assert api.get("/api/v1/memory?sort=recorded_at").status_code == 422
+    assert api.get("/api/v1/memory?sort=created_at").status_code == 200

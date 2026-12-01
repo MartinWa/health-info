@@ -2,19 +2,28 @@
 
 import json
 import logging
+import secrets
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
-from django.http import HttpResponse
+from django.middleware.locale import LocaleMiddleware
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
+from django.utils.translation import activate
 
 from records.models import Person
 
+from .api import api
+from .api.contract import API_PREFIX, STATUS_CODES, error_response, is_api_path
+
 API_BODY_LIMIT = 64 * 1024
+CONVERTED_STATUSES = (400, 403, 404, 405, 500)
 CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    "default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self'; "
+    "img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; "
+    "object-src 'none'"
 )
 request_log = logging.getLogger("records.request")
 
@@ -51,16 +60,58 @@ class ContentSecurityPolicyMiddleware:
     """The policy for every HTML answer, the two public documents included.
 
     The swagger page carries no executable inline script: its only inline block is a JSON data
-    block, which no policy executes, and the bootstrap loads from static.
+    block, which no policy executes, and the bootstrap loads from static. The one inline script
+    the app itself ships is the theme bootstrap in the page head, which has to run before the
+    first paint, so it is allowed by a per-response nonce and nothing else is.
     """
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        request.csp_nonce = secrets.token_urlsafe(16)
         response = self.get_response(request)
         if response.get("Content-Type", "").startswith(("text/html", "application/xhtml+xml")):
-            response["Content-Security-Policy"] = CSP
+            response["Content-Security-Policy"] = CSP.format(nonce=request.csp_nonce)
+        return response
+
+
+DEFAULT_LANGUAGE = "en"
+ENGLISH_ONLY_PREFIXES = ("/admin/", API_PREFIX)
+
+
+def is_english_only(path):
+    return any(
+        path == prefix.rstrip("/") or path.startswith(prefix) for prefix in ENGLISH_ONLY_PREFIXES
+    )
+
+
+def supported_language(code):
+    offered = {language for language, _ in settings.LANGUAGES}
+    return code if code in offered else DEFAULT_LANGUAGE
+
+
+class UiLocaleMiddleware(LocaleMiddleware):
+    """Serve the language the cookie names, and English for everything else.
+
+    The browser's Accept-Language header is ignored on purpose: a first visit is English, and
+    only the selector in the account menu changes the language. The admin and the JSON API stay
+    English whatever the cookie says.
+    """
+
+    def process_request(self, request):
+        if is_english_only(request.path):
+            language = DEFAULT_LANGUAGE
+        else:
+            language = supported_language(request.COOKIES.get(settings.LANGUAGE_COOKIE_NAME))
+        activate(language)
+        request.LANGUAGE_CODE = language
+
+    def process_response(self, request, response):
+        language = getattr(request, "LANGUAGE_CODE", DEFAULT_LANGUAGE)
+        response.headers.setdefault("Content-Language", language)
+        if not is_english_only(request.path):
+            patch_vary_headers(response, ("Cookie",))
         return response
 
 
@@ -79,57 +130,48 @@ class AccountTimezoneMiddleware:
         return self.get_response(request)
 
 
-def _error(status, code, message):
-    from records import api as A
-    from records import registries as R
+def _too_large():
+    return error_response(
+        413,
+        STATUS_CODES[413][0],
+        f"Request body must be {API_BODY_LIMIT // 1024} KiB or less.",
+    )
 
-    body = {
-        "error": {"code": code, "message": message, "details": []},
-        "contract_version": A.CONTRACT_VERSION,
-        "generated_at": timezone.now().isoformat(),
-        "registry_version": R.REGISTRY_VERSION,
-    }
-    return HttpResponse(json.dumps(body), status=status, content_type="application/json")
+
+def _converted(response):
+    """A page Django renders on its own must never answer under /api/v1."""
+    if response.get("Content-Type", "").startswith("application/json"):
+        return None
+    if 300 <= response.status_code < 400:
+        return error_response(404, *STATUS_CODES[404])
+    if response.status_code not in CONVERTED_STATUSES:
+        return None
+    code, message = STATUS_CODES[response.status_code]
+    converted = error_response(response.status_code, code, message)
+    if allow := response.get("Allow"):
+        converted["Allow"] = allow
+    return converted
 
 
 def _public_document_paths():
     """The docs and the spec are public documents: no auth, no data, no per-request change."""
-    from records.api import api
-
-    return {f"/api/v1{api.openapi_url}", f"/api/v1{api.docs_url}"}
+    root = API_PREFIX.rstrip("/")
+    return {f"{root}{api.openapi_url}", f"{root}{api.docs_url}"}
 
 
 class ApiGuardMiddleware:
-    """A 64 KiB body limit on /api/v1, no-store responses, and JSON 404/405 bodies.
-
-    Django's own DATA_UPLOAD_MAX_MEMORY_SIZE is the 20 MiB UI limit, so the router
-    enforces its own smaller one before the body is read.
-    """
+    """A 64 KiB body limit on /api/v1, no-store for a signed-in visitor, JSON for every failure."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        if not request.path.startswith("/api/"):
-            return self.get_response(request)
-        length = request.META.get("CONTENT_LENGTH") or ""
-        if length.isdigit() and int(length) > API_BODY_LIMIT:
-            return _error(413, "payload_too_large", "Request body must be 64 KiB or less.")
-        try:
+        if not is_api_path(request.path):
             response = self.get_response(request)
-        except RequestDataTooBig:
-            return _error(413, "payload_too_large", "Request body must be 64 KiB or less.")
-        if response.status_code in (404, 405) and not response.get("Content-Type", "").startswith(
-            "application/json"
-        ):
-            allowed = response.get("Allow")
-            response = _error(
-                response.status_code,
-                "not_found" if response.status_code == 404 else "method_not_allowed",
-                "Not found." if response.status_code == 404 else "Method not allowed.",
-            )
-            if allowed:
-                response["Allow"] = allowed
+            if request.user.is_authenticated:
+                response["Cache-Control"] = "no-store"
+            return response
+        response = self._api_response(request)
         # A Set-Cookie still lives in response.cookies until the response is rendered, so both
         # places have to be checked before the answer is allowed into a shared cache at all.
         carries_cookie = bool(response.cookies) or response.has_header("Set-Cookie")
@@ -144,3 +186,20 @@ class ApiGuardMiddleware:
         # that as well as on the token, or one visitor's answer is served to another.
         response["Vary"] = "Cookie, Authorization"
         return response
+
+    def _api_response(self, request):
+        length = request.META.get("CONTENT_LENGTH") or ""
+        size = int(length) if length.isdigit() else 0
+        if size > API_BODY_LIMIT:
+            return _too_large()
+        if (
+            size
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and not (request.content_type or "").startswith("application/json")
+        ):
+            return error_response(415, *STATUS_CODES[415])
+        try:
+            response = self.get_response(request)
+        except RequestDataTooBig:
+            return _too_large()
+        return _converted(response) or response

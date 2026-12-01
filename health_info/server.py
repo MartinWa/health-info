@@ -7,21 +7,33 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from waitress import serve
 
-from .settings.base import env_bool
+from .settings.base import trusted_proxy
+
+DEFAULT_PORT = 8000
+
+
+def listen_address():
+    """The address waitress binds; ``tools/healthcheck.py`` reads the same variable."""
+    port = os.environ.get("HEALTH_INFO_PORT", "").strip() or str(DEFAULT_PORT)
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        raise ImproperlyConfigured(f"HEALTH_INFO_PORT must be a port number, not {port!r}.")
+    return f"0.0.0.0:{port}"
 
 
 def server_options():
     options = {
-        "listen": "0.0.0.0:8000",
+        "listen": listen_address(),
         "threads": 2,
         "connection_limit": 20,
         "clear_untrusted_proxy_headers": True,
         "max_request_body_size": max(settings.DATA_UPLOAD_MAX_MEMORY_SIZE, 64 * 1024),
     }
-    if env_bool("HEALTH_INFO_TRUST_PROXY"):
-        # The operator's private network and header-replacing proxy establish trust.
+    proxy = trusted_proxy()
+    if proxy:
+        # Only the named peer may set the forwarding headers; waitress deletes them from
+        # every other client, including one that reaches a published port directly.
         options.update(
-            trusted_proxy="*",
+            trusted_proxy=proxy,
             trusted_proxy_count=1,
             trusted_proxy_headers={"x-forwarded-proto", "x-forwarded-for"},
         )

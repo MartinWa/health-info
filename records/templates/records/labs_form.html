@@ -1,10 +1,11 @@
 {% extends "records/base.html" %}
+{% load i18n %}
 {% block content %}
   <div class="page-head">
     <div>
-      <span class="card-eyebrow">Blood work</span>
+      <span class="card-eyebrow">{% translate "Blood work" %}</span>
       <h1>{{ title }}</h1>
-      <p class="subtitle">One panel, several analytes. Units and reference bounds prefill from the last panel with the same name.</p>
+      <p class="subtitle">{% translate "One panel, several analytes. Units and reference bounds prefill from the last panel with the same name." %}</p>
     </div>
   </div>
 
@@ -13,14 +14,7 @@
     {% if panel_form.non_field_errors %}
       <div class="errors" role="alert">{{ panel_form.non_field_errors }}</div>
     {% endif %}
-    {% for field in panel_form %}
-      <div class="field{% if field.errors %} invalid{% endif %}">
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
-        {% if field.errors %}<div class="errors" role="alert">{{ field.errors }}</div>{% endif %}
-      </div>
-    {% endfor %}
+    {% for field in panel_form %}{% include "records/_field.html" %}{% endfor %}
 
     {{ formset.management_form }}
     {% if formset.non_form_errors %}
@@ -28,23 +22,17 @@
     {% endif %}
     {% for form in formset %}
       <fieldset class="panel-row">
-        <legend>Result {{ forloop.counter }}</legend>
+        <legend>{% blocktranslate with number=forloop.counter %}Result {{ number }}{% endblocktranslate %}</legend>
         {% if form.non_field_errors %}
           <div class="errors" role="alert">{{ form.non_field_errors }}</div>
         {% endif %}
-        {% for field in form %}
-          <div class="field{% if field.errors %} invalid{% endif %}">
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
-            {% if field.errors %}<div class="errors" role="alert">{{ field.errors }}</div>{% endif %}
-          </div>
-        {% endfor %}
+        {% for field in form %}{% include "records/_field.html" %}{% endfor %}
       </fieldset>
     {% endfor %}
 
     <div class="actions">
-      <button class="button" type="submit">Save panel</button>
-      <a class="button quiet" href="{{ cancel_url }}">Cancel</a>
+      <button class="btn" type="submit" data-label-busy="{% translate "Saving…" %}">{% translate "Save panel" %}</button>
+      <a class="btn btn-ghost" href="{{ cancel_url }}">{% translate "Cancel" %}</a>
     </div>
   </form>
 

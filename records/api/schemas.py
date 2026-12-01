@@ -1,0 +1,771 @@
+"""Every request and response shape the API declares, one class per resource."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Any
+
+from ninja import Schema
+from pydantic import (
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    create_model,
+    field_validator,
+)
+
+from records import registries as R
+
+# A schema field named `date` would shadow the type inside the class body.
+Date = date
+
+# Pydantic v2 writes a Decimal as a JSON string; the contract says numbers, so responses
+# use `Number`. Input schemas use plain `Decimal`: dumping a request through the float
+# serialiser corrupts values like 88.1 before Django checks the scale.
+Number = Annotated[Decimal, PlainSerializer(lambda value: float(value), return_type=float)]
+
+
+class Envelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+
+
+class ErrorBody(Schema):
+    code: str
+    message: str
+    details: list[str] | None = None
+
+
+class ErrorOut(Envelope):
+    error: ErrorBody
+
+
+class LivenessOut(Envelope):
+    status: str
+
+
+class RecordOut(Schema):
+    id: int
+    source: str
+    reported_by: str
+    created_at: datetime
+    updated_at: datetime
+    warnings: list[str] = Field(default_factory=list)
+
+
+class Page[T](Schema):
+    items: list[T]
+    count: int
+    next: str | None
+    previous: str | None
+    has_more: bool
+    contract_version: str
+    generated_at: str
+    registry_version: int
+
+
+class LimitOut(Schema):
+    pattern: str
+    kind: str
+    exercise: str | None = None
+    note: str | None = None
+
+
+class GoalOut(RecordOut):
+    metric: str
+    direction: str
+    target: Number
+    target_high: Number | None = None
+    by: date | None = None
+    review_at: date | None = None
+    priority: int
+    status: str
+    baseline_value: Number | None = None
+    baseline_on: date | None = None
+    note: str
+
+
+class ProgramOut(RecordOut):
+    name: str
+    phase: str
+    started: date | None = None
+    ended: date | None = None
+    sessions_per_week: int | None = None
+    deload_every_weeks: int | None = None
+    progression: str
+    workout_types: list[str]
+
+
+class EventOut(RecordOut):
+    kind: str
+    start: date
+    end: date | None = None
+    note: str
+
+
+class ConditionOut(RecordOut):
+    name: str
+    code: str
+    since: date | None = None
+    since_precision: str
+    status: str
+    verification_status: str
+    severity: str
+    abatement: str
+    note: str
+    practitioner_id: int | None = None
+
+
+class InjuryOut(RecordOut):
+    area: str
+    side: str
+    since: date | None = None
+    since_precision: str
+    status: str
+    verification_status: str
+    mechanism: str
+    rehab: str
+    limits: list[LimitOut]
+
+
+class AllergyOut(RecordOut):
+    substance: str
+    type: str
+    reaction: str
+    severity: str
+    criticality: str
+    note: str
+
+
+class MedicationOut(RecordOut):
+    kind: str
+    substance: str
+    strength: Number | None = None
+    unit: str
+    route: str
+    schedule: dict[str, Any]
+    started: date | None = None
+    stopped: date | None = None
+    indication: str
+    practitioner_id: int | None = None
+    purpose_note: str
+
+
+class DoseOut(RecordOut):
+    medication_id: int
+    status: str
+    at: datetime
+    scheduled_for: datetime | None = None
+    dose: Number | None = None
+    reason: str
+
+
+class VaccinationOut(RecordOut):
+    vaccine: str
+    status: str
+    dose_number: int | None = None
+    lot: str
+    at: date | None = None
+    site: str
+
+
+class LabOut(RecordOut):
+    panel: str
+    analyte: str
+    value: Number | None = None
+    value_text: str | None = None
+    unit: str
+    ref_low: Number | None = None
+    ref_high: Number | None = None
+    fasting: bool | None = None
+    collected_at: datetime
+    lab_name: str
+
+
+class ComponentOut(Schema):
+    id: int
+    metric: str
+    value: Number | None = None
+    unit: str
+    posture: str
+    side: str
+    fasted: bool | None = None
+
+
+COMPONENT_ORDER = {code: index for index, code in enumerate(R.METRICS)}
+
+
+def component_rank(part) -> int:
+    """Registry position of a component, whether it arrives as a row or as a dumped dict."""
+    metric = part.get("metric") if isinstance(part, dict) else part.metric
+    return COMPONENT_ORDER.get(metric, len(COMPONENT_ORDER))
+
+
+class MeasurementOut(RecordOut):
+    metric: str
+    value: Number | None = None
+    unit: str
+    at: datetime
+    posture: str
+    side: str
+    fasted: bool | None = None
+    device: str
+    note: str
+    components: list[ComponentOut] = Field(default_factory=list)
+
+    @field_validator("components", mode="before")
+    @classmethod
+    def _components_in_registry_order(cls, components):
+        """Every component shares the panel's `at`, so the database order is arbitrary."""
+        return sorted(components or (), key=component_rank)
+
+
+class SymptomOut(RecordOut):
+    name: str
+    severity: int | None = None
+    interference: str
+    onset_at: datetime
+    resolved_at: datetime | None = None
+    body_area: str
+    side: str
+    trigger: str
+    note: str
+
+
+class CheckinOut(RecordOut):
+    at: datetime
+    energy: int | None = None
+    mood: int | None = None
+    hunger: int | None = None
+    soreness: int | None = None
+    sleep_quality: int | None = None
+    stress: int | None = None
+    note: str
+
+
+class NoteOut(RecordOut):
+    at: datetime
+    body: str
+    tags: list[str]
+
+
+class AppointmentOut(RecordOut):
+    at: datetime
+    practitioner_id: int | None = None
+    practitioner_name: str
+    specialty: str
+    place: str
+    reason: str
+    status: str
+    outcome_note: str
+
+
+class MemoryOut(RecordOut):
+    kind: str
+    subject: str
+    statement: str
+    observed_at: datetime
+    recorded_at: datetime
+    source_ref: str
+    importance: int
+    status: str
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
+    pinned: bool
+    locked: bool
+    due_at: datetime | None = None
+    tags: list[str]
+
+
+class PractitionerOut(RecordOut):
+    name: str
+    specialty: str
+    organisation: str
+    contact: str
+
+
+class PersonOut(Schema):
+    name: str
+    birth_date: date | None = None
+    birth_date_precision: str
+    sex_at_birth: str
+    gender: str
+    height_cm: Number | None = None
+    timezone: str
+    unit_system: str
+    locale: str
+    age_years: int | None = None
+
+
+class PersonEnvelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    person: PersonOut
+
+
+class EnvironmentOut(Schema):
+    country: str
+    region: str
+    urban_rural: str
+    gym_access: str
+    equipment: list[str]
+    work_pattern: str
+    work_load: str
+    cooks_for: int | None = None
+    cooking_facilities: str
+    tobacco: str
+    tobacco_amount: str
+    alcohol: str
+    alcohol_units: str
+    notes: str
+    state: str = "unknown"
+
+
+class EnvironmentEnvelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    environment: EnvironmentOut
+
+
+class ExpectedDoseOut(Schema):
+    medication_id: int
+    substance: str
+    strength: Number | None = None
+    unit: str
+    date: Date
+    scheduled_for: datetime
+
+
+class AdherenceOut(Schema):
+    expected: int
+    taken: int
+    skipped: int
+    unlogged: int
+    coverage: float | None = None
+    contract_version: str
+    generated_at: str
+    registry_version: int
+
+
+class SummaryAllergy(Schema):
+    substance: str
+    type: str
+    severity: str
+    criticality: str
+
+
+class SummaryLimit(Schema):
+    pattern: str
+    kind: str
+
+
+class SummaryInjury(Schema):
+    area: str
+    side: str
+    status: str
+    verification_status: str
+    limits: list[SummaryLimit]
+
+
+class SummaryCondition(Schema):
+    name: str
+    status: str
+    verification_status: str
+
+
+class AllergyBlock(Schema):
+    state: str
+    items: list[SummaryAllergy]
+
+
+class InjuryBlock(Schema):
+    state: str
+    items: list[SummaryInjury]
+
+
+class ConditionBlock(Schema):
+    state: str
+    items: list[SummaryCondition]
+
+
+class ConstraintsOut(Schema):
+    allergies: AllergyBlock
+    injuries: InjuryBlock
+    conditions: ConditionBlock
+
+
+class SummaryGoal(Schema):
+    metric: str
+    direction: str
+    target: Number
+    by: date | None = None
+    priority: int
+
+
+class SummaryProgram(Schema):
+    name: str
+    phase: str
+    sessions_per_week: int | None = None
+
+
+class SummaryPerson(Schema):
+    age_years: int | None = None
+    sex_at_birth: str
+    height_cm: Number | None = None
+    timezone: str
+
+
+class SummaryEnvironment(Schema):
+    gym_access: str
+    work_pattern: str
+
+
+class RegimenOut(Schema):
+    active_medications: int
+    indication_recorded: bool
+
+
+class Availability(Schema):
+    state: str
+    count: int
+    last_at: date | None = None
+
+
+class AvailabilityOut(Schema):
+    labs: Availability
+    measurements: Availability
+
+
+class SummaryMemory(Schema):
+    pinned: int
+    open_follow_ups: int
+
+
+class SummaryOut(Schema):
+    person: SummaryPerson
+    goals: list[SummaryGoal]
+    program: SummaryProgram | None = None
+    environment: SummaryEnvironment
+    constraints: ConstraintsOut
+    regimen: RegimenOut
+    availability: AvailabilityOut
+    missing: list[str]
+    memory: SummaryMemory
+
+
+class SummaryEnvelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    summary: SummaryOut
+
+
+class HealthOut(Schema):
+    status: str
+    version: str
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    today: date
+    counts: dict[str, int]
+
+
+def enveloped(schema):
+    """An item or write response: the resource fields plus the envelope keys."""
+    return create_model(f"{schema.__name__}Item", __base__=(schema, Envelope))
+
+
+GoalItem = enveloped(GoalOut)
+ProgramItem = enveloped(ProgramOut)
+EventItem = enveloped(EventOut)
+ConditionItem = enveloped(ConditionOut)
+InjuryItem = enveloped(InjuryOut)
+DoseItem = enveloped(DoseOut)
+MeasurementItem = enveloped(MeasurementOut)
+SymptomItem = enveloped(SymptomOut)
+CheckinItem = enveloped(CheckinOut)
+NoteItem = enveloped(NoteOut)
+AppointmentItem = enveloped(AppointmentOut)
+MemoryItem = enveloped(MemoryOut)
+
+
+class Strict(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+
+class GoalIn(Strict):
+    metric: str
+    direction: str
+    target: Decimal
+    target_high: Decimal | None = None
+    by: date | None = None
+    review_at: date | None = None
+    priority: int = 1
+    status: str = "active"
+    baseline_value: Decimal | None = None
+    baseline_on: date | None = None
+    note: str = ""
+
+
+class GoalPatch(Strict):
+    metric: str | None = None
+    direction: str | None = None
+    target: Decimal | None = None
+    target_high: Decimal | None = None
+    by: date | None = None
+    review_at: date | None = None
+    priority: int | None = None
+    status: str | None = None
+    baseline_value: Decimal | None = None
+    baseline_on: date | None = None
+    note: str | None = None
+
+
+class ProgramIn(Strict):
+    name: str
+    phase: str = ""
+    started: date | None = None
+    ended: date | None = None
+    sessions_per_week: int | None = None
+    deload_every_weeks: int | None = None
+    progression: str = ""
+    workout_types: list[str] = Field(default_factory=list)
+
+
+class ProgramPatch(Strict):
+    name: str | None = None
+    phase: str | None = None
+    started: date | None = None
+    ended: date | None = None
+    sessions_per_week: int | None = None
+    deload_every_weeks: int | None = None
+    progression: str | None = None
+    workout_types: list[str] | None = None
+
+
+class EventIn(Strict):
+    kind: str
+    start: date
+    end: date | None = None
+    note: str = ""
+
+
+class EventPatch(Strict):
+    kind: str | None = None
+    start: date | None = None
+    end: date | None = None
+    note: str | None = None
+
+
+class ConditionIn(Strict):
+    name: str
+    code: str = ""
+    since: date | None = None
+    since_precision: str = "day"
+    status: str = "active"
+    severity: str = ""
+    abatement: str = ""
+    note: str = ""
+    practitioner_id: int | None = None
+
+
+class ConditionPatch(Strict):
+    name: str | None = None
+    code: str | None = None
+    since: date | None = None
+    since_precision: str | None = None
+    status: str | None = None
+    severity: str | None = None
+    abatement: str | None = None
+    note: str | None = None
+    practitioner_id: int | None = None
+
+
+class InjuryIn(Strict):
+    area: str
+    side: str = "na"
+    since: date | None = None
+    since_precision: str = "day"
+    status: str = "active"
+    mechanism: str = ""
+    rehab: str = ""
+    limits: list[LimitOut] = Field(default_factory=list)
+
+
+class InjuryPatch(Strict):
+    area: str | None = None
+    side: str | None = None
+    since: date | None = None
+    since_precision: str | None = None
+    status: str | None = None
+    mechanism: str | None = None
+    rehab: str | None = None
+    limits: list[LimitOut] | None = None
+
+
+class DoseIn(Strict):
+    medication_id: int
+    status: str = "taken"
+    at: AwareDatetime
+    scheduled_for: AwareDatetime | None = None
+    dose: Decimal | None = None
+    reason: str = ""
+
+
+class DosePatch(Strict):
+    status: str | None = None
+    at: AwareDatetime | None = None
+    dose: Decimal | None = None
+    reason: str | None = None
+
+
+class ContextIn(Strict):
+    posture: str | None = None
+    side: str | None = None
+    fasted: bool | None = None
+
+
+class ComponentsIn(Strict):
+    systolic: int
+    diastolic: int
+
+
+class MeasurementIn(Strict):
+    metric: str
+    value: Decimal | None = None
+    unit: str | None = None
+    at: AwareDatetime | None = None
+    context: ContextIn = Field(default_factory=ContextIn)
+    device: str = ""
+    note: str = ""
+    components: ComponentsIn | None = None
+    pulse: int | None = None
+
+
+class MeasurementPatch(Strict):
+    value: Decimal | None = None
+    at: AwareDatetime | None = None
+    posture: str | None = None
+    side: str | None = None
+    fasted: bool | None = None
+    device: str | None = None
+    note: str | None = None
+
+
+class SymptomIn(Strict):
+    name: str
+    severity: int | None = None
+    interference: str = ""
+    onset_at: AwareDatetime | None = None
+    resolved_at: AwareDatetime | None = None
+    body_area: str = ""
+    side: str = "na"
+    trigger: str = ""
+    note: str = ""
+
+
+class SymptomPatch(Strict):
+    name: str | None = None
+    severity: int | None = None
+    interference: str | None = None
+    onset_at: AwareDatetime | None = None
+    resolved_at: AwareDatetime | None = None
+    body_area: str | None = None
+    side: str | None = None
+    trigger: str | None = None
+    note: str | None = None
+
+
+class CheckinIn(Strict):
+    at: AwareDatetime | None = None
+    energy: int | None = None
+    mood: int | None = None
+    hunger: int | None = None
+    soreness: int | None = None
+    sleep_quality: int | None = None
+    stress: int | None = None
+    note: str = ""
+
+
+class CheckinPatch(Strict):
+    at: AwareDatetime | None = None
+    energy: int | None = None
+    mood: int | None = None
+    hunger: int | None = None
+    soreness: int | None = None
+    sleep_quality: int | None = None
+    stress: int | None = None
+    note: str | None = None
+
+
+class NoteIn(Strict):
+    at: AwareDatetime | None = None
+    body: str
+    tags: list[str] = Field(default_factory=list)
+
+
+class NotePatch(Strict):
+    at: AwareDatetime | None = None
+    body: str | None = None
+    tags: list[str] | None = None
+
+
+class AppointmentIn(Strict):
+    at: AwareDatetime
+    practitioner_id: int | None = None
+    practitioner_name: str = ""
+    specialty: str = ""
+    place: str = ""
+    reason: str = ""
+    outcome_note: str = ""
+
+
+class AppointmentPatch(Strict):
+    at: AwareDatetime | None = None
+    practitioner_id: int | None = None
+    practitioner_name: str | None = None
+    specialty: str | None = None
+    place: str | None = None
+    reason: str | None = None
+    outcome_note: str | None = None
+
+
+class MemoryIn(Strict):
+    kind: str
+    subject: str
+    statement: str
+    observed_at: AwareDatetime
+    importance: int = 3
+    source_ref: str = ""
+    tags: list[str] = Field(default_factory=list)
+    pinned: bool = False
+    due_at: AwareDatetime | None = None
+    corrects_id: int | None = None
+
+
+class MemoryPatch(Strict):
+    statement: str | None = None
+    subject: str | None = None
+    tags: list[str] | None = None
+    pinned: bool | None = None
+    due_at: AwareDatetime | None = None
+
+
+class EnvironmentPatch(Strict):
+    country: str | None = None
+    region: str | None = None
+    urban_rural: str | None = None
+    gym_access: str | None = None
+    equipment: list[str] | None = None
+    work_pattern: str | None = None
+    work_load: str | None = None
+    cooks_for: int | None = None
+    cooking_facilities: str | None = None
+    tobacco: str | None = None
+    tobacco_amount: str | None = None
+    alcohol: str | None = None
+    alcohol_units: str | None = None
+    notes: str | None = None

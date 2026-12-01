@@ -1,7 +1,6 @@
 """API isolation, parameterised from the schema the app generates so no route can be missed."""
 
 import json
-from datetime import date
 
 import pytest
 from django.test import Client
@@ -38,7 +37,7 @@ def factories():
             user=user, name=f"{SENTINEL}-program"
         ),
         "/api/v1/events": lambda user: M.Event._default_manager.create(
-            user=user, kind="travel", start=date(2026, 11, 2)
+            user=user, kind="travel", start=timezone.localdate()
         ),
         "/api/v1/conditions": lambda user: M.Condition._default_manager.create(
             user=user, name=f"{SENTINEL}-condition"
@@ -97,7 +96,13 @@ ITEM_PATHS = {path: set(operations) for path, operations in SCHEMA["paths"].item
 SENT_VERBS = {"get", "patch", "delete"}
 
 DERIVED = {"/api/v1/expected-doses", "/api/v1/adherence"}
-SINGLETONS = {"/api/v1/person", "/api/v1/environment", "/api/v1/summary", "/api/v1/health"}
+SINGLETONS = {
+    "/api/v1/person",
+    "/api/v1/environment",
+    "/api/v1/summary",
+    "/api/v1/health",
+    "/api/v1/healthz",
+}
 COLLECTIONS = set(SCHEMA["paths"]) - ITEM_PATHS.keys() - SINGLETONS
 
 
@@ -151,11 +156,15 @@ def test_another_accounts_collection_is_empty(path, user, other_api):
     assert SENTINEL not in response.content.decode()
 
 
-def test_owner_scoping_query_parameters_are_ignored(user, other_api):
+def test_owner_scoping_query_parameters_are_refused(user, other_api):
+    """There is no owner parameter to send: the query string is checked, not silently ignored."""
     row = FACTORIES["/api/v1/notes"](user)
     for parameter in ("user_id", "owner", "account"):
-        payload = other_api.get(f"/api/v1/notes?{parameter}={row.user_id}").json()
-        assert payload["count"] == 0
+        response = other_api.get(f"/api/v1/notes?{parameter}={row.user_id}")
+        assert response.status_code == 422, parameter
+        error = response.json()["error"]
+        assert error["code"] == "validation_error"
+        assert error["details"] == [parameter]
 
 
 def test_body_ids_are_owner_scoped(user, other_api):
@@ -190,7 +199,7 @@ def test_body_ids_are_owner_scoped(user, other_api):
         assert response.status_code == 404, url
         error = response.json()["error"]
         assert error["code"] == "not_found"
-        assert error["details"][0]["path"] == path
+        assert error["details"] == [path]
 
 
 def test_another_accounts_token_still_reads_nothing(user, other_api):

@@ -1,4 +1,5 @@
 <div class="actions">
-  <button class="button" type="submit">{{ submit_label|default:"Save" }}</button>
-  {% if cancel_url %}<a class="button quiet" href="{{ cancel_url }}">Cancel</a>{% endif %}
+{% load i18n %}
+  <button class="btn" type="submit" data-label-busy="{% translate "Saving…" %}">{% translate "Save" as save_label %}{{ submit_label|default:save_label }}</button>
+  {% if cancel_url %}<a class="btn btn-ghost" href="{{ cancel_url }}">{% translate "Cancel" %}</a>{% endif %}
 </div>

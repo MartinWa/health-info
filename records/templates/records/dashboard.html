@@ -1,39 +1,43 @@
 {% extends "records/base.html" %}
+{% load formatting i18n %}
 {% block content %}
-  <div class="hero">
+  <div class="page-head">
     <div>
       <span class="card-eyebrow">{{ today|date:"l j F Y" }}</span>
       <h1>{{ greeting }}</h1>
-      <p class="subtitle">
-        {% if all_taken %}Everything logged for today.{% else %}Your medication and profile in one place.{% endif %}
-      </p>
     </div>
-    <div class="hero-actions">
-      <a class="button" href="{% url 'records:quick' %}">
+    <div class="page-actions">
+      <a class="btn" href="{% url 'records:quick' %}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Quick add
+        {% translate "Quick add" %}
       </a>
     </div>
   </div>
+
+  {% if all_taken %}
+    <p class="msg msg-success">{% translate "Everything logged for today." %}</p>
+  {% endif %}
+
+  {% include "records/_stats.html" %}
 
   {% if follow_ups or review_rows %}
     <section class="card alert-card span-12" aria-labelledby="attention-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">Attention</span>
-          <h2 id="attention-heading">Worth a look</h2>
+          <span class="card-eyebrow">{% translate "Attention" %}</span>
+          <h2 id="attention-heading">{% translate "Worth a look" %}</h2>
         </div>
       </div>
       <ul class="alert-list">
         {% for entry in follow_ups %}
-          <li><a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a> <span class="hint">· due {{ entry.due_at|date:"j M" }}</span></li>
+          <li><a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a> <span class="hint">· {% translate "due" %} <time datetime="{{ entry.due_at|date:'c' }}">{{ entry.due_at|isodate:"day" }}</time></span></li>
         {% endfor %}
         {% for row in review_rows %}
-          <li><a href="{{ row.url }}">{{ row.text }}</a> <span class="hint">· client-written, unconfirmed</span></li>
+          <li><a href="{{ row.url }}">{{ row.text }}</a> <span class="hint">· {% translate "client-written, unconfirmed" %}</span></li>
         {% endfor %}
       </ul>
       <div class="actions">
-        {% if review_rows %}<a class="button quiet small" href="{{ review_url }}">Review client writes</a>{% endif %}
+        {% if review_rows %}<a class="btn btn-ghost btn-sm" href="{{ review_url }}">{% translate "Review client writes" %}</a>{% endif %}
       </div>
     </section>
   {% endif %}
@@ -42,10 +46,10 @@
     <section class="card span-12" aria-labelledby="meds-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">Today</span>
-          <h2 id="meds-heading">Medication</h2>
+          <span class="card-eyebrow">{% translate "Today" %}</span>
+          <h2 id="meds-heading">{% translate "Medication" %}</h2>
         </div>
-        <a class="card-link" href="{% url 'records:regimen' %}">Regimen</a>
+        <a class="card-link" href="{% url 'records:regimen' %}">{% translate "Regimen" %}</a>
       </div>
 
       {% if dose_groups %}
@@ -53,7 +57,7 @@
           <div class="dose-group">
             <div class="dose-group-head">
               <h3>{{ group.label }}</h3>
-              <span class="dose-count">{{ group.taken }} of {{ group.total }} taken</span>
+              <span class="dose-count">{% blocktranslate with taken=group.taken|num total=group.total|num %}{{ taken }} of {{ total }} taken{% endblocktranslate %}</span>
             </div>
             <ul class="dose-list">
               {% for slot in group.rows %}{% include "records/_dose_row.html" %}{% endfor %}
@@ -63,25 +67,54 @@
         {% if all_taken %}
           <p class="all-done">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>
-            All doses logged. Nothing else to do today.
+            {% translate "All doses logged. Nothing else to do today." %}
           </p>
         {% endif %}
       {% else %}
-        <p class="empty">Nothing scheduled today. Add a course in the regimen to see doses here.</p>
+        <div class="empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/></svg>
+          <p>{% translate "Nothing scheduled today." %}</p>
+          <a class="btn" href="{% url 'records:regimen' %}">{% translate "Add a course in the regimen" %}</a>
+        </div>
       {% endif %}
 
       <div class="actions">
-        <a class="button quiet small" href="{% url 'records:quick_dose' %}">Log another dose</a>
+        <a class="btn btn-ghost btn-sm" href="{% url 'records:quick_dose' %}">{% translate "Log another dose" %}</a>
       </div>
     </section>
+
+    {% if chart %}
+      <section class="card span-7" aria-labelledby="weight-heading">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Measurements" %}</span>
+            <h2 id="weight-heading">{% translate "Weight" %}</h2>
+          </div>
+          <a class="card-link" href="{% url 'records:measurements_list' %}">{% translate "All" %}</a>
+        </div>
+        {% include "records/_trend_chart.html" %}
+      </section>
+    {% endif %}
+
+    {% if heatmap.expected %}
+      <section class="card span-5" aria-labelledby="adherence-heading">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Last 12 weeks" %}</span>
+            <h2 id="adherence-heading">{% translate "Adherence" %}</h2>
+          </div>
+        </div>
+        {% include "records/_heatmap.html" %}
+      </section>
+    {% endif %}
 
     <section class="card span-7" aria-labelledby="recent-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">History</span>
-          <h2 id="recent-heading">Recent activity</h2>
+          <span class="card-eyebrow">{% translate "History" %}</span>
+          <h2 id="recent-heading">{% translate "Recent activity" %}</h2>
         </div>
-        <a class="card-link" href="{% url 'records:timeline' %}">Timeline</a>
+        <a class="card-link" href="{% url 'records:timeline' %}">{% translate "Timeline" %}</a>
       </div>
       <ul class="activity-list">
         {% for item in recent %}
@@ -94,7 +127,7 @@
             <time class="activity-time" datetime="{{ item.at|date:'c' }}">{{ item.at|date:"j M H:i" }}</time>
           </li>
         {% empty %}
-          <li class="empty">Nothing logged yet.</li>
+          <li class="hint">{% translate "Nothing logged yet." %}</li>
         {% endfor %}
       </ul>
     </section>
@@ -102,10 +135,10 @@
     <section class="card span-5" aria-labelledby="record-heading">
       <div class="card-head">
         <div>
-          <span class="card-eyebrow">Health profile</span>
-          <h2 id="record-heading">Your record</h2>
+          <span class="card-eyebrow">{% translate "Health profile" %}</span>
+          <h2 id="record-heading">{% translate "Your record" %}</h2>
         </div>
-        <a class="card-link" href="{% url 'records:person' %}">Edit</a>
+        <a class="card-link" href="{% url 'records:person' %}">{% translate "Edit" %}</a>
       </div>
 
       <ul class="domain-list">
@@ -114,7 +147,7 @@
             <a class="domain-link" href="{{ line.url }}">
               <span class="domain-name">{{ line.label }}</span>
               <span class="state state-{{ line.state }}">
-                {% if line.state == "unknown" %}Not recorded{% elif line.state == "none" %}None{% else %}On file{% endif %}
+                {% if line.state == "unknown" %}{% translate "Not recorded" %}{% elif line.state == "none" %}{% translate "None" %}{% else %}{% translate "On file" %}{% endif %}
               </span>
               <span class="domain-summary">{{ line.summary }}</span>
               <span class="domain-action">{{ line.action }}</span>
@@ -123,15 +156,15 @@
         {% endfor %}
       </ul>
 
-      <details class="more-domains">
-        <summary>All {{ lines|length }} domains</summary>
+      <details class="more-domains" data-print-open>
+        <summary>{% blocktranslate with count=lines|length %}{{ count }} domains in all{% endblocktranslate %}</summary>
         <ul class="domain-list">
           {% for line in other_lines %}
             <li>
               <a class="domain-link" href="{{ line.url }}">
                 <span class="domain-name">{{ line.label }}</span>
                 <span class="state state-{{ line.state }}">
-                  {% if line.state == "unknown" %}Not recorded{% elif line.state == "none" %}None{% else %}On file{% endif %}
+                  {% if line.state == "unknown" %}{% translate "Not recorded" %}{% elif line.state == "none" %}{% translate "None" %}{% else %}{% translate "On file" %}{% endif %}
                 </span>
                 <span class="domain-summary">{{ line.summary }}</span>
                 <span class="domain-action">{{ line.action }}</span>
@@ -146,10 +179,10 @@
       <section class="card span-12" aria-labelledby="appointments-heading">
         <div class="card-head">
           <div>
-            <span class="card-eyebrow">Coming up</span>
-            <h2 id="appointments-heading">Appointments</h2>
+            <span class="card-eyebrow">{% translate "Coming up" %}</span>
+            <h2 id="appointments-heading">{% translate "Appointments" %}</h2>
           </div>
-          <a class="card-link" href="{% url 'records:appointments_list' %}">All</a>
+          <a class="card-link" href="{% url 'records:appointments_list' %}">{% translate "All" %}</a>
         </div>
         <ul class="activity-list">
           {% for appointment in appointments %}
@@ -159,7 +192,7 @@
                 <a href="{% url 'records:appointments_detail' appointment.pk %}">
                   {{ appointment.practitioner_name|default:appointment.place|default:"Appointment" }}
                 </a>
-                <span class="activity-kind">Appointment</span>
+                <span class="activity-kind">{% translate "Appointment" %}</span>
               </span>
               <time class="activity-time" datetime="{{ appointment.at|date:'c' }}">{{ appointment.at|date:"j M H:i" }}</time>
             </li>
