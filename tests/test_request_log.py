@@ -5,6 +5,8 @@ import logging
 import re
 
 import pytest
+from django.contrib.sessions.backends.db import SessionStore
+from django.db import DatabaseError
 from django.urls import reverse
 
 from health_info.settings.base import NeedsTraceback, NoQueryString
@@ -97,6 +99,23 @@ def test_a_view_that_raises_is_logged_as_a_500(caplog, logged_in, monkeypatch):
     assert len(lines) == 1
     assert lines[0].startswith(f"GET {reverse('records:dashboard')} 500 ")
     assert "sentinel-crash" not in response.content.decode()
+
+
+def test_a_broken_session_load_still_gets_the_branded_500_page(logged_in, monkeypatch):
+    """The handler answers without touching the session whose load just failed."""
+
+    def broken_load(self):
+        raise DatabaseError("sentinel-session-load")
+
+    monkeypatch.setattr(SessionStore, "load", broken_load)
+    logged_in.raise_request_exception = False
+
+    response = logged_in.get(reverse("records:dashboard"))
+
+    assert response.status_code == 500
+    page = response.content.decode()
+    assert "Something went wrong" in page
+    assert "Server Error (500)" not in page
 
 
 def test_the_log_filter_strips_a_query_string_from_a_record():

@@ -21,9 +21,8 @@ def not_found(request, exception):
 
 
 def server_error(request):
-    user = getattr(request, "user", None) or AnonymousUser()
-    context = {**app_info(request), "user": user}
-    return HttpResponse(render_to_string("500.html", context, request=request), status=500)
+    context = {**app_info(request), "user": AnonymousUser()}
+    return HttpResponse(render_to_string("500.html", context), status=500)
 
 
 handler404 = not_found
