@@ -106,7 +106,10 @@ docker compose -f compose.yaml -f compose.proxy-network.yaml up -d
 ```
 
 The app listens on `0.0.0.0:8000` inside the container and never publicly; TLS terminates
-in the proxy. `/healthz`, `/login`, `/logout`, `/password`, `/favicon.ico` and the API's own
+in the proxy. With `HEALTH_INFO_TRUST_PROXY=true` the container refuses to start until
+`HEALTH_INFO_TRUSTED_PROXY` names the proxy's own address — one literal IP, never a range
+or a hostname — and it must be set in `.env` before pulling or replacing the container.
+`/healthz`, `/login`, `/logout`, `/password`, `/favicon.ico` and the API's own
 `/api/v1/healthz`, `/api/v1/docs` and `/api/v1/openapi.json` are anonymous; every other route
 needs a session or a token. `/api/v1/healthz` probes the database, so a probe distinguishes a
 running process from one that cannot read its own data. `/data` holds `db.sqlite3` and must be a private, host-local filesystem.
@@ -150,9 +153,14 @@ pwsh -File tools/tag_release.ps1 -Push
 
 The tag triggers the release workflow, which builds `linux/amd64` and `linux/arm64`, runs
 `tools/check_production.py` against each image, audits them, publishes the multi-platform
-image to `ghcr.io/martinwa/health-info`, and creates the GitHub Release. There are no
-down-migrations; the "Backup and restore" section above says how to
-back up and restore.
+image to `ghcr.io/martinwa/health-info`, and creates the GitHub Release. A re-run that finds
+the version already published finishes only what a run that did not build the image can
+truthfully do — it re-checks each published platform image against the release commit via
+the revision label stamped at build time, keeps the original build's provenance instead of
+minting new provenance, and stops with instructions to delete the package version and
+re-run when the published image lacks its build's provenance. There are no down-migrations;
+the "Backup and restore" section above says how to back up and restore. An upgrade from
+0.2.0 needs `HEALTH_INFO_TRUSTED_PROXY` set before the replacement container starts.
 
 ## License
 
