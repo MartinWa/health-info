@@ -10,7 +10,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-image
+  # One run per version: the tag push and the release publication of the same tag would
+  # otherwise build the same version at the same time, and the second index to land would
+  # be the one pulling users get while the attestations describe the first run's platforms.
+  group: release-image-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -257,6 +260,28 @@ jobs:
           sbom-path: ${{ runner.temp }}/sbom-arm64.spdx.json
           push-to-registry: true
           create-storage-record: false
+      - name: Verify the published tag still resolves to this run's digest
+        # The attestations above name this run's index. If another run published the same
+        # version in between, the tag now points at a different index and those attestations
+        # would vouch for something nobody can pull, so stop before announcing a release.
+        if: ${{ steps.overwrite.outputs.skip != 'true' }}
+        shell: bash
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+          VERSION: ${{ steps.release.outputs.version }}
+          DIGEST: ${{ steps.overwrite.outputs.index_digest || steps.push.outputs.digest }}
+        run: |
+          if ! published_raw=$(docker buildx imagetools inspect "$IMAGE:$VERSION" \
+            --format '{{json .Manifest.Digest}}' 2> "$RUNNER_TEMP/published-error"); then
+            echo "::error::$IMAGE:$VERSION cannot be resolved after publication: $(cat "$RUNNER_TEMP/published-error")"
+            exit 1
+          fi
+          published=$(printf '%s' "$published_raw" | tr -d '"')
+          if [ "$published" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION resolves to $published, not the $DIGEST this run pushed and attested. Another run published this version; delete the tag and publish it again, or release a new version."
+            exit 1
+          fi
+          echo "Tag $VERSION still resolves to $DIGEST." >> "$GITHUB_STEP_SUMMARY"
       - name: Create or publish the GitHub Release
         id: github-release
         shell: bash
