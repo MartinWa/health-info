@@ -123,3 +123,20 @@ def test_lab_readings_in_two_units_stay_on_separate_series(user):
 
     assert chart["unit"] == "g/L"
     assert len(chart["dots"]) == 3
+
+
+def test_the_follow_up_card_counts_past_the_five_it_lists(user, logged_in):
+    for days_ago in range(1, 8):
+        M.MemoryEntry._default_manager.create(
+            user=user,
+            kind="follow_up",
+            subject="review",
+            statement=f"follow up {days_ago}",
+            observed_at=timezone.now() - timedelta(days=days_ago),
+            due_at=timezone.now() - timedelta(days=days_ago),
+        )
+
+    stats = logged_in.get(reverse("records:dashboard")).context["stats"]
+    card = next(stat for stat in stats if stat["label"] == "Follow-ups due")
+
+    assert card["value"] == "7"

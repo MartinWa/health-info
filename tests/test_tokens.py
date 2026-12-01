@@ -137,3 +137,12 @@ def test_the_delete_waits_for_the_row_to_be_confirmed(user, logged_in):
     assert f'?confirm={token.pk}"' in page
     assert delete_url not in page
     assert f'action="{delete_url}"' in confirmed
+
+
+def test_an_expired_token_is_not_counted_on_the_settings_page(user, logged_in):
+    M.ApiToken.issue(user, "expired", expires_at=timezone.now() - timedelta(seconds=1))
+    M.ApiToken.issue(user, "live")
+
+    response = logged_in.get(reverse("records:settings"))
+
+    assert response.context["tokens"] == 1

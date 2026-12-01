@@ -46,8 +46,8 @@
       <label for="kind">{% translate "Kind" %}</label>
       <select class="input" id="kind" name="kind">
         <option value="">{% translate "Any" %}</option>
-        {% for value in kinds %}
-          <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ value|capfirst }}</option>
+        {% for value, label in kinds %}
+          <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </div>

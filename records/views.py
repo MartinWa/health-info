@@ -742,8 +742,6 @@ def labs_list(request):
         .order_by("-collected_at", "panel")
     )
     page = Paginator(list(panels), 50).get_page(request.GET.get("page"))
-    params = request.GET.copy()
-    params.pop("page", None)
     return render(
         request,
         "records/labs_list.html",
@@ -751,7 +749,6 @@ def labs_list(request):
             "title": gettext_lazy("Labs"),
             "domain": "labs",
             "page_obj": page,
-            "pager_query": params.urlencode(),
             "panels": [
                 {
                     "panel": row["panel"],
@@ -965,9 +962,10 @@ def dashboard(request):
     lines = summary.domain_lines(user)
     groups = summary.dose_groups(slots)
     weight = summary.weight_chart(user)
-    follow_ups = M.MemoryEntry._default_manager.filter(
+    follow_up_query = M.MemoryEntry._default_manager.filter(
         user=user, kind="follow_up", status="active", due_at__lte=timezone.now()
-    ).order_by("due_at")[:5]
+    )
+    follow_ups = follow_up_query.order_by("due_at")[:5]
     profile = {"identity", "environment", "conditions", "allergies", "medications"}
     context = {
         "title": gettext_lazy("Today"),
@@ -984,7 +982,7 @@ def dashboard(request):
         "slots": slots,
         "dose_groups": groups,
         "stats": _dashboard_stats(
-            summary.dose_progress(groups), weight, summary.next_dose(slots), len(follow_ups)
+            summary.dose_progress(groups), weight, summary.next_dose(slots), follow_up_query.count()
         ),
         "chart": weight,
         "heatmap": summary.adherence_weeks(user),
@@ -1280,9 +1278,7 @@ def timeline(request):
 
 def _paged(request, queryset, per_page=50, **context):
     page = Paginator(queryset, per_page).get_page(request.GET.get("page"))
-    params = request.GET.copy()
-    params.pop("page", None)
-    context.update(entries=page.object_list, page_obj=page, pager_query=params.urlencode())
+    context.update(entries=page.object_list, page_obj=page)
     return context
 
 
@@ -1308,7 +1304,7 @@ def memory_list(request):
         query,
         title=gettext("Memory"),
         statuses=R.MEMORY_STATUS,
-        kinds=R.MEMORY_KIND,
+        kinds=M.MemoryEntry._meta.get_field("kind").choices,
         filters={"status": status, "kind": kind, "subject": subject, "q": search},
         subjects=M.MemoryEntry._default_manager.filter(user=request.user)
         .values_list("subject", flat=True)
@@ -1670,9 +1666,9 @@ def settings_page(request):
         {
             "title": gettext_lazy("Settings"),
             "person": person,
-            "tokens": M.ApiToken._default_manager.filter(
-                user=user, revoked_at__isnull=True
-            ).count(),
+            "tokens": M.ApiToken._default_manager.filter(user=user, revoked_at__isnull=True)
+            .exclude(expires_at__lte=timezone.now())
+            .count(),
             "version": settings.APP_VERSION,
         },
     )
