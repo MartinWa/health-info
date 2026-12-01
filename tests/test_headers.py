@@ -125,3 +125,16 @@ def test_a_preflight_is_not_answered_with_cors_permission(logged_in):
         assert not [
             name for name in response.headers if name.lower().startswith("access-control-")
         ], url
+
+
+def test_a_signed_in_page_is_never_left_in_a_cache(logged_in):
+    response = logged_in.get(reverse("records:dashboard"))
+
+    assert response["Cache-Control"] == "no-store"
+
+
+def test_an_anonymous_page_is_not_marked_no_store(client):
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert "Cache-Control" not in response

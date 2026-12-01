@@ -29,7 +29,6 @@ SORT_KEYS = (
     "importance",
     "kind",
     "observed_at",
-    "recorded_at",
     "status",
 )
 SORT_QUERY = sort_query(SORT_KEYS, "id")

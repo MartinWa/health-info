@@ -142,6 +142,8 @@ def _converted(response):
     """A page Django renders on its own must never answer under /api/v1."""
     if response.get("Content-Type", "").startswith("application/json"):
         return None
+    if 300 <= response.status_code < 400:
+        return error_response(404, *STATUS_CODES[404])
     if response.status_code not in CONVERTED_STATUSES:
         return None
     code, message = STATUS_CODES[response.status_code]
@@ -158,14 +160,17 @@ def _public_document_paths():
 
 
 class ApiGuardMiddleware:
-    """A 64 KiB body limit on /api/v1, no-store responses, and JSON for every failure."""
+    """A 64 KiB body limit on /api/v1, no-store for a signed-in visitor, JSON for every failure."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         if not is_api_path(request.path):
-            return self.get_response(request)
+            response = self.get_response(request)
+            if request.user.is_authenticated:
+                response["Cache-Control"] = "no-store"
+            return response
         response = self._api_response(request)
         # A Set-Cookie still lives in response.cookies until the response is rendered, so both
         # places have to be checked before the answer is allowed into a shared cache at all.

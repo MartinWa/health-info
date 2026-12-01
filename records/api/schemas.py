@@ -5,7 +5,14 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from ninja import Schema
-from pydantic import ConfigDict, Field, PlainSerializer, create_model, field_validator
+from pydantic import (
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    create_model,
+    field_validator,
+)
 
 from records import registries as R
 
@@ -602,15 +609,15 @@ class InjuryPatch(Strict):
 class DoseIn(Strict):
     medication_id: int
     status: str = "taken"
-    at: datetime
-    scheduled_for: datetime | None = None
+    at: AwareDatetime
+    scheduled_for: AwareDatetime | None = None
     dose: Decimal | None = None
     reason: str = ""
 
 
 class DosePatch(Strict):
     status: str | None = None
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     dose: Decimal | None = None
     reason: str | None = None
 
@@ -630,7 +637,7 @@ class MeasurementIn(Strict):
     metric: str
     value: Decimal | None = None
     unit: str | None = None
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     context: ContextIn = Field(default_factory=ContextIn)
     device: str = ""
     note: str = ""
@@ -640,7 +647,7 @@ class MeasurementIn(Strict):
 
 class MeasurementPatch(Strict):
     value: Decimal | None = None
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     posture: str | None = None
     side: str | None = None
     fasted: bool | None = None
@@ -652,8 +659,8 @@ class SymptomIn(Strict):
     name: str
     severity: int | None = None
     interference: str = ""
-    onset_at: datetime | None = None
-    resolved_at: datetime | None = None
+    onset_at: AwareDatetime | None = None
+    resolved_at: AwareDatetime | None = None
     body_area: str = ""
     side: str = "na"
     trigger: str = ""
@@ -664,8 +671,8 @@ class SymptomPatch(Strict):
     name: str | None = None
     severity: int | None = None
     interference: str | None = None
-    onset_at: datetime | None = None
-    resolved_at: datetime | None = None
+    onset_at: AwareDatetime | None = None
+    resolved_at: AwareDatetime | None = None
     body_area: str | None = None
     side: str | None = None
     trigger: str | None = None
@@ -673,7 +680,7 @@ class SymptomPatch(Strict):
 
 
 class CheckinIn(Strict):
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     energy: int | None = None
     mood: int | None = None
     hunger: int | None = None
@@ -684,7 +691,7 @@ class CheckinIn(Strict):
 
 
 class CheckinPatch(Strict):
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     energy: int | None = None
     mood: int | None = None
     hunger: int | None = None
@@ -695,19 +702,19 @@ class CheckinPatch(Strict):
 
 
 class NoteIn(Strict):
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     body: str
     tags: list[str] = Field(default_factory=list)
 
 
 class NotePatch(Strict):
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     body: str | None = None
     tags: list[str] | None = None
 
 
 class AppointmentIn(Strict):
-    at: datetime
+    at: AwareDatetime
     practitioner_id: int | None = None
     practitioner_name: str = ""
     specialty: str = ""
@@ -717,7 +724,7 @@ class AppointmentIn(Strict):
 
 
 class AppointmentPatch(Strict):
-    at: datetime | None = None
+    at: AwareDatetime | None = None
     practitioner_id: int | None = None
     practitioner_name: str | None = None
     specialty: str | None = None
@@ -730,12 +737,12 @@ class MemoryIn(Strict):
     kind: str
     subject: str
     statement: str
-    observed_at: datetime
+    observed_at: AwareDatetime
     importance: int = 3
     source_ref: str = ""
     tags: list[str] = Field(default_factory=list)
     pinned: bool = False
-    due_at: datetime | None = None
+    due_at: AwareDatetime | None = None
     corrects_id: int | None = None
 
 
@@ -744,7 +751,7 @@ class MemoryPatch(Strict):
     subject: str | None = None
     tags: list[str] | None = None
     pinned: bool | None = None
-    due_at: datetime | None = None
+    due_at: AwareDatetime | None = None
 
 
 class EnvironmentPatch(Strict):

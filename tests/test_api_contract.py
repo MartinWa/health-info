@@ -301,3 +301,8 @@ def test_a_window_is_still_bounded_to_1830_days(api):
     error = error_of(refused)
     assert error["details"] == ["end"]
     assert "1830 days" in error["message"]
+
+
+def test_a_sort_key_that_is_not_a_column_is_refused(api):
+    assert api.get("/api/v1/memory?sort=recorded_at").status_code == 422
+    assert api.get("/api/v1/memory?sort=created_at").status_code == 200

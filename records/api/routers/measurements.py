@@ -133,7 +133,7 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         warnings += warnings_for(R.METRICS["pulse"], payload.pulse, "pulse")
 
     user, name = user_of(request), request.auth.name
-    panel = M.Measurement._default_manager.create(
+    panel = M.Measurement(
         user=user,
         source=M.Source.CLIENT,
         reported_by=name,
@@ -144,6 +144,8 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         posture=context.get("posture") or "",
         side=context.get("side") or "",
     )
+    validate_fields(panel)
+    panel.save()
     for code, value in readings.items():
         metric = R.METRICS[code]
         M.Measurement._default_manager.create(
@@ -213,6 +215,10 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
             if "at" in data:
                 obj.components.update(at=obj.at)
         else:
+            _check_context(
+                R.resolve_metric(obj.metric),
+                {name: data[name] for name in ("posture", "side", "fasted") if name in data},
+            )
             if data.get("value") is not None:
                 warnings = warnings_for(R.resolve_metric(obj.metric), data["value"], "value")
             for field, value in data.items():

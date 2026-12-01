@@ -12,7 +12,6 @@ from records import schedule as S
 from .contract import envelope, from_status, invalid, invalid_field
 from .core import api
 from .params import build_page, sorted_queryset, validate_pagination, validate_window
-from .schemas import component_rank
 
 
 def user_of(request: HttpRequest):
@@ -173,8 +172,3 @@ def practitioner_for(request, practitioner_id):
 def apply_practitioner(request, obj, data):
     if "practitioner_id" in data:
         obj.practitioner = practitioner_for(request, data.pop("practitioner_id"))
-
-
-def ordered_components(panel):
-    """A panel's components in registry order, whatever order the rows arrive in."""
-    return sorted(panel.components.all(), key=component_rank)

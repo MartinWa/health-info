@@ -1,7 +1,6 @@
 """API isolation, parameterised from the schema the app generates so no route can be missed."""
 
 import json
-from datetime import date
 
 import pytest
 from django.test import Client
@@ -38,7 +37,7 @@ def factories():
             user=user, name=f"{SENTINEL}-program"
         ),
         "/api/v1/events": lambda user: M.Event._default_manager.create(
-            user=user, kind="travel", start=date(2026, 11, 2)
+            user=user, kind="travel", start=timezone.localdate()
         ),
         "/api/v1/conditions": lambda user: M.Condition._default_manager.create(
             user=user, name=f"{SENTINEL}-condition"

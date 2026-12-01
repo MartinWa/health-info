@@ -1,5 +1,6 @@
 """Doses, the expected slots they answer, and the adherence those two imply."""
 
+from django.db import transaction
 from django.http import HttpResponse
 from ninja import Router
 
@@ -58,6 +59,7 @@ def list_doses(
 
 
 @router.post("/doses", response={200: DoseItem, 201: DoseItem}, summary="Log a dose")
+@transaction.atomic
 def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     medication = fetch(M.Medication, request, data.pop("medication_id"), path="medication_id")

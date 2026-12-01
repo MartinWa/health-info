@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from django.db import connection
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.test import Client, RequestFactory
 from django.utils import timezone
 
@@ -801,3 +801,57 @@ def test_a_forced_error_inside_a_route_leaks_no_traceback(api, patch_render):
     assert b"Traceback" not in response.content
     assert "sentinel-traceback" not in response.content.decode()
     assert response["Content-Type"].startswith("application/json")
+
+
+def test_a_blood_pressure_panel_is_validated_before_it_is_stored(api):
+    response = post(
+        api,
+        "/api/v1/measurements",
+        {
+            "metric": "blood_pressure",
+            "components": {"systolic": 120, "diastolic": 80},
+            "note": "x" * 201,
+        },
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["note"]
+    assert not M.Measurement._default_manager.filter(metric="blood_pressure").exists()
+
+
+def test_a_write_without_a_timezone_is_refused(api):
+    response = post(
+        api,
+        "/api/v1/measurements",
+        {"metric": "body_weight", "value": 80, "at": "2026-11-24T08:00:00"},
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["at"]
+
+
+def test_a_context_the_metric_does_not_take_is_refused_on_edit_too(api):
+    created = post(api, "/api/v1/measurements", {"metric": "pulse", "value": 60}).json()
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"posture": "sitting"})
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["context.posture"]
+
+
+def test_a_method_the_route_does_not_declare_answers_405_with_allow(api):
+    response = api.delete("/api/v1/goals")
+
+    assert response.status_code == 405
+    assert body(response)["error"]["code"] == "method_not_allowed"
+    assert {"GET", "POST"} <= {part.strip() for part in response["Allow"].split(",")}
+
+
+def test_a_redirect_inside_the_api_is_answered_in_the_envelope():
+    def respond(request):
+        return HttpResponseRedirect("/api/v1/goals")
+
+    request = RequestFactory().get("/api/v1/goals")
+    response = ApiGuardMiddleware(respond)(request)
+
+    assert response.status_code == 404
+    assert json.loads(response.content)["error"]["code"] == "not_found"
