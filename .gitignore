@@ -1,6 +1,6 @@
 .data/
 data/
-reference/
+planning/
 
 .env
 .env.*

@@ -1685,7 +1685,7 @@ def audit_log(request):
     return render(request, "records/audit.html", context)
 
 
-# --- Export, purge, search and llms.txt -----------------------------------------------
+# --- Export, purge and search ---------------------------------------------------------
 
 # Tokens hold credential material and the audit trail holds no records, so neither is
 # exported or purged with the health data.
@@ -1865,20 +1865,6 @@ def search(request):
             "back": back,
             "all_url": search_url + "?" + urlencode({"q": query}) if kind else "",
         },
-    )
-
-
-@login_required
-def llms_txt(request):
-    return render(
-        request,
-        "records/llms.txt",
-        {
-            "base_url": request.build_absolute_uri("/api/v1"),
-            "app_version": settings.APP_VERSION,
-            "registry_version": R.REGISTRY_VERSION,
-        },
-        content_type="text/plain; charset=utf-8",
     )
 
 

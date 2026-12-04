@@ -743,9 +743,6 @@ msgstr "aktiv"
 msgid "expired"
 msgstr "utgången"
 
-msgid "llms.txt (API guide for a model)"
-msgstr "llms.txt (API-guide för en modell)"
-
 msgid "ongoing"
 msgstr "pågående"
 

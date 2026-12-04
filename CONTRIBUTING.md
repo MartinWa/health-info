@@ -30,7 +30,7 @@ issue first.
 - Keep fixtures, screenshots and examples wholly synthetic. Never commit personal
   health data, records, CSVs, databases, backups, secrets or `.env` files;
   [SECURITY.md](SECURITY.md) says what counts as personal data.
-- `reference/` is private and never committed. Keep its contents out of the tree and
+- `planning/` is private and never committed. Keep its contents out of the tree and
   out of a patch.
 - New behaviour needs a test, and code stays free of comments unless a change
   explicitly requires them.

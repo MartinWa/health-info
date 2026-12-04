@@ -5,7 +5,7 @@ Instructions for automated agents working in this repository.
 ## Ground rules
 
 - `README.md` is the source of truth for behavior. Keep it in sync with any change.
-- `reference/` is private and gitignored: never commit or copy its contents out.
+- `planning/` is private and gitignored: never commit or copy its contents out.
 - Never commit health records, CSV, database, backup, `.env` or token files. Every
   fixture, screenshot and example is wholly synthetic; redacting real data is not enough.
   `python tools/check_no_private_data.py` enforces the file-name and content rules on the

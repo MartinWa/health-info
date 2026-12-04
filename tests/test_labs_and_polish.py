@@ -1,4 +1,4 @@
-"""Labs panels, export, purge, search and llms.txt."""
+"""Labs panels, export, purge and search."""
 
 import io
 import json
@@ -337,21 +337,11 @@ def test_search_without_a_hit_renders(query, logged_in):
     assert response.context["results"] == []
 
 
-def test_llms_txt_is_plain_text_for_a_signed_in_account(logged_in, user):
-    response = logged_in.get(reverse("records:llms"))
-    assert response.status_code == 200
-    assert response["Content-Type"] == "text/plain; charset=utf-8"
-    body = response.content.decode()
-    assert "/api/v1" in body
-    assert "Bearer" in body
-
-
 def test_the_new_screens_need_a_session(client):
     for name in ("records:labs_list", "records:labs_new", "records:export", "records:purge"):
         response = client.get(reverse(name))
         assert response.status_code == 302
         assert response["Location"].startswith("/login/")
-    assert client.get(reverse("records:llms")).status_code == 302
 
 
 def test_the_dashboard_lab_line_links_to_labs(user, logged_in):

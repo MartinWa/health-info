@@ -35,6 +35,7 @@ def test_a_value_too_short_to_be_a_key_is_not_a_secret():
         "records/health.sqlite3-wal",
         "notes.xlsx",
         ".env.local",
+        "planning/notes.md",
     ],
 )
 def test_an_export_or_a_key_file_is_refused_by_name(path):

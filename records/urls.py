@@ -49,7 +49,6 @@ urlpatterns = [
     path("export", V.export_data, name="export"),
     path("purge", V.purge, name="purge"),
     path("search", V.search, name="search"),
-    path("llms.txt", V.llms_txt, name="llms"),
 ]
 
 urlpatterns += [

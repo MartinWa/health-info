@@ -1,4 +1,5 @@
-"""Liveness for a load balancer, and the version and row counts for the token's account."""
+"""Liveness for a load balancer, the version and row counts for the token's account, and the
+metric vocabulary a client writes against."""
 
 import logging
 
@@ -7,11 +8,12 @@ from django.utils import timezone
 from ninja import Router
 
 from records import models as M
+from records import registries as R
 
 from ..contract import envelope, from_status
 from ..params import NO_VALUE, NoQuery
 from ..queries import user_of
-from ..schemas import HealthOut, LivenessOut
+from ..schemas import HealthOut, LivenessOut, MetricsOut
 
 logger = logging.getLogger("django")
 
@@ -44,3 +46,22 @@ def health(request, query: NoQuery = NO_VALUE):
         "today": timezone.localdate(),
         "counts": counts,
     }
+
+
+@router.get("/metrics", response=MetricsOut, summary="Metric vocabulary")
+def metrics(request, query: NoQuery = NO_VALUE):
+    vocabulary = [
+        {
+            "code": metric.code,
+            "display": metric.display,
+            "unit": metric.unit,
+            "digits": metric.digits,
+            "plausible": metric.plausible,
+            "hard": metric.hard,
+            "use": sorted(metric.use),
+            "contexts": list(metric.contexts),
+            "paired": metric.paired,
+        }
+        for metric in sorted(R.METRICS.values(), key=lambda metric: metric.code)
+    ]
+    return {**envelope(), "count": len(vocabulary), "metrics": vocabulary}
