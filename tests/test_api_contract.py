@@ -12,6 +12,7 @@ from django.test import Client, RequestFactory
 
 from records import api as A
 from records import models as M
+from records import registries as R
 from records.middleware import ApiGuardMiddleware
 
 SCHEMA = A.api.get_openapi_schema()
@@ -113,7 +114,8 @@ def test_a_misspelled_filter_is_not_silently_ignored(api):
 
 
 @pytest.mark.parametrize(
-    "url", ["/api/v1/person", "/api/v1/summary", "/api/v1/health", "/api/v1/goals/1"]
+    "url",
+    ["/api/v1/person", "/api/v1/summary", "/api/v1/health", "/api/v1/metrics", "/api/v1/goals/1"],
 )
 def test_a_route_that_takes_no_parameters_refuses_the_query_string(api, url):
     response = api.get(f"{url}?limit=5")
@@ -254,6 +256,21 @@ def test_the_liveness_probe_is_anonymous_and_uncached(db):
     assert payload["status"] == "ok"
     assert payload["contract_version"] == A.CONTRACT_VERSION
     assert response["Cache-Control"] == "no-store"
+
+
+def test_the_metric_vocabulary_is_published_in_code_order(api):
+    payload = body(api.get("/api/v1/metrics"))
+    codes = [metric["code"] for metric in payload["metrics"]]
+    assert codes == sorted(R.METRICS)
+    assert payload["count"] == len(codes) == 8
+    assert payload["registry_version"] == R.REGISTRY_VERSION
+    vocabulary = {metric["code"]: metric for metric in payload["metrics"]}
+    assert vocabulary["blood_pressure"]["use"] == ["panel"]
+    assert vocabulary["blood_pressure"]["unit"] == ""
+    assert vocabulary["blood_pressure"]["contexts"] == ["posture", "side"]
+    assert vocabulary["body_weight"]["use"] == ["goal", "log"]
+    assert vocabulary["body_weight"]["contexts"] == ["fasted"]
+    assert vocabulary["body_fat_pct"]["hard"] == [0.5, 85]
 
 
 def test_generated_at_is_one_utc_format_everywhere(api, db):

@@ -328,7 +328,16 @@ METRICS = {
             "health-info",
             contexts=("fasted",),
         ),
-        _metric("blood_pressure", "", 0, None, None, ("panel",), "health-info"),
+        _metric(
+            "blood_pressure",
+            "",
+            0,
+            None,
+            None,
+            ("panel",),
+            "health-info",
+            contexts=("posture", "side"),
+        ),
         _metric(
             "systolic_bp",
             "mm[Hg]",

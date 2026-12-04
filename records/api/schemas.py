@@ -473,6 +473,26 @@ class HealthOut(Schema):
     counts: dict[str, int]
 
 
+class MetricOut(Schema):
+    code: str
+    display: str
+    unit: str
+    digits: int
+    plausible: tuple[int | float, int | float] | None = None
+    hard: tuple[int | float, int | float] | None = None
+    use: list[str]
+    contexts: list[str]
+    paired: str | None = None
+
+
+class MetricsOut(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    count: int
+    metrics: list[MetricOut]
+
+
 def enveloped(schema):
     """An item or write response: the resource fields plus the envelope keys."""
     return create_model(f"{schema.__name__}Item", __base__=(schema, Envelope))

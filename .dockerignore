@@ -2,6 +2,7 @@
 .gitignore
 .gitattributes
 reference/
+planning/
 .env
 .env.*
 !.env.example

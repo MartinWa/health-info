@@ -17,10 +17,11 @@ Wearables; this service joins by date.
   API tokens, settings and audit.
 - JSON API at `/api/v1`: bearer tokens from `/tokens`, one success envelope, page blocks,
   owner-scoped ids (`404`, never `403`), the write rules, `/summary`,
-  `/expected-doses`, `/adherence`, `/health`, plus public `/docs` (Swagger) and
-  `/openapi.json`. The schema is generated from the routes and served at
-  `/api/v1/openapi.json` and `/api/v1/docs`, and documents every error response. The
-  contract in prose — codes, paging, parameters and sort keys — is [docs/api.md](docs/api.md).
+  `/expected-doses`, `/adherence`, `/health`, `/metrics` and the metric vocabulary a client
+  writes against, plus public `/docs` (Swagger) and `/openapi.json`. The schema is generated
+  from the routes and served at `/api/v1/openapi.json` and `/api/v1/docs`, and documents
+  every error response. The contract in prose — codes, paging, parameters and sort keys — is
+  [docs/api.md](docs/api.md).
 - Labs: `/labs` lists panels, `/labs/new` adds one panel's analytes in a single form and
   pre-fills analytes, units and reference bounds from the last panel with the same name.
 - Polish: `/export` (zip of the account's JSON), `/purge`, `/search` and `/llms.txt`.

@@ -117,6 +117,7 @@ converted into the error body, so a client never has to parse HTML.
 | --- | --- | --- |
 | `GET /api/v1/healthz` | none | `status: "ok"`; anonymous liveness, queries the database and answers `503` when it cannot |
 | `GET /api/v1/health` | none | the app version, the account's local `today` and per-domain row counts |
+| `GET /api/v1/metrics` | none | the metric vocabulary: every code with its `display`, `unit`, `digits`, `plausible` and `hard` range, `use`, `contexts` and `paired`; not a paged collection |
 | `GET /api/v1/person` | none | the person this account describes |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
 | `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, memory |
@@ -132,6 +133,14 @@ Five collections are **read-only** in the API and writable only in the UI: `alle
 `medications`, `labs`, `vaccinations`, `practitioners`. They list but expose no item route,
 so a client that needs one row pages the collection.
 
+`GET /api/v1/metrics` is the one machine-readable place the metric codes are published,
+sorted by `code`, and `use` says where each one belongs: `log` is a measurement, `goal` can
+carry a goal, and a `panel` code is the `blood_pressure` panel rather than a single value.
+The route lists canonical codes; the write endpoints also accept the registry's short
+aliases (`weight`, `bp`, `hr`). A code the registry does not know is a `422` naming
+`metric`, and so is logging one whose `use` has no `log` — except the panel, which is
+accepted when it carries `systolic` and `diastolic`.
+
 Every `{id}` route takes no parameters, and a row that belongs to another account is a
 `404`, never a `403`.
 
@@ -146,7 +155,7 @@ Every `{id}` route takes no parameters, and a row that belongs to another accoun
 | `end` | today, in the account's zone | `YYYY-MM-DD`, inclusive |
 | `medication_id` | none | one course; another owner's id is a `404` |
 
-The routes with no parameters listed above (`/healthz`, `/health`, `/person`,
+The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/person`,
 `/environment`, `/summary`, `/adherence`, and every `/{id}` other than the two derived
 ones) reject **any** query parameter with a `422` rather than ignoring it. Repeating a
 parameter — `?limit=1&limit=2` — is the same `422`, so a client cannot send two answers to
