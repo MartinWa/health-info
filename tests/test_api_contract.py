@@ -271,6 +271,10 @@ def test_the_metric_vocabulary_is_published_in_code_order(api):
     assert vocabulary["body_weight"]["use"] == ["goal", "log"]
     assert vocabulary["body_weight"]["contexts"] == ["fasted"]
     assert vocabulary["body_fat_pct"]["hard"] == [0.5, 85]
+    assert vocabulary["systolic_bp"]["display"] == "Systolic bp"
+    assert vocabulary["systolic_bp"]["digits"] == 0
+    assert vocabulary["systolic_bp"]["plausible"] == [50, 260]
+    assert vocabulary["systolic_bp"]["paired"] == "diastolic_bp"
 
 
 def test_generated_at_is_one_utc_format_everywhere(api, db):

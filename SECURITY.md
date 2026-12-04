@@ -64,7 +64,7 @@ of them:
 
 Fixtures, screenshots, examples and documentation are wholly synthetic; redacting real
 data is not sufficient. `.gitignore` excludes `*.csv`, `*.sqlite3`, `.data/` and
-`reference/`, so a commit that carries one of them got there past the ignore rules and
+`planning/`, so a commit that carries one of them got there past the ignore rules and
 is worth reporting. CI fails if such a file or a secret is tracked
 (`python tools/check_no_private_data.py`). The same script with `--untracked` runs
 those name and content checks over the files git would add, so a stray export is caught

@@ -30,7 +30,6 @@
         <li><a href="{% url 'records:audit' %}">{% translate "Audit" %}</a></li>
         <li><a href="{% url 'records:search' %}">{% translate "Search records" %}</a></li>
         <li><a href="{% url 'records:export' %}">{% translate "Export all data (zip)" %}</a></li>
-        <li><a href="{% url 'records:llms' %}">{% translate "llms.txt (API guide for a model)" %}</a></li>
         <li><a href="{% url 'records:purge' %}">{% translate "Delete all health data" %}</a></li>
         {% if user.is_staff %}<li><a href="{% url 'admin:index' %}">{% translate "Administration" %}</a></li>{% endif %}
       </ul>

@@ -6,7 +6,7 @@ contact address) can opt out of the content scan by carrying the marker
 which is what a commit would contain; working copies that differ from the index are
 scanned as well. ``--untracked`` runs the same checks over the files git would add, so a
 stray database or export is caught before it is committed, while ignored paths --
-``.data/``, ``reference/`` and the rest of ``.gitignore`` -- stay outside that scan. The
+``.data/``, ``planning/`` and the rest of ``.gitignore`` -- stay outside that scan. The
 check needs a git working tree: outside one it stops with a message instead of guessing
 which files to read. Symbolic links are reported and never opened, and content is
 streamed, so an incomplete read fails the check instead of passing it.
@@ -54,7 +54,7 @@ BAD_SUFFIXES = (
     ".xlsx",
     ".zip",
 )
-PRIVATE_DIRECTORIES = frozenset({"reference"})
+PRIVATE_DIRECTORIES = frozenset({"planning"})
 MAX_SCAN_BYTES = 2 * 1024 * 1024
 BLOCK_BYTES = 64 * 1024
 ALLOW_MARKER = "hygiene: allow"

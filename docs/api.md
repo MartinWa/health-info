@@ -139,7 +139,7 @@ carry a goal, and a `panel` code is the `blood_pressure` panel rather than a sin
 The route lists canonical codes; the write endpoints also accept the registry's short
 aliases (`weight`, `bp`, `hr`). A code the registry does not know is a `422` naming
 `metric`, and so is logging one whose `use` has no `log` — except the panel, which is
-accepted when it carries `systolic` and `diastolic`.
+accepted when it carries `components: {systolic, diastolic}`.
 
 Every `{id}` route takes no parameters, and a row that belongs to another account is a
 `404`, never a `403`.
@@ -156,8 +156,8 @@ Every `{id}` route takes no parameters, and a row that belongs to another accoun
 | `medication_id` | none | one course; another owner's id is a `404` |
 
 The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/person`,
-`/environment`, `/summary`, `/adherence`, and every `/{id}` other than the two derived
-ones) reject **any** query parameter with a `422` rather than ignoring it. Repeating a
+`/environment`, `/summary`, and every `/{id}` route) reject **any** query parameter with a
+`422` rather than ignoring it. Repeating a
 parameter — `?limit=1&limit=2` — is the same `422`, so a client cannot send two answers to
 one question.
 
