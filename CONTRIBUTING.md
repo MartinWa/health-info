@@ -1,28 +1,14 @@
 # Contributing
 
-Thanks for helping. Setup and the development container are in the
-[README](README.md); the layout and the agent rules are in [AGENTS.md](AGENTS.md). This
-page covers the rules and the paperwork.
+Thanks for helping. Setup and the development container are in
+[docs/development.md](docs/development.md); the layout and the agent rules are in
+[AGENTS.md](AGENTS.md). This page covers the rules and the paperwork.
 
 ## Before opening a pull request
 
-Run these from the repository root and make sure they pass. Python is pinned by
-`.python-version`, and `uv sync` creates the environment the rest of them use.
-
-```sh
-uv sync
-uv run python manage.py migrate
-uv run pytest -q
-uv run ruff check .
-uv run ruff format --check .
-uv run python manage.py check
-uv run python manage.py makemigrations --check --dry-run
-uv run python tools/check_no_private_data.py
-```
-
-The same checks run in the development container, which is what CI uses:
-[development container](README.md#development-container). Discuss larger changes in an
-issue first.
+Run the checks in [the command list](docs/development.md#commands) from the repository root and
+make sure they pass; CI runs the same set, the lockfile check on the runner and the rest in the
+development container. Discuss larger changes in an issue first.
 
 ## Rules
 

@@ -77,9 +77,9 @@ Run the app behind a TLS reverse proxy; it publishes no ports. Set
 `HEALTH_INFO_TRUSTED_PROXY` with `HEALTH_INFO_TRUST_PROXY=true`, and keep the SQLite
 database and its backups private: `HEALTH_INFO_DATA_DIR` decides where the file lives,
 `.data/` by default, and that directory is the thing to protect. Mark a token you no longer
-need as revoked instead of leaving it live. The README says how to
-[run it as a container](README.md#run-it-as-a-container), and how to
-[back up and restore](README.md#backup-and-restore).
+need as revoked instead of leaving it live. [Deployment](docs/deployment.md) says how to run it
+as a container, and [backup and recovery](docs/backup-and-recovery.md) how to back up and
+restore.
 
 A sign-in pause lifts on its own after an hour. To lift one now, name the affected account
 in lower case: that is the form the attempt row stores, so a mixed-case name matches
