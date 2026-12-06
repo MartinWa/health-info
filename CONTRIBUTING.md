@@ -6,23 +6,9 @@ Thanks for helping. Setup and the development container are in
 
 ## Before opening a pull request
 
-Run these from the repository root and make sure they pass. Python is pinned by
-`.python-version`, and `uv sync` creates the environment the rest of them use.
-
-```sh
-uv sync
-uv run python manage.py migrate
-uv run pytest -q
-uv run ruff check .
-uv run ruff format --check .
-uv run python manage.py check
-uv run python manage.py makemigrations --check --dry-run
-uv run python tools/check_no_private_data.py
-```
-
-The same checks run in the development container, which is what CI uses:
-[development container](docs/development.md#container-development). Discuss larger changes in
-an issue first.
+Run the checks in [the command list](docs/development.md#commands) from the repository root and
+make sure they pass; they are the same ones CI runs in the development container, which is also
+where you reproduce a failure the host cannot. Discuss larger changes in an issue first.
 
 ## Rules
 

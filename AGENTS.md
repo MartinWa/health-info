@@ -66,7 +66,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 - `health_info/` — settings (base/development/production/test), Waitress entry point, URLs
 - `records/` — models, forms, views, the `/api/v1` router, registries, the derived
-  schedule, summary, lockout, backup, templates and `records/db/`, the WAL SQLite backend
+  schedule, summary, backup, templates and `records/db/`, the WAL SQLite backend
 - `tests/` — schedule, isolation, registry, memory, UI, auth, migrations, backup, headers
 - `tools/` — healthcheck, production check, private-data scan, image audit, release scripts
 - `.github/` — CI, release, Scorecard, zizmor, dependency review and Dependabot

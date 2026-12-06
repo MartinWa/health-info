@@ -16,11 +16,10 @@ sign-up and no password reset by e-mail. Sign in at `/login/` with a username an
 closes. Asking for `/login/` while already signed in takes you on to the page you asked
 for.
 
-Five wrong passwords for one username from one client address pause that pair for an hour.
-A paused attempt answers with the app's own lockout page and a `429` instead of the form,
-and even the right password is refused until the pause lifts. A successful sign-in clears
-the count early. The pause is a database row, so it survives a restart; see
-[SECURITY.md](../SECURITY.md#self-hosting) for clearing one before it expires.
+Five wrong passwords for one username from one client address pause that pair for an hour: the
+form becomes the app's own `429` lockout page, and even the right password waits. A successful
+sign-in clears the count early. [SECURITY.md](../SECURITY.md) has the full rule and how to clear
+a pause before it expires.
 
 `/password/` changes your own password. That is the only self-service account action; the
 timezone, the units and the name on the dashboard are edited on
@@ -61,7 +60,8 @@ the reading it just wrote.
 - **A dose** is picked from today's slots and the PRN courses of the day. Marking the same
   slot twice does not log a second dose: a dose is unique per course and scheduled time.
 - **A symptom** takes a severity from 0 to 10, and `0` is a reading, not an empty field.
-- **A check-in** is six questions answered 1 to 5 with words instead of numbers.
+- **A check-in** is six questions answered on a 1-to-5 radio scale — the words are the anchors
+  in each question's label, `1` being the low end and `5` the high one.
 
 A value outside the plausible range — a weight of 9 kg — saves and shows a warning. A value
 outside the hard range is refused. The same rule holds in the API.

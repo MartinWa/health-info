@@ -4,14 +4,15 @@ The API is versioned and owner-scoped, served at `/api/v1/`. It exposes the rows
 read: the person and the environment, the dashboard summary, the metric vocabulary, twelve
 writable collections with item routes, five read-only collections, and the two derived dose
 views. Every response carries a contract envelope, every query is scoped to the token's
-owner, and errors never echo a value. The generated reference is at `GET /api/v1/docs` and its
-OpenAPI schema at `GET /api/v1/openapi.json`; this page covers what a schema cannot express.
+owner, and an error names the parameter at fault rather than repeating what was sent. The
+generated reference is at `GET /api/v1/docs` and its OpenAPI schema at
+`GET /api/v1/openapi.json`; this page covers what a schema cannot express.
 
 ## Authentication
 
-`GET /api/v1/healthz` is the only endpoint that needs no token, and `GET /api/v1/docs` and
-`GET /api/v1/openapi.json` are anonymous because a browser has to fetch them without a
-header. Everything else requires a bearer token:
+`GET /api/v1/healthz` is the only **data** endpoint that needs no token. `GET /api/v1/docs` and
+`GET /api/v1/openapi.json` are anonymous too, because a browser has to fetch them without a
+header, and both describe shapes rather than data. Everything else requires a bearer token:
 
 ```sh
 curl -H "authorization: Bearer $TOKEN" http://localhost:8000/api/v1/summary
@@ -76,7 +77,8 @@ parameter, so paging never loses a filter or a sort:
 
 Errors are the envelope plus an `error` object with `code`, `message` and `details`. `details`
 is `null` when there is nothing more to say, and a list of the offending **parameter names**
-when there is — never a value and never the payload it refused:
+when there is — never the payload it refused, and, apart from the two exceptions below, never a
+value:
 
 ```json
 {
@@ -111,6 +113,12 @@ because the client has to act differently: `unit_mismatch` and `locked` are `422
 measurement and memory routes, and `has_corrections` is the `409` a refused memory delete
 answers. `500` is what an unexpected failure returns, with the traceback in the server log and
 not in the body. `503` is a database locked by another writer; the request may be retried.
+
+One message is not a parameter name but a count: a text field over its length answers with
+Django's own validator text, `Ensure this value has at most 5000 characters (it has N).`, where
+`N` is the length that arrived. The refused sort key is the other value that comes back, in
+`Unsupported sort key: <key>.` Nothing else in an error body is taken from the request or from
+a row.
 
 Nothing outside JSON escapes `/api/v1`. A Django page raised under the prefix — an unmatched
 route, a rejected verb, a permission check, an unexpected server error — is converted into
@@ -152,8 +160,10 @@ one key per domain plus `doses`, which is a row about a course rather than a dom
 by `code`. Each entry carries `code`, `display`, `unit`, `digits`, `plausible` and `hard`
 ranges, `use`, `contexts` and `paired`:
 
-- `use` is `log` when the code can be a measurement, `goal` when it can carry a goal, and
-  `panel` for `blood_pressure`, which is a reading rather than a single value.
+- `use` is a list, not one value: `log` when the code can be a measurement, `goal` when it can
+  carry a goal, and `panel` for `blood_pressure`, which is a reading rather than a single value.
+  `body_weight`, `waist_cm` and `body_fat_pct` carry both `log` and `goal`; the blood-pressure
+  components and `pulse` carry only `log`, and `workout_sessions` only `goal`.
 - `plausible` is the range that stores with a warning; `hard` is the range that is a `422`.
   Both are `[low, high]` or `null` when the code has no such bound.
 - `contexts` lists what the code accepts besides a value — `posture`, `side`, `fasted`.
@@ -189,9 +199,11 @@ so a client cannot send two answers to one question.
 ### `sort`
 
 Each collection has its own allowlist and the schema spells the whole list out under the `sort`
-parameter. `id` and `created_at` are on every list route; `updated_at` only where the payload
-carries one, and no read-only collection has it. `-` sorts descending, and ties are broken by
-`id` ascending, so a page boundary cannot move between two requests of the same page.
+parameter. `id` and `created_at` are on every list route. `updated_at` is on the seven that
+carry the row's last edit — `goals`, `programs`, `events`, `conditions`, `injuries`, `doses` and
+`symptoms` — so `measurements`, `checkins`, `notes`, `appointments` and `memory` answer a `422`
+for it. No read-only collection has it. `-` sorts descending, and ties are broken by `id`
+ascending, so a page boundary cannot move between two requests of the same page.
 
 `expected-doses` is the exception: its slots are derived, so it sorts on `scheduled_for`,
 `date` or `medication_id` and has no row id to break a tie with.
@@ -226,6 +238,7 @@ these are `422` with `error.code: "validation_error"` and the parameter named in
 | A span of 1830 days or more | `The date range must be 1830 days or less.` |
 | `limit` below 1 or above 1000 | `limit must be between 1 and 1000.` |
 | A negative `offset` | `offset must be non-negative.` |
+| An `offset` above 2147483647 | `offset must be at most 2147483647.` |
 | A sort key the collection does not have | `Unsupported sort key: password.` |
 | An unknown field in a write body | a field error naming that field |
 | A timestamp without a time zone | a field error naming `at` |
@@ -248,7 +261,8 @@ plus `warnings`:
   never an error; a value outside the hard range is a `422` instead.
 - `conditions` and `injuries` land with `verification_status: "unconfirmed"`. Verification is a
   UI act, so sending the field is an unknown field, and a `422`.
-- `appointments` land with `status: "planned"`; the outcome and the status are the UI's.
+- `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
+  and every other field are yours to write, while a body that sends `status` is a `422`.
 - Timestamps in a body must carry a time zone. A naive `at` is a `422` naming it, wherever the
   account's own zone is configured, because the value would otherwise mean two instants.
 - Write bodies must be `application/json`. Anything else is a `415`, and a body over 64 KiB is
@@ -256,10 +270,13 @@ plus `warnings`:
 
 `doses` and `memory` have rules of their own:
 
-- `doses` is idempotent on `(medication_id, scheduled_for)`: a retried tap answers `200` with
-  the row that already exists instead of logging a second dose.
-- `memory` rows can be pinned and locked. A locked row refuses `PATCH` and `DELETE` with a
-  `422` and `error.code: "locked"`. Deleting a claim that a later entry corrects is a `409`
+- `doses` is idempotent on `(medication_id, scheduled_for)` while `scheduled_for` is sent: a
+  retried tap answers `200` with the row that already exists instead of logging a second dose.
+  The field is optional, and a body without it has nothing to match on, so each such write logs
+  a new dose.
+- `memory` rows can be pinned and locked. A locked row refuses `PATCH` and `DELETE`, and refuses
+  to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. Deleting a
+  claim that a later entry corrects is a `409`
   with `error.code: "has_corrections"`. A correction supersedes the claim it corrects and both
   stay readable. A `follow_up` memory without a `due_at` is a `422`, and `PATCH` accepts the
   wording, the subject, the tags, the pin and the follow-up date — a changed claim is a
@@ -279,7 +296,8 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
 - An optional `pulse` is stored as its own measurement row, not as a component: it appears in
   the collection as a separate item and does not come back inside the panel's `components`.
 - The components have no routes of their own; reading a component's id is a `404`. The
-  collection lists panels only, so paging `measurements` never returns half a reading.
+  collection lists every top-level row — a single-value metric, a panel, and the pulse row
+  beside one — so paging `measurements` never returns half a reading.
 - `context` takes `posture`, `side` and `fasted`, each only where the metric declares it.
   Sending one it does not take is a `422` naming `context.<name>`.
 - Editing a panel accepts `at` and `note` only, since its numbers live on its components, and
@@ -291,8 +309,8 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
 A failure is a `503` with `error.code: "service_unavailable"`, which is what a load balancer or
 a container health check should see: the process is up and it cannot read its own data. The
 container's own check calls this route, so a green container means the database is reachable.
-`GET /healthz` outside the prefix is the UI's own probe: it answers the app version and does
-not touch the database.
+`GET /healthz` outside the prefix is the UI's own probe: it answers `status: "ok"` and the app
+version, and touches no data.
 
 `GET /api/v1/health` needs a token and answers the app version, the account's local `today` and
 how many rows each domain holds, which is what tells a client whether a domain has been filled

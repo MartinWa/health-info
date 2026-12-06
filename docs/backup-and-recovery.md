@@ -56,8 +56,9 @@ when the clock is odd. A directory without a valid manifest is neither counted n
 it is not this command's to remove. That is enough history for "yesterday" and "last quarter"
 without turning `/backups` into an archive you have to groom by hand.
 
-So `/backups` holds up to fourteen directories plus one for each earlier month it has seen,
-which is the space to allow for.
+So `/backups` holds at most twenty-six directories: the newest fourteen, plus the newest of each
+of the last twelve months. A backup older than both is deleted, so a month you mean to keep for
+longer has to be copied out of the directory.
 
 ## Why not copy the file alone
 

@@ -24,9 +24,10 @@ HEALTH_INFO_IMAGE=ghcr.io/martinwa/health-info:latest      # the newest stable r
 HEALTH_INFO_IMAGE=ghcr.io/martinwa/health-info@sha256:…    # the exact bytes
 ```
 
-A digest needs no second variable: the manifest of every backup records the reference and its
-digest. `HEALTH_INFO_IMAGE_DIGEST` exists only for the case where you pin a tag and still want
-the digest spelled out.
+A digest needs no second variable: the manifest of every backup records the reference and, when
+that reference is pinned by one, its digest. `HEALTH_INFO_IMAGE_DIGEST` exists for the case
+where you run a tag and still want the digest spelled out — a tag carries no digest, so the
+manifest's `image_digest` is empty without it.
 
 To run the image you built from a working copy, add `-f compose.local-build.yaml`, which
 builds the `production` target and tags it `health-info:local`.
@@ -70,7 +71,8 @@ use, when `HEALTH_INFO_ALLOWED_HOSTS` is empty or holds a wildcard or a scheme, 
 `HEALTH_INFO_DATA_DIR` is relative, when a CSRF origin is not `https://`, when
 `HEALTH_INFO_TRUST_PROXY` is on and the named peer is missing or is not exactly one IP
 address, when the port is not a number, when the data directory does not exist, or when the
-process is root. The message names the variable and never prints its value.
+process is root. The message names the variable; the port and the trusted-proxy address are
+quoted back, because they are not secrets, and the secret key and the allowed hosts never are.
 
 Copy `.env.example` to `.env`, fill it in, and `chmod 600 .env`. The example's
 `HEALTH_INFO_TRUSTED_PROXY=172.18.0.2` is a stand-in: an unedited copy trusts the wrong peer.
@@ -104,10 +106,21 @@ Accounts are created by the operator: there is no sign-up page and no password r
 e-mail. `python manage.py createsuperuser` adds one, `changepassword` resets it, and the
 account menu does the rest for the account itself.
 
-Only `main` is protected and there is no self-service route to the Django admin beyond a
-session; the admin holds accounts and API-token metadata, never a health row. A superuser can
-read the database file and its backups, so the operator is trusted; see
-[SECURITY.md](../SECURITY.md#data-isolation).
+There is no self-service route to the Django admin beyond a session; the admin holds accounts
+and API-token metadata, never a health row. A superuser can read the database file and its
+backups, so the operator is trusted; see [SECURITY.md](../SECURITY.md#data-isolation).
+
+### Routes that need no session
+
+Every page needs a session, apart from these:
+
+- `/login/` — the form itself, and `/logout/`, which takes a `POST` and nothing else
+- `/healthz` — `status: "ok"` and the app version, no data and no database read
+- `/favicon.ico` — a permanent redirect to the icon in `/static/`
+- `/i18n/setlang/` — the language switch, and `/static/`, which holds the stylesheet and icons
+
+`/api/v1/` is the other anonymous prefix, under its own rules: see [API](api.md). `/admin/`,
+`/password/` and every page under `/` need a session, and a token is not one.
 
 ## Connecting a reverse proxy
 
@@ -186,8 +199,8 @@ Two probes, and they answer different questions.
   envelope; a database it cannot read is a `503`. This is the container's healthcheck, run by
   `tools/healthcheck.py` every 30 seconds on `HEALTH_INFO_PORT` with the first allowed host as
   `Host`, so a probe distinguishes a running process from one that cannot read its own data.
-- `GET /healthz` outside the API prefix answers the app version and nothing else. It is up
-  whenever the process is.
+- `GET /healthz` outside the API prefix answers `status: "ok"` and the app version, and touches
+  no data. It is up whenever the process is.
 
 `restart: unless-stopped` brings the container back when the process exits. An unhealthy
 healthcheck marks it on `docker compose ps` and leaves it running, because restarting does not
@@ -204,6 +217,11 @@ fix a database the process cannot read. The log line that says why is in
 The new container migrates on start. If `HEALTH_INFO_MIGRATE_ON_START=false`, it asserts the
 schema instead and refuses to serve while migrations are pending, which is the right setting
 when something else runs `migrate` for you and you would rather fail loudly than migrate twice.
+
+An upgrade from 0.2.0 needs `HEALTH_INFO_TRUSTED_PROXY` set before the replacement container
+starts: that release read `X-Forwarded-For` from any peer, so the address was not a variable
+yet. Without it the new container refuses to start and names the variable, which is the loud
+failure rather than a silent one.
 
 Nothing in the image is stateful except `/data`, so a rollback is: stop the container, restore
 the backup into a fresh directory, point `APP_DATA_PATH` at it, start the old image. The

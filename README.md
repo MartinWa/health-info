@@ -36,21 +36,16 @@ telemetry, no sidecar, nothing loaded from a CDN.
 ## Quick start
 
 Docker Engine 24 or newer with a current Compose release, on `amd64` or `arm64`, behind a
-TLS-terminating reverse proxy.
-
-```sh
-mkdir -p data && sudo chown -R 10001:10001 data
-cp .env.example .env       # set HEALTH_INFO_SECRET_KEY, HEALTH_INFO_ALLOWED_HOSTS,
-                           # HEALTH_INFO_TRUSTED_PROXY and APP_DATA_PATH
-docker compose up -d
-docker compose exec app python manage.py createsuperuser
-```
+TLS-terminating reverse proxy. [First start](docs/deployment.md#first-start) has the commands:
+fill in `.env` from `.env.example`, `docker compose up -d`, then `createsuperuser` for the first
+account.
 
 `HEALTH_INFO_IMAGE` has to name an image that exists: a released tag such as
 `ghcr.io/martinwa/health-info:0.3.3`, or the local build from this working copy with
 `-f compose.local-build.yaml`. Then attach the proxy to the `health-info` network and see
 [connecting a reverse proxy](docs/deployment.md#connecting-a-reverse-proxy) — a wrong
-`HEALTH_INFO_TRUSTED_PROXY` is what makes every browser sign-in fail the CSRF origin check.
+`HEALTH_INFO_TRUSTED_PROXY` makes every page, the login form included, redirect to itself,
+because the app cannot see that the request arrived over TLS.
 
 ## Documentation
 
