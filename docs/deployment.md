@@ -71,8 +71,9 @@ use, when `HEALTH_INFO_ALLOWED_HOSTS` is empty or holds a wildcard or a scheme, 
 `HEALTH_INFO_DATA_DIR` is relative, when a CSRF origin is not `https://`, when
 `HEALTH_INFO_TRUST_PROXY` is on and the named peer is missing or is not exactly one IP
 address, when the port is not a number, when the data directory does not exist, or when the
-process is root. The message names the variable; the port and the trusted-proxy address are
-quoted back, because they are not secrets, and the secret key and the allowed hosts never are.
+process is root. The message names the variable — apart from the missing data directory and the
+non-root check, which say only what to fix. The port and the trusted-proxy address are quoted
+back, because they are not secrets; the secret key and the allowed hosts never are.
 
 Copy `.env.example` to `.env`, fill it in, and `chmod 600 .env`. The example's
 `HEALTH_INFO_TRUSTED_PROXY=172.18.0.2` is a stand-in: an unedited copy trusts the wrong peer.
@@ -115,12 +116,13 @@ backups, so the operator is trusted; see [SECURITY.md](../SECURITY.md#data-isola
 Every page needs a session, apart from these:
 
 - `/login/` — the form itself, and `/logout/`, which takes a `POST` and nothing else
+- `/admin/login/` — the Django admin's own sign-in form; the rest of `/admin/` needs a session
 - `/healthz` — `status: "ok"` and the app version, no data and no database read
 - `/favicon.ico` — a permanent redirect to the icon in `/static/`
 - `/i18n/setlang/` — the language switch, and `/static/`, which holds the stylesheet and icons
 
-`/api/v1/` is the other anonymous prefix, under its own rules: see [API](api.md). `/admin/`,
-`/password/` and every page under `/` need a session, and a token is not one.
+`/api/v1/` is the other anonymous prefix, under its own rules: see [API](api.md). `/password/`
+and every page under `/` need a session, and a token is not one.
 
 ## Connecting a reverse proxy
 
@@ -218,10 +220,10 @@ The new container migrates on start. If `HEALTH_INFO_MIGRATE_ON_START=false`, it
 schema instead and refuses to serve while migrations are pending, which is the right setting
 when something else runs `migrate` for you and you would rather fail loudly than migrate twice.
 
-An upgrade from 0.2.0 needs `HEALTH_INFO_TRUSTED_PROXY` set before the replacement container
-starts: that release read `X-Forwarded-For` from any peer, so the address was not a variable
-yet. Without it the new container refuses to start and names the variable, which is the loud
-failure rather than a silent one.
+An upgrade from 0.2.0 with `HEALTH_INFO_TRUST_PROXY=true` needs `HEALTH_INFO_TRUSTED_PROXY` set
+before the replacement container starts: that release read `X-Forwarded-For` from any peer, so
+the address was not a variable yet, and the new one refuses to start without it. With the flag
+off, nothing changes.
 
 Nothing in the image is stateful except `/data`, so a rollback is: stop the container, restore
 the backup into a fresh directory, point `APP_DATA_PATH` at it, start the old image. The

@@ -7,8 +7,8 @@ Thanks for helping. Setup and the development container are in
 ## Before opening a pull request
 
 Run the checks in [the command list](docs/development.md#commands) from the repository root and
-make sure they pass; they are the same ones CI runs in the development container, which is also
-where you reproduce a failure the host cannot. Discuss larger changes in an issue first.
+make sure they pass; CI runs the same set, the lockfile check on the runner and the rest in the
+development container. Discuss larger changes in an issue first.
 
 ## Rules
 
