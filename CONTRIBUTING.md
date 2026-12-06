@@ -1,8 +1,8 @@
 # Contributing
 
-Thanks for helping. Setup and the development container are in the
-[README](README.md); the layout and the agent rules are in [AGENTS.md](AGENTS.md). This
-page covers the rules and the paperwork.
+Thanks for helping. Setup and the development container are in
+[docs/development.md](docs/development.md); the layout and the agent rules are in
+[AGENTS.md](AGENTS.md). This page covers the rules and the paperwork.
 
 ## Before opening a pull request
 
@@ -21,8 +21,8 @@ uv run python tools/check_no_private_data.py
 ```
 
 The same checks run in the development container, which is what CI uses:
-[development container](README.md#development-container). Discuss larger changes in an
-issue first.
+[development container](docs/development.md#container-development). Discuss larger changes in
+an issue first.
 
 ## Rules
 

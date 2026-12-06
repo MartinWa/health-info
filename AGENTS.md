@@ -4,7 +4,8 @@ Instructions for automated agents working in this repository.
 
 ## Ground rules
 
-- `README.md` is the source of truth for behavior. Keep it in sync with any change.
+- `README.md` and `docs/` are the source of truth for behavior. Keep them in sync with any
+  change: usage, deployment, backup, development and the API contract each have a page there.
 - `planning/` is private and gitignored: never commit or copy its contents out.
 - Never commit health records, CSV, database, backup, `.env` or token files. Every
   fixture, screenshot and example is wholly synthetic; redacting real data is not enough.
@@ -29,8 +30,9 @@ uv run python manage.py migrate
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
-uv run python manage.py check
+uv run python manage.py check --database default
 uv run python manage.py makemigrations --check --dry-run
+uv run python tools/compile_translations.py --check
 uv run python tools/check_no_private_data.py
 uv run python tools/check_no_private_data.py --untracked
 ```
@@ -42,7 +44,10 @@ The development stack builds the `development` target and needs no `.env`:
 ```sh
 docker compose -f compose.development.yaml run --rm web ruff check .
 docker compose -f compose.development.yaml run --rm web ruff format --check .
+docker compose -f compose.development.yaml run --rm web python manage.py check --database default
+docker compose -f compose.development.yaml run --rm web python tools/compile_translations.py --check
 docker compose -f compose.development.yaml run --rm web pytest -q
+docker compose -f compose.development.yaml run --rm web pytest -q tests/test_restore.py
 docker compose -f compose.development.yaml run --rm web python tools/check_no_private_data.py
 ```
 
