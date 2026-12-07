@@ -157,7 +157,9 @@ def domain_lines(user):
         .first()
     )
     last_measurement = (
-        M.Measurement._default_manager.filter(user=user, parent__isnull=True)
+        M.Measurement._default_manager.filter(
+            user=user, parent__isnull=True, valid_until__isnull=True
+        )
         .order_by("-at")
         .first()
     )

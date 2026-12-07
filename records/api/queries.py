@@ -72,7 +72,9 @@ def remove(obj, request, kind, path="id"):
     try:
         obj.delete()
     except ProtectedError:
-        raise Problem(409, "has_corrections", "A newer row corrects this one.", [path]) from None
+        raise Problem(
+            409, "has_corrections", "Another record refers to this one.", [path]
+        ) from None
     audit(request, "delete", kind, pk)
     return HttpResponse(status=204)
 

@@ -89,6 +89,8 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
     context = payload.context.model_dump()
     _check_context(metric, context)
     old = corrects_target(M.Measurement, request, {"corrects_id": payload.corrects_id})
+    if old is not None and (old.metric != metric.code or old.parent_id is not None):
+        raise invalid_field("corrects_id", "A correction replaces a reading of the same metric.")
     obj = M.Measurement(
         user=user_of(request),
         source=M.Source.CLIENT,

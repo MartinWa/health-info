@@ -1,8 +1,11 @@
 """Correction as a create: a row that names the row it replaces."""
 
 import json
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
+from django.conf import settings
+from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
@@ -131,3 +134,115 @@ def test_a_blood_pressure_panel_is_not_corrected_through_the_measurement_route(u
 
     assert response.status_code == 422
     assert response.json()["error"]["details"] == ["corrects_id"]
+
+
+def test_adherence_counts_a_corrected_slot_once(user, api, course):
+    prescription = course()
+    prescription.save()
+    today = timezone.localdate()
+    slot = datetime.combine(today, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    first = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+    assert first.status_code == 201
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {
+            "medication_id": prescription.pk,
+            "at": slot,
+            "scheduled_for": slot,
+            "dose": 2,
+            "corrects_id": first.json()["id"],
+        },
+    )
+
+    adherence = api.get(
+        f"/api/v1/adherence?start={today}&end={today}&medication_id={prescription.pk}"
+    ).json()
+
+    assert adherence["taken"] == adherence["expected"] == 1
+
+
+def test_a_retried_tap_answers_with_the_current_dose_not_the_corrected_away_one(user, api, course):
+    prescription = course()
+    prescription.save()
+    slot = (timezone.now() + timedelta(hours=2)).isoformat()
+    body = {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1}
+    first = call(api, "post", "/api/v1/doses", body).json()
+    call(api, "post", "/api/v1/doses", {**body, "dose": 7, "corrects_id": first["id"]})
+
+    retried = call(api, "post", "/api/v1/doses", body)
+
+    assert retried.status_code == 200
+    assert retried.json()["dose"] == 7.0
+    assert retried.json()["valid_until"] is None
+
+
+def test_a_measurement_correction_must_name_the_same_metric(user, api):
+    waist = call(api, "post", "/api/v1/measurements", {"metric": "waist", "value": 84}).json()
+
+    response = call(
+        api,
+        "post",
+        "/api/v1/measurements",
+        {"metric": "body_weight", "value": 80, "corrects_id": waist["id"]},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["corrects_id"]
+    assert M.Measurement._default_manager.get(pk=waist["id"]).valid_until is None
+
+
+def test_a_correction_of_another_collection_is_not_found(user, api):
+    injury = call(api, "post", "/api/v1/injuries", {"area": "knee"}).json()
+
+    response = goal(api, target=80, corrects_id=injury["id"])
+
+    assert response.status_code == 404
+    assert response.json()["error"]["details"] == ["corrects_id"]
+
+
+def test_the_owner_can_still_edit_a_course_a_correction_replaced(user, api, logged_in, course):
+    original = course()
+    original.save()
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": original.substance,
+            "started": "2026-11-02",
+            "strength": 40,
+            "unit": "mg",
+            "corrects_id": original.pk,
+        },
+    )
+    assert corrected.status_code == 201, corrected.json()
+    current = M.Medication._default_manager.get(
+        user=user, substance=original.substance, valid_until__isnull=True
+    )
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[current.pk]),
+        {
+            "kind": current.kind,
+            "substance": current.substance,
+            "strength": "50",
+            "unit": "mg",
+            "route": "",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-02",
+            "change_date": str(timezone.localdate()),
+            "indication": "blood pressure",
+            "practitioner": "",
+            "purpose_note": "",
+        },
+    )
+
+    assert response.status_code == 303, response.content.decode()[:400]

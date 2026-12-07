@@ -68,7 +68,10 @@ def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
         raise invalid_field("scheduled_for", "A scheduled course requires the slot it answers.")
     if scheduled_for is not None and data.get("corrects_id") is None:
         existing = M.Dose._default_manager.filter(
-            user=user_of(request), medication=medication, scheduled_for=scheduled_for
+            user=user_of(request),
+            medication=medication,
+            scheduled_for=scheduled_for,
+            valid_until__isnull=True,
         ).first()
         if existing is not None:
             # A retried tap is a no-op, not a second dose.

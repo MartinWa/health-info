@@ -449,7 +449,9 @@ class MedicationForm(OwnerForm):
             stop = stopped or self.instance.stopped
             new_started = started
         for other in M.Medication.objects.filter(
-            user=self.user, substance__iexact=cleaned["substance"]
+            user=self.user,
+            substance__iexact=cleaned["substance"],
+            valid_until__isnull=True,
         ).exclude(pk=self.instance.pk):
             if M.dates_overlap(new_started, stop, other.started, other.stopped):
                 raise ValidationError(

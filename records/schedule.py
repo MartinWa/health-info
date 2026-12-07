@@ -159,7 +159,9 @@ def adherence_by_day(user, start, end, medication=None):
     expected_by_day = Counter(slot["date"] for slot in slots)
     first, _ = local_day_bounds(start, zone)
     _, after_last = local_day_bounds(end, zone)
-    events = Dose._default_manager.filter(user=user, at__gte=first, at__lt=after_last)
+    events = Dose._default_manager.filter(
+        user=user, at__gte=first, at__lt=after_last, valid_until__isnull=True
+    )
     if medication is not None:
         events = events.filter(medication=medication)
     taken_by_day = Counter()

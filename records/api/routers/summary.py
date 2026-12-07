@@ -77,15 +77,21 @@ def build_summary(request):
         },
         "constraints": {
             "allergies": block(
-                "allergies", M.Allergy, M.Allergy._default_manager.filter(user=user), SummaryAllergy
+                "allergies",
+                M.Allergy,
+                M.Allergy._default_manager.filter(user=user, valid_until__isnull=True),
+                SummaryAllergy,
             ),
             "injuries": block(
-                "injuries", M.Injury, M.Injury._default_manager.filter(user=user), SummaryInjury
+                "injuries",
+                M.Injury,
+                M.Injury._default_manager.filter(user=user, valid_until__isnull=True),
+                SummaryInjury,
             ),
             "conditions": block(
                 "conditions",
                 M.Condition,
-                M.Condition._default_manager.filter(user=user),
+                M.Condition._default_manager.filter(user=user, valid_until__isnull=True),
                 SummaryCondition,
             ),
         },
@@ -103,7 +109,7 @@ def build_summary(request):
             "measurements": {
                 "state": M.domain_state(user, "measurements"),
                 "count": M.Measurement._default_manager.filter(
-                    user=user, parent__isnull=True
+                    user=user, parent__isnull=True, valid_until__isnull=True
                 ).count(),
                 "last_at": local_date(last_measurement.at) if last_measurement else None,
             },
