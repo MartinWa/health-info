@@ -12,7 +12,7 @@ from ..queries import (
     commit,
     created,
     fetch,
-    new_object,
+    new_record,
     practitioner_for,
     remove,
     render,
@@ -41,9 +41,13 @@ def list_conditions(
 def create_condition(request, payload: ConditionIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
-    obj = new_object(M.Condition, request, data, verification_status="unconfirmed")
-    obj.practitioner = practitioner
-    commit(obj)
+    obj = new_record(
+        M.Condition,
+        request,
+        data,
+        verification_status="unconfirmed",
+        practitioner=practitioner,
+    )
     audit(request, "create", "records.Condition", obj.pk)
     return created(request, render(ConditionOut, obj))
 

@@ -208,7 +208,9 @@ class GoalForm(OwnerForm):
             return []
         metric = self.cleaned_data["metric"]
         direction = self.cleaned_data["direction"]
-        others = M.Goal.objects.filter(user=self.user, metric=metric, status="active")
+        others = M.Goal.objects.filter(
+            user=self.user, metric=metric, status="active", valid_until__isnull=True
+        )
         if self.instance.pk:
             others = others.exclude(pk=self.instance.pk)
         warnings = []
@@ -804,7 +806,7 @@ class MemoryEditForm(MemoryForm):
 
 
 class MemoryCorrectionForm(MemoryForm):
-    """A new row that replaces the old claim; the server writes the supersede chain."""
+    """A new row that replaces the old claim; the server writes the correction chain."""
 
     class Meta(MemoryForm.Meta):
         fields = ["subject", "statement", "observed_at", "importance", "source_ref", "tags"]
@@ -812,7 +814,7 @@ class MemoryCorrectionForm(MemoryForm):
     def save(self, commit=True):
         old = M.MemoryEntry._default_manager.get(pk=self.instance.corrects_id, user_id=self.user.pk)
         self.instance = super().save(commit=False)
-        return M.supersede(old, self.instance)
+        return M.apply_correction(old, self.instance)
 
 
 TOKEN_NAME_TAKEN = "An active token already has this name."  # noqa: S105

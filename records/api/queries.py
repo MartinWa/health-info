@@ -148,8 +148,27 @@ def new_object(model, request, data, **forced):
     return obj
 
 
+def corrects_target(model, request, data):
+    """The row a create body names as replaced, or None; the id leaves the body."""
+    corrects_id = data.pop("corrects_id", None)
+    if corrects_id is None:
+        return None
+    return fetch(model, request, corrects_id, path="corrects_id")
+
+
+def save_record(obj, old=None):
+    """One save either way: a fresh row, or a correction that dates the old row out."""
+    if old is None:
+        return commit(obj)
+    try:
+        return M.apply_correction(old, obj)
+    except DjangoValidationError as exc:
+        raise invalid(exc) from exc
+
+
 def new_record(model, request, data, **forced):
-    return commit(new_object(model, request, data, **forced))
+    old = corrects_target(model, request, data)
+    return save_record(new_object(model, request, data, **forced), old)
 
 
 def resolve_metric_or_422(code: str) -> R.Metric:
@@ -171,9 +190,9 @@ def goal_warnings(user, metric, direction, status, pk=None):
     if R.METRICS[metric].authority.startswith("external:"):
         warnings.append("This metric is recorded outside healthinfo; the goal cannot track it.")
     if status == "active":
-        others = M.Goal._default_manager.filter(user=user, metric=metric, status="active").exclude(
-            pk=pk
-        )
+        others = M.Goal._default_manager.filter(
+            user=user, metric=metric, status="active", valid_until__isnull=True
+        ).exclude(pk=pk)
         if any(other.direction != direction for other in others):
             warnings.append("Another active goal on this metric has the opposite direction.")
     return warnings

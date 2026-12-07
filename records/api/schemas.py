@@ -74,6 +74,8 @@ class LimitOut(Schema):
 
 
 class GoalOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     metric: str
     direction: str
     target: Number
@@ -88,6 +90,8 @@ class GoalOut(RecordOut):
 
 
 class ProgramOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     name: str
     phase: str
     started: date | None = None
@@ -106,6 +110,8 @@ class EventOut(RecordOut):
 
 
 class ConditionOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     name: str
     code: str
     since: date | None = None
@@ -119,6 +125,8 @@ class ConditionOut(RecordOut):
 
 
 class InjuryOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     area: str
     side: str
     since: date | None = None
@@ -131,6 +139,8 @@ class InjuryOut(RecordOut):
 
 
 class AllergyOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     substance: str
     type: str
     reaction: str
@@ -140,6 +150,8 @@ class AllergyOut(RecordOut):
 
 
 class MedicationOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     kind: str
     substance: str
     strength: Number | None = None
@@ -154,6 +166,8 @@ class MedicationOut(RecordOut):
 
 
 class DoseOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     medication_id: int
     status: str
     at: datetime
@@ -163,6 +177,8 @@ class DoseOut(RecordOut):
 
 
 class VaccinationOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     vaccine: str
     status: str
     dose_number: int | None = None
@@ -204,6 +220,8 @@ def component_rank(part) -> int:
 
 
 class MeasurementOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     metric: str
     value: Number | None = None
     unit: str
@@ -558,6 +576,7 @@ class StateIn(Strict):
 
 
 class GoalIn(Strict):
+    corrects_id: int | None = None
     metric: str
     direction: str
     target: Decimal
@@ -586,6 +605,7 @@ class GoalPatch(Strict):
 
 
 class ProgramIn(Strict):
+    corrects_id: int | None = None
     name: str
     phase: str = ""
     started: date | None = None
@@ -622,6 +642,7 @@ class EventPatch(Strict):
 
 
 class ConditionIn(Strict):
+    corrects_id: int | None = None
     name: str
     code: str = ""
     since: date | None = None
@@ -646,6 +667,7 @@ class ConditionPatch(Strict):
 
 
 class InjuryIn(Strict):
+    corrects_id: int | None = None
     area: str
     side: str = "na"
     since: date | None = None
@@ -668,6 +690,7 @@ class InjuryPatch(Strict):
 
 
 class DoseIn(Strict):
+    corrects_id: int | None = None
     medication_id: int
     status: str = "taken"
     at: AwareDatetime
@@ -695,6 +718,7 @@ class ComponentsIn(Strict):
 
 
 class MeasurementIn(Strict):
+    corrects_id: int | None = None
     metric: str
     value: Decimal | None = None
     unit: str | None = None

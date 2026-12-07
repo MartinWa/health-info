@@ -86,9 +86,9 @@ def expected_doses(course, start, end):
 
 
 def expected_doses_for_user(user, start, end, medication=None):
-    courses = Medication._default_manager.filter(user=user, started__lte=end).filter(
-        Q(stopped__isnull=True) | Q(stopped__gte=start)
-    )
+    courses = Medication._default_manager.filter(
+        user=user, started__lte=end, valid_until__isnull=True
+    ).filter(Q(stopped__isnull=True) | Q(stopped__gte=start))
     if medication is not None:
         courses = courses.filter(pk=medication.pk)
     slots = []
@@ -107,7 +107,10 @@ def planned_slots(user, start, end):
     events = {
         (event.medication_id, event.scheduled_for.astimezone(UTC)): event.status
         for event in Dose._default_manager.filter(
-            user=user, scheduled_for__gte=first, scheduled_for__lt=after_last
+            user=user,
+            scheduled_for__gte=first,
+            scheduled_for__lt=after_last,
+            valid_until__isnull=True,
         )
     }
     rows = []

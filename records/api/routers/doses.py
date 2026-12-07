@@ -66,7 +66,7 @@ def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
     schedule = medication.schedule or {}
     if scheduled_for is None and schedule and schedule.get("type") != "prn":
         raise invalid_field("scheduled_for", "A scheduled course requires the slot it answers.")
-    if scheduled_for is not None:
+    if scheduled_for is not None and data.get("corrects_id") is None:
         existing = M.Dose._default_manager.filter(
             user=user_of(request), medication=medication, scheduled_for=scheduled_for
         ).first()

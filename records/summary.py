@@ -83,9 +83,9 @@ def recent_activity(user, limit=6):
             )
 
     add(
-        M.Measurement._default_manager.filter(user=user, parent__isnull=True).prefetch_related(
-            "components"
-        ),
+        M.Measurement._default_manager.filter(
+            user=user, parent__isnull=True, valid_until__isnull=True
+        ).prefetch_related("components"),
         "Measurement",
         _measurement_text,
         "records:measurements_detail",
@@ -148,7 +148,9 @@ def domain_lines(user):
     program = (
         M.Program._default_manager.filter(user=user).order_by("-started", "-created_at").first()
     )
-    goals = list(M.Goal._default_manager.filter(user=user, status="active"))
+    goals = list(
+        M.Goal._default_manager.filter(user=user, status="active", valid_until__isnull=True)
+    )
     next_appointment = (
         M.Appointment._default_manager.filter(user=user, at__gte=timezone.now(), status="planned")
         .order_by("at")
@@ -213,8 +215,13 @@ def domain_lines(user):
         ("allergies", f"{_count(M.Allergy, user)} recorded", "records:allergies_list", "View"),
         (
             "medications",
-            f"{_count(M.Medication, user, stopped__isnull=True)} active course"
-            + ("s" if _count(M.Medication, user, stopped__isnull=True) != 1 else ""),
+            f"{_count(M.Medication, user, stopped__isnull=True, valid_until__isnull=True)} "
+            "active course"
+            + (
+                "s"
+                if _count(M.Medication, user, stopped__isnull=True, valid_until__isnull=True) != 1
+                else ""
+            ),
             "records:regimen",
             "Regimen",
         ),
@@ -303,7 +310,11 @@ def latest_readings(user, metric, limit=30):
     """The newest `limit` readings of one metric, oldest first: a trend reads left to right."""
     rows = list(
         M.Measurement._default_manager.filter(
-            user=user, metric=metric, value__isnull=False, parent__isnull=True
+            user=user,
+            metric=metric,
+            value__isnull=False,
+            parent__isnull=True,
+            valid_until__isnull=True,
         ).order_by("-at")[:limit]
     )
     return list(reversed(rows))

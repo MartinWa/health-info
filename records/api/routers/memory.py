@@ -81,7 +81,7 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
         except DjangoValidationError as exc:
             raise invalid(exc) from exc
         try:
-            obj = M.supersede(old, entry)
+            obj = M.apply_correction(old, entry)
         except DjangoValidationError as exc:
             raise invalid(exc) from exc
     audit(request, "create", "records.MemoryEntry", obj.pk)

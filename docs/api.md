@@ -114,8 +114,8 @@ the state route names the domains that accept a state, or the states it takes.
 The code for a status comes from one `STATUS_CODES` table, so the schema, the handlers and
 this page cannot disagree about the statuses. Three routes narrow it with a code of their own,
 because the client has to act differently: `unit_mismatch` and `locked` are `422`s from the
-measurement and memory routes, and `has_corrections` is the `409` a refused memory delete
-answers. `500` is what an unexpected failure returns, with the traceback in the server log and
+measurement and memory routes, and `has_corrections` is the `409` any delete answers when a
+later row names the one it would remove. `500` is what an unexpected failure returns, with the traceback in the server log and
 not in the body. `503` is a database locked by another writer; the request may be retried.
 
 One message is not a parameter name but a count: a text field over its own cap answers with
@@ -148,6 +148,24 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 Twelve further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
 `doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`.
+
+### Correction
+
+A wrong row is corrected, never edited: `POST` the shape again with `corrects_id` set to the
+row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measurements` and
+`memory` accept the field. The new row is stored, the old one keeps its values and gains a
+`valid_until`, and both stay readable in the collection and in `GET /{id}`. A third correction
+names the second row, not the first: correcting a row that is already dated out is a `422`. An
+id that belongs to another account is a `404` naming `corrects_id`.
+
+Every row carries `corrects_id` and `valid_until`, `null` when the collection does not correct
+and always `null` on a current row. `valid_until` is what "current" means: a corrected row is
+counted in no total, no goal list, no adherence figure and no trend, which is why correcting a
+goal cannot fire the opposite-direction warning against the row it replaced. Two refusals are
+deliberate: a `blood_pressure` panel is not corrected through `measurements`, because its
+components are rows of their own, and deleting a row that a correction names is the `409`
+above. A correction carries no audit kind of its own — it is a create, and the pairing is
+visible in the two rows.
 
 Five collections are **read-only** in the API and writable only in the UI: `allergies`,
 `medications`, `labs`, `vaccinations`, `practitioners`. They answer `GET` on the collection and
@@ -334,10 +352,10 @@ plus `warnings`:
   logs a new row. The UI's quick dose is not held to this rule: it can still log a slotless dose
   of a scheduled course, so such a row only ever comes from the UI.
 - `memory` rows can be pinned and locked. A locked row refuses `PATCH` and `DELETE`, and refuses
-  to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. Deleting a
-  claim that a later entry corrects is a `409`
-  with `error.code: "has_corrections"`. A correction supersedes the claim it corrects and both
-  stay readable. A `follow_up` memory without a `due_at` is a `422`, and `PATCH` accepts the
+  to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. A correction
+  also moves the old claim's `status` to `superseded`, which no other collection does: the
+  `valid_until` pair is the authority everywhere, and memory keeps its status for the UI's
+  review queue. A `follow_up` memory without a `due_at` is a `422`, and `PATCH` accepts the
   wording, the subject, the tags, the pin and the follow-up date — a changed claim is a
   correction, not an edit.
 

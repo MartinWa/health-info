@@ -74,7 +74,7 @@ def test_a_back_dated_correction_is_a_field_error(user, logged_in):
 
 def test_a_second_correction_of_the_same_claim_goes_to_its_replacement(user, logged_in):
     original = entry(user)
-    first = M.supersede(
+    first = M.apply_correction(
         original,
         M.MemoryEntry(
             user=user,
@@ -227,7 +227,7 @@ def test_locked_blocks_a_correction_until_the_owner_unlocks(user, logged_in):
 
 def test_deleting_a_corrected_claim_is_refused(user, logged_in):
     old = entry(user)
-    correction = M.supersede(
+    correction = M.apply_correction(
         old,
         M.MemoryEntry(
             user=user,

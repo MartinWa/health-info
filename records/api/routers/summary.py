@@ -35,10 +35,18 @@ def build_summary(request):
     program = (
         M.Program._default_manager.filter(user=user).order_by("-started", "-created_at").first()
     )
-    goals = M.Goal._default_manager.filter(user=user, status="active").order_by("priority", "by")
-    active_courses = list(M.Medication._default_manager.filter(user=user, stopped__isnull=True))
+    goals = M.Goal._default_manager.filter(
+        user=user, status="active", valid_until__isnull=True
+    ).order_by("priority", "by")
+    active_courses = list(
+        M.Medication._default_manager.filter(
+            user=user, stopped__isnull=True, valid_until__isnull=True
+        )
+    )
     last_measurement = (
-        M.Measurement._default_manager.filter(user=user, parent__isnull=True)
+        M.Measurement._default_manager.filter(
+            user=user, parent__isnull=True, valid_until__isnull=True
+        )
         .order_by("-at")
         .first()
     )

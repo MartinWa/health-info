@@ -23,6 +23,7 @@ from ..params import (
 from ..queries import (
     audit,
     commit,
+    corrects_target,
     created,
     fetch,
     filtered,
@@ -30,6 +31,7 @@ from ..queries import (
     remove,
     render,
     resolve_metric_or_422,
+    save_record,
     user_of,
     validate_fields,
     warnings_for,
@@ -70,6 +72,8 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
     metric = resolve_metric_or_422(payload.metric)
     at = payload.at or timezone.now()
     if metric.code == "blood_pressure":
+        if payload.corrects_id is not None:
+            raise invalid_field("corrects_id", "A panel is corrected as a whole in the UI.")
         return _create_blood_pressure(request, payload, at)
     if payload.components is not None:
         raise invalid_field("components", "Only a blood pressure reading has components.")
@@ -84,6 +88,7 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
     warnings = warnings_for(metric, payload.value, "value")
     context = payload.context.model_dump()
     _check_context(metric, context)
+    old = corrects_target(M.Measurement, request, {"corrects_id": payload.corrects_id})
     obj = M.Measurement(
         user=user_of(request),
         source=M.Source.CLIENT,
@@ -96,7 +101,7 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
         note=payload.note,
         **{key: value for key, value in context.items() if value is not None},
     )
-    commit(obj)
+    obj = save_record(obj, old)
     audit(request, "create", "records.Measurement", obj.pk)
     return created(request, render(MeasurementOut, obj, warnings))
 

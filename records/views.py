@@ -1241,7 +1241,10 @@ def quick_dose(request):
             "slots": S.planned_slots(request.user, today, today),
             "today": today,
             "prn_courses": M.Medication._default_manager.filter(
-                user=request.user, schedule__type="prn", stopped__isnull=True
+                user=request.user,
+                schedule__type="prn",
+                stopped__isnull=True,
+                valid_until__isnull=True,
             ).order_by("substance"),
         },
     )

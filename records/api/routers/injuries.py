@@ -7,7 +7,7 @@ from records import registries as R
 
 from ..contract import invalid_field
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
-from ..queries import audit, collection, commit, created, fetch, new_object, remove, render
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
 from ..schemas import InjuryIn, InjuryItem, InjuryOut, InjuryPatch, Page
 
 SORT_KEYS = ("area", "created_at", "id", "since", "status", "updated_at")
@@ -33,8 +33,7 @@ def create_injury(request, payload: InjuryIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     data["limits"] = _limits(payload.limits)
     _check_limits(data["limits"])
-    obj = new_object(M.Injury, request, data, verification_status="unconfirmed")
-    commit(obj)
+    obj = new_record(M.Injury, request, data, verification_status="unconfirmed")
     audit(request, "create", "records.Injury", obj.pk)
     return created(request, render(InjuryOut, obj))
 

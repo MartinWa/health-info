@@ -44,6 +44,18 @@ class OwnedRecord(models.Model):
         return self.source == Source.CLIENT
 
 
+class Correctable(OwnedRecord):
+    """A row a later row can replace: the pair is lineage, not a second status vocabulary."""
+
+    corrects = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    valid_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta(OwnedRecord.Meta):
+        abstract = True
+
+
 class Person(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="person"
@@ -205,7 +217,7 @@ class Environment(models.Model):
         return "Environment"
 
 
-class Goal(OwnedRecord):
+class Goal(Correctable):
     metric = models.CharField(max_length=32)
     direction = models.CharField(max_length=8, choices=R.choices(R.GOAL_DIRECTION))
     target = models.DecimalField(max_digits=9, decimal_places=3)
@@ -233,7 +245,7 @@ class Goal(OwnedRecord):
         return f"{self.metric} {self.direction} {self.target}"
 
 
-class Program(OwnedRecord):
+class Program(Correctable):
     name = models.CharField(max_length=200)
     phase = models.CharField(max_length=100, blank=True)
     started = models.DateField(null=True, blank=True)
@@ -286,7 +298,7 @@ class Practitioner(OwnedRecord):
         return self.name
 
 
-class Condition(OwnedRecord):
+class Condition(Correctable):
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=32, blank=True)
     since = models.DateField(null=True, blank=True)
@@ -313,7 +325,7 @@ class Condition(OwnedRecord):
         return self.name
 
 
-class Injury(OwnedRecord):
+class Injury(Correctable):
     area = models.CharField(max_length=16, choices=R.choices(R.BODY_AREAS))
     side = models.CharField(max_length=6, choices=R.choices(R.BODY_SIDE), default="na")
     since = models.DateField(null=True, blank=True)
@@ -335,7 +347,7 @@ class Injury(OwnedRecord):
         return R.area_label(self.area, self.side)
 
 
-class Allergy(OwnedRecord):
+class Allergy(Correctable):
     substance = models.CharField(max_length=200)
     type = models.CharField(max_length=12, choices=R.choices(R.ALLERGY_TYPE), default="allergy")
     reaction = models.TextField(blank=True)
@@ -349,7 +361,7 @@ class Allergy(OwnedRecord):
         return self.substance
 
 
-class Medication(OwnedRecord):
+class Medication(Correctable):
     kind = models.CharField(
         max_length=10, choices=R.choices(R.MEDICATION_KIND), default="medication"
     )
@@ -386,7 +398,7 @@ class Medication(OwnedRecord):
             except ValidationError as exc:
                 raise ValidationError({"unit": exc.messages[0]}) from exc
         others = Medication.objects.filter(
-            user=self.user, substance__iexact=self.substance
+            user=self.user, substance__iexact=self.substance, valid_until__isnull=True
         ).exclude(pk=self.pk)
         for other in others:
             if courses_overlap(self, other):
@@ -403,7 +415,7 @@ class Medication(OwnedRecord):
         return self.stopped is None
 
 
-class Dose(OwnedRecord):
+class Dose(Correctable):
     medication = models.ForeignKey(Medication, on_delete=models.PROTECT, related_name="doses")
     status = models.CharField(max_length=8, choices=R.choices(R.DOSE_STATUS), default="taken")
     at = models.DateTimeField()
@@ -420,7 +432,7 @@ class Dose(OwnedRecord):
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "medication", "scheduled_for"],
-                condition=Q(scheduled_for__isnull=False),
+                condition=Q(scheduled_for__isnull=False, valid_until__isnull=True),
                 name="uniq_dose_per_slot",
             )
         ]
@@ -429,7 +441,7 @@ class Dose(OwnedRecord):
         return f"{self.medication} {self.status}"
 
 
-class Vaccination(OwnedRecord):
+class Vaccination(Correctable):
     vaccine = models.CharField(max_length=200)
     status = models.CharField(
         max_length=16, choices=R.choices(R.VACCINATION_STATUS), default="completed"
@@ -477,7 +489,7 @@ class Lab(OwnedRecord):
         return f"{self.panel} {self.analyte}"
 
 
-class Measurement(OwnedRecord):
+class Measurement(Correctable):
     metric = models.CharField(max_length=32)
     value = models.DecimalField(max_digits=9, decimal_places=3, null=True, blank=True)
     unit = models.CharField(max_length=16, blank=True)
@@ -697,25 +709,34 @@ class MemoryEntry(OwnedRecord):
         return self.statement
 
 
-def supersede(old, correction):
-    """One transaction: the correction replaces the claim and dates the old row out."""
+def apply_correction(old, correction):
+    """One transaction: the old row stops being current before the replacement is checked."""
+    model = type(old)
     with transaction.atomic():
         old = (
-            MemoryEntry._default_manager.filter(user_id=correction.user_id)
+            model._default_manager.filter(user_id=correction.user_id)
             .select_for_update()
             .get(pk=old.pk)
         )
-        if old.locked:
-            raise ValidationError("This entry is locked; unlock it before correcting it.")
-        if old.status != "active":
-            raise ValidationError("This claim is no longer active; correct its replacement.")
+        if old.valid_until is not None:
+            raise ValidationError("This row has already been corrected.")
         correction.corrects = old
-        correction.kind = "correction"
-        correction.status = "active"
+        if isinstance(old, MemoryEntry):
+            if old.locked:
+                raise ValidationError("This entry is locked; unlock it before correcting it.")
+            if old.status != "active":
+                raise ValidationError("This claim is no longer active; correct its replacement.")
+            old.status = "superseded"
+            correction.kind = "correction"
+            correction.status = "active"
+            correction.save()
+            old.valid_until = correction.observed_at
+            old.save(update_fields=["status", "valid_until", "updated_at"])
+            return correction
+        old.valid_until = timezone.now()
+        old.save(update_fields=["valid_until", "updated_at"])
+        correction.full_clean()
         correction.save()
-        old.status = "superseded"
-        old.valid_until = correction.observed_at
-        old.save(update_fields=["status", "valid_until", "updated_at"])
     return correction
 
 
