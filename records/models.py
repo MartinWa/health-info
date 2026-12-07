@@ -356,6 +356,9 @@ class Allergy(Correctable):
         max_length=18, choices=R.choices(R.ALLERGY_CRITICALITY), blank=True
     )
     note = models.TextField(blank=True)
+    verification_status = models.CharField(
+        max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
+    )
 
     def __str__(self):
         return self.substance
@@ -377,6 +380,9 @@ class Medication(Correctable):
         Practitioner, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     purpose_note = models.TextField(blank=True)
+    verification_status = models.CharField(
+        max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
+    )
 
     class Meta(OwnedRecord.Meta):
         constraints = [
@@ -450,6 +456,9 @@ class Vaccination(Correctable):
     lot = models.CharField(max_length=100, blank=True)
     at = models.DateField(null=True, blank=True)
     site = models.CharField(max_length=100, blank=True)
+    verification_status = models.CharField(
+        max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
+    )
 
     def __str__(self):
         return self.vaccine

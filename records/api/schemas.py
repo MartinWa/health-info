@@ -147,6 +147,7 @@ class AllergyOut(RecordOut):
     severity: str
     criticality: str
     note: str
+    verification_status: str
 
 
 class MedicationOut(RecordOut):
@@ -163,6 +164,7 @@ class MedicationOut(RecordOut):
     indication: str
     practitioner_id: int | None = None
     purpose_note: str
+    verification_status: str
 
 
 class DoseOut(RecordOut):
@@ -185,6 +187,7 @@ class VaccinationOut(RecordOut):
     lot: str
     at: date | None = None
     site: str
+    verification_status: str
 
 
 class LabOut(RecordOut):
@@ -395,6 +398,7 @@ class SummaryAllergy(Schema):
     type: str
     severity: str
     criticality: str
+    verification_status: str
 
 
 class SummaryLimit(Schema):
@@ -837,6 +841,73 @@ class MemoryPatch(Strict):
     tags: list[str] | None = None
     pinned: bool | None = None
     due_at: AwareDatetime | None = None
+
+
+class AllergyIn(Strict):
+    corrects_id: int | None = None
+    substance: str = Field(max_length=200)
+    type: str = "allergy"
+    reaction: str = ""
+    severity: str = ""
+    criticality: str = ""
+    note: str = ""
+
+
+class AllergyPatch(Strict):
+    substance: str | None = Field(default=None, max_length=200)
+    type: str | None = None
+    reaction: str | None = None
+    severity: str | None = None
+    criticality: str | None = None
+    note: str | None = None
+
+
+class MedicationIn(Strict):
+    corrects_id: int | None = None
+    kind: str = "medication"
+    substance: str = Field(max_length=200)
+    strength: Decimal | None = None
+    unit: str = ""
+    route: str = ""
+    schedule: dict[str, Any] = Field(default_factory=dict)
+    started: date | None = None
+    stopped: date | None = None
+    indication: str = ""
+    practitioner_id: int | None = None
+    purpose_note: str = ""
+
+
+class MedicationPatch(Strict):
+    kind: str | None = None
+    substance: str | None = Field(default=None, max_length=200)
+    strength: Decimal | None = None
+    unit: str | None = None
+    route: str | None = None
+    schedule: dict[str, Any] | None = None
+    started: date | None = None
+    stopped: date | None = None
+    indication: str | None = None
+    practitioner_id: int | None = None
+    purpose_note: str | None = None
+
+
+class VaccinationIn(Strict):
+    corrects_id: int | None = None
+    vaccine: str = Field(max_length=200)
+    status: str = "completed"
+    dose_number: int | None = None
+    lot: str = Field(default="", max_length=100)
+    at: date | None = None
+    site: str = Field(default="", max_length=100)
+
+
+class VaccinationPatch(Strict):
+    vaccine: str | None = Field(default=None, max_length=200)
+    status: str | None = None
+    dose_number: int | None = None
+    lot: str | None = Field(default=None, max_length=100)
+    at: date | None = None
+    site: str | None = Field(default=None, max_length=100)
 
 
 class EnvironmentPatch(Strict):

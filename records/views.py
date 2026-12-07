@@ -948,13 +948,9 @@ def dashboard(request):
     today = timezone.localdate()
     user = request.user
     review = [
-        (obj, "injuries")
-        for obj in M.Injury._default_manager.filter(
-            user=user, source="client", verification_status="unconfirmed"
-        )
-    ] + [
-        (obj, "conditions")
-        for obj in M.Condition._default_manager.filter(
+        (obj, slug)
+        for slug, (model, _, _) in REVIEW_KINDS.items()
+        for obj in model._default_manager.filter(
             user=user, source="client", verification_status="unconfirmed"
         )
     ]
@@ -1485,8 +1481,11 @@ def memory_done(request, pk):
 
 
 REVIEW_KINDS = {
-    "injuries": (M.Injury, "records:injuries_detail", "records:injuries_edit"),
+    "allergies": (M.Allergy, "records:allergies_detail", "records:allergies_edit"),
     "conditions": (M.Condition, "records:conditions_detail", "records:conditions_edit"),
+    "injuries": (M.Injury, "records:injuries_detail", "records:injuries_edit"),
+    "medications": (M.Medication, "records:medications_detail", "records:medications_edit"),
+    "vaccinations": (M.Vaccination, "records:vaccinations_detail", "records:vaccinations_edit"),
 }
 
 SPOT_MODELS = (

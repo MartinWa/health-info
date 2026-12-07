@@ -1,0 +1,111 @@
+"""Provenance: a client transcription lands unconfirmed, and only the owner confirms it."""
+
+import json
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from records import models as M
+
+
+def call(client, method, url, payload=None):
+    if payload is None:
+        return getattr(client, method)(url)
+    return getattr(client, method)(url, data=json.dumps(payload), content_type="application/json")
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/allergies", {"substance": "Penicillin"}),
+        ("/api/v1/medications", {"substance": "Testamol", "started": str(timezone.localdate())}),
+        ("/api/v1/vaccinations", {"vaccine": "Influenza"}),
+    ],
+)
+def test_a_client_transcription_lands_unconfirmed(path, body, api):
+    response = call(api, "post", path, body)
+
+    assert response.status_code == 201
+    assert response.json()["verification_status"] == "unconfirmed"
+
+
+@pytest.mark.parametrize("path", ["/api/v1/allergies", "/api/v1/vaccinations"])
+def test_a_client_cannot_declare_its_own_row_verified(path, api):
+    body = {"substance": "Penicillin"} if "allergies" in path else {"vaccine": "Influenza"}
+
+    response = call(api, "post", path, {**body, "verification_status": "confirmed"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["verification_status"]
+
+
+def test_the_summary_shows_an_unconfirmed_allergy_as_such(user, api):
+    call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"})
+
+    block = api.get("/api/v1/summary").json()["summary"]["constraints"]["allergies"]
+    assert block["state"] == "present"
+    assert block["items"][0]["verification_status"] == "unconfirmed"
+
+
+def test_the_owner_confirms_an_agent_row_in_the_review_page(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+
+    page = logged_in.get(reverse("records:memory_review")).content.decode()
+    assert "Penicillin" in page
+
+    response = logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "id": created["id"], "action": "confirm"},
+    )
+
+    assert response.status_code == 303
+    row = M.Allergy._default_manager.get(pk=created["id"])
+    assert row.verification_status == "confirmed"
+
+
+def test_a_corrected_course_keeps_the_unit_vocabulary_and_the_overlap_rule(user, api):
+    first = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Testamol", "started": "2026-11-02", "unit": "mg", "strength": 20},
+    )
+    assert first.status_code == 201
+    assert first.json()["unit"] == "mg"
+
+    copy = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Testamol", "started": "2026-11-02", "unit": "mg", "strength": 20},
+    )
+    assert copy.status_code == 422
+    assert "overlaps" in copy.json()["error"]["message"]
+
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": "Testamol",
+            "started": "2026-11-02",
+            "unit": "mg",
+            "strength": 40,
+            "corrects_id": first.json()["id"],
+        },
+    )
+    assert corrected.status_code == 201
+    assert M.Medication._default_manager.get(pk=first.json()["id"]).valid_until is not None
+
+
+def test_a_transcribed_collection_is_written_and_removed_like_any_other(user, api):
+    created = call(
+        api, "post", "/api/v1/vaccinations", {"vaccine": "Influenza", "lot": "A1"}
+    ).json()
+    edited = call(api, "patch", f"/api/v1/vaccinations/{created['id']}", {"lot": "B2"})
+    assert edited.status_code == 200
+    assert edited.json()["lot"] == "B2"
+
+    assert call(api, "delete", f"/api/v1/vaccinations/{created['id']}").status_code == 204
+    assert call(api, "delete", "/api/v1/labs/0").status_code == 405

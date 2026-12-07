@@ -2,7 +2,7 @@
 
 The API is versioned and owner-scoped, served at `/api/v1/`. It exposes the rows the pages
 read: the person and the environment, the dashboard summary, the metric and enum vocabularies,
-twelve writable collections with item routes, five read-only collections with a list and an
+fifteen writable collections with item routes, two read-only collections with a list and an
 item route, and the two derived dose views. Every response carries a contract envelope, every
 query is scoped to the token's owner, and an error names the parameter at fault rather than
 repeating what was sent. The generated reference is at `GET /api/v1/docs` and its OpenAPI
@@ -156,8 +156,8 @@ Twelve further collections share one shape — `GET` the page, `POST` a row, and
 ### Correction
 
 A wrong row is corrected, never edited: `POST` the shape again with `corrects_id` set to the
-row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measurements` and
-`memory` accept the field. The new row is stored, the old one keeps its values and gains a
+row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measurements`,
+`allergies`, `medications`, `vaccinations` and `memory` accept the field. The new row is stored, the old one keeps its values and gains a
 `valid_until`, and both stay readable in the collection and in `GET /{id}`. A third correction
 names the second row, not the first: correcting a row that is already dated out is a `422`. An
 id that belongs to another account is a `404` naming `corrects_id`.
@@ -171,9 +171,17 @@ components are rows of their own, and deleting a row that a correction names is 
 above. A correction carries no audit kind of its own — it is a create, and the pairing is
 visible in the two rows.
 
-Five collections are **read-only** in the API and writable only in the UI: `allergies`,
-`medications`, `labs`, `vaccinations`, `practitioners`. They answer `GET` on the collection and
-`GET` on `/{id}`, and nothing else: no `POST`, no `PATCH`, no `DELETE`.
+Two collections are **read-only** in the API and writable only in the UI: `labs` and
+`practitioners`. They answer `GET` on the collection and `GET` on `/{id}`, and nothing else: no
+`POST`, no `PATCH`, no `DELETE`. A result comes from a report, and a practitioner is not
+something to invent.
+
+`allergies`, `medications` and `vaccinations` are written like the rest, and carry a
+`verification_status` no client can set: every row a token writes lands `unconfirmed`, and only
+the owner confirms it, in `/memory/review`. The dashboard's review queue lists those rows beside
+unconfirmed conditions and injuries, and `summary.constraints.allergies` shows the state per
+row, so a reader sees an unconfirmed allergy rather than a bare substance. `labs` and
+`practitioners` have no `verification_status` at all.
 
 Some fields exist only in a response, because they are derived: `person.age_years`,
 `environment.state` (the same `unknown`, `none` or `present` the dashboard shows),
@@ -293,9 +301,9 @@ These routes narrow to a window, and only these: `events` and `expected-doses` b
 inclusive and the window is the account's local day boundaries, so a request without `start`
 never pages through a whole lifetime.
 
-The rest take no window at all: `goals`, `programs`, `conditions`, `injuries` and the five
-read-only collections answer a `422` for `start` or `end` rather than quietly ignoring half a
-question. Where a collection has a date but is not windowed, the date is a column you can sort
+The rest take no window at all: `goals`, `programs`, `conditions`, `injuries`, the
+transcribed collections and the two read-only ones answer a `422` for `start` or `end` rather
+than quietly ignoring half a question. Where a collection has a date but is not windowed, the date is a column you can sort
 by.
 
 `end` before `start` is a `422` naming `end`, and a span that reaches 1830 days is the same

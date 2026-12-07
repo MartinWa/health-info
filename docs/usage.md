@@ -163,10 +163,10 @@ first.
 ### Reviewing client writes
 
 Rows a token wrote arrive `unconfirmed`. `/memory/review` lists the ones that need a person:
-unconfirmed injuries and conditions written by a client, each with confirm and dismiss.
-Dismissing marks the row refuted and keeps it. Under that, the newest few rows of the other
-kinds are listed read-only, so a glance is enough to notice something odd without turning the
-page into a queue.
+unconfirmed allergies, conditions, injuries, courses and vaccinations written by a client, each
+with confirm and dismiss. Dismissing marks the row refuted and keeps it. Under that, the newest
+few rows of the other kinds are listed read-only, so a glance is enough to notice something odd
+without turning the page into a queue.
 
 ### Promoting a symptom
 

@@ -433,17 +433,8 @@ def test_adherence_answers_a_day_series_beside_the_window_totals(api, course):
 
 
 REFERENCE_ROWS = {
-    "/api/v1/allergies": lambda user: M.Allergy._default_manager.create(
-        user=user, substance="penicillin"
-    ),
-    "/api/v1/medications": lambda user: M.Medication._default_manager.create(
-        user=user, substance="candesartan", schedule={"type": "daily"}, started=date(2026, 11, 2)
-    ),
     "/api/v1/labs": lambda user: M.Lab._default_manager.create(
         user=user, panel="lipids", analyte="ldl", value=3.1, collected_at=timezone.now()
-    ),
-    "/api/v1/vaccinations": lambda user: M.Vaccination._default_manager.create(
-        user=user, vaccine="influenza"
     ),
     "/api/v1/practitioners": lambda user: M.Practitioner._default_manager.create(
         user=user, name="dr-a"
@@ -499,6 +490,12 @@ WRITE_BODIES = {
     "AppointmentPatch": M.Appointment,
     "MemoryIn": M.MemoryEntry,
     "MemoryPatch": M.MemoryEntry,
+    "AllergyIn": M.Allergy,
+    "AllergyPatch": M.Allergy,
+    "MedicationIn": M.Medication,
+    "MedicationPatch": M.Medication,
+    "VaccinationIn": M.Vaccination,
+    "VaccinationPatch": M.Vaccination,
     "EnvironmentPatch": M.Environment,
 }
 
