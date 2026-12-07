@@ -198,6 +198,11 @@ Posting a code from a list is accepted. Posting one outside it is a `422` naming
 with `error.message` of `Unknown value.` and the refused value left out: the answer points at
 the field and this route says which values it takes.
 
+One list is deliberately absent: `WORKOUT_TYPES`. A program's `workout_types` is free text —
+the write lowercases it and folds punctuation into underscores, and never refuses a value — so
+no closed list is published for it. The registry's own spellings are a starting set, not a
+rule, and an agent that validates against this payload must leave that field alone.
+
 ### Adherence
 
 `GET /api/v1/adherence` answers the window twice. The top level carries the totals: `expected`,
@@ -314,7 +319,8 @@ plus `warnings`:
   doses — `daily`, `interval`, `weekly`, `cycle` — requires `scheduled_for`, and a body without
   it is a `422` naming it, because a retry with nothing to match on would log a second row. An
   as-needed (`prn`) course expects no slot, so a dose of one carries none and each such write
-  logs a new row.
+  logs a new row. The UI's quick dose is not held to this rule: it can still log a slotless dose
+  of a scheduled course, so such a row only ever comes from the UI.
 - `memory` rows can be pinned and locked. A locked row refuses `PATCH` and `DELETE`, and refuses
   to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. Deleting a
   claim that a later entry corrects is a `409`

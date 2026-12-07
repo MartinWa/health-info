@@ -285,13 +285,6 @@ def test_the_metric_vocabulary_is_published_in_code_order(api):
     assert vocabulary["systolic_bp"]["paired"] == "diastolic_bp"
 
 
-REGISTRY_LISTS = {
-    name: list(value)
-    for name, value in vars(R).items()
-    if isinstance(value, tuple) and value and all(isinstance(code, str) for code in value)
-}
-
-
 def test_the_vocabulary_needs_a_token_and_carries_the_envelope(api):
     assert Client().get("/api/v1/vocabulary").status_code == 401
     response = api.get("/api/v1/vocabulary")
@@ -310,12 +303,14 @@ def test_the_vocabulary_needs_a_token_and_carries_the_envelope(api):
     assert "sentinel" not in response.content.decode()
 
 
-def test_the_vocabulary_publishes_every_registry_list(api):
+def test_the_vocabulary_publishes_every_closed_list_and_no_open_one(api):
     payload = body(api.get("/api/v1/vocabulary"))
-    assert payload["enums"] == REGISTRY_LISTS
     assert payload["enums"]["CONDITION_STATUS"] == list(R.CONDITION_STATUS)
+    assert payload["enums"]["ROUTES"] == list(R.ROUTES)
+    assert payload["enums"]["STRENGTH_UNITS"] == list(R.STRENGTH_UNITS)
     assert payload["units"] == {"display": R.UNIT_DISPLAY, "aliases": R.UNIT_ALIASES}
     assert payload["anchors"] == {name: list(labels) for name, labels in R.CHECKIN_ANCHORS.items()}
+    assert "WORKOUT_TYPES" not in payload["enums"]
 
 
 def test_the_metric_context_names_are_strings_not_booleans(api):
@@ -323,6 +318,16 @@ def test_the_metric_context_names_are_strings_not_booleans(api):
     assert payload["context"]["fasted"] == ["true", "false"]
     assert payload["context"]["posture"] == list(R.POSTURE)
     assert payload["context"]["side"] == list(R.SIDE)
+
+
+def test_a_workout_type_is_free_text_and_is_not_published(api):
+    response = api.post(
+        "/api/v1/programs",
+        data=json.dumps({"name": "block", "workout_types": ["Sparring Practice"]}),
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert body(response)["workout_types"] == ["sparring_practice"]
 
 
 def test_a_published_code_is_accepted_and_an_unpublished_one_is_not(api):

@@ -61,10 +61,13 @@ def test_enum_members_are_unique_codes():
             assert value == value.strip(), value
 
 
-def test_every_list_this_file_checks_is_published_as_vocabulary():
+def test_every_closed_list_is_published_and_the_open_one_is_not():
     published = {tuple(values) for values in R.published_enums().values()}
     for values in ENUMS:
+        if values is R.WORKOUT_TYPES:
+            continue
         assert values in published
+    assert R.WORKOUT_TYPES not in published
 
 
 def test_the_published_vocabulary_is_non_empty_and_unique():
