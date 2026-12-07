@@ -31,7 +31,7 @@ telemetry, no sidecar, nothing loaded from a CDN.
 - English and Swedish interface, chosen in the account menu and kept in a cookie: table
   dates stay ISO, and the admin and the API stay English
 - The same rows over HTTP: a versioned JSON API with a contract envelope on every response,
-  and the metric vocabulary a client writes against
+  and the metric and enum vocabularies a client writes against
 
 ## Quick start
 

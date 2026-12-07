@@ -7,7 +7,7 @@ from ninja import Router
 from records import models as M
 from records import schedule as S
 
-from ..contract import envelope
+from ..contract import envelope, invalid_field
 from ..params import (
     END_QUERY,
     LIMIT_QUERY,
@@ -64,6 +64,9 @@ def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     medication = fetch(M.Medication, request, data.pop("medication_id"), path="medication_id")
     scheduled_for = data.get("scheduled_for")
+    schedule = medication.schedule or {}
+    if scheduled_for is None and schedule and schedule.get("type") != "prn":
+        raise invalid_field("scheduled_for", "A scheduled course requires the slot it answers.")
     if scheduled_for is not None:
         existing = M.Dose._default_manager.filter(
             user=user_of(request), medication=medication, scheduled_for=scheduled_for

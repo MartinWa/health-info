@@ -210,6 +210,60 @@ def test_a_retried_dose_is_a_no_op(api, course):
     assert M.Dose._default_manager.filter(medication=medication).count() == 1
 
 
+def test_a_scheduled_course_refuses_a_dose_with_no_slot(api, course):
+    medication = course()
+    medication.save()
+    response = post(
+        api,
+        "/api/v1/doses",
+        {"medication_id": medication.pk, "status": "taken", "at": "2026-11-24T08:30:00Z"},
+    )
+    assert response.status_code == 422
+    error = body(response)["error"]
+    assert error["code"] == "validation_error"
+    assert error["details"] == ["scheduled_for"]
+    assert "scheduled_for" not in error["message"]
+    assert M.Dose._default_manager.filter(medication=medication).count() == 0
+
+
+def test_a_scheduled_course_accepts_a_dose_that_names_its_slot(api, course):
+    medication = course()
+    medication.save()
+    response = post(
+        api,
+        "/api/v1/doses",
+        {
+            "medication_id": medication.pk,
+            "status": "taken",
+            "at": "2026-11-24T08:30:00+01:00",
+            "scheduled_for": "2026-11-24T08:00:00+01:00",
+        },
+    )
+    assert response.status_code == 201
+
+
+def test_an_as_needed_course_still_accepts_a_dose_with_no_slot(api, course):
+    medication = course(schedule={"type": "prn", "max_per_day": 2})
+    medication.save()
+    response = post(
+        api,
+        "/api/v1/doses",
+        {"medication_id": medication.pk, "status": "taken", "at": "2026-11-24T08:30:00Z"},
+    )
+    assert response.status_code == 201
+
+
+def test_an_unscheduled_course_still_accepts_a_dose_with_no_slot(api, course):
+    medication = course(schedule={})
+    medication.save()
+    response = post(
+        api,
+        "/api/v1/doses",
+        {"medication_id": medication.pk, "status": "taken", "at": "2026-11-24T08:30:00Z"},
+    )
+    assert response.status_code == 201
+
+
 def test_expected_doses_carry_a_scheduled_slot(api, course):
     course().save()
     _, payload = get(api, "/api/v1/expected-doses?start=2026-11-02&end=2026-11-08")
@@ -470,7 +524,12 @@ def test_health_counts_doses_under_the_new_name(api, course):
     post(
         api,
         "/api/v1/doses",
-        {"medication_id": medication.pk, "status": "taken", "at": "2026-11-24T08:00:00Z"},
+        {
+            "medication_id": medication.pk,
+            "status": "taken",
+            "at": "2026-11-24T08:00:00Z",
+            "scheduled_for": "2026-11-24T08:00:00Z",
+        },
     )
     _, payload = get(api, "/api/v1/health")
     assert payload["counts"]["doses"] == 1
@@ -588,6 +647,7 @@ def test_each_write_route_round_trips(collection, api, user):
             schedule={"type": "daily"},
             started=date(2026, 11, 2),
         ).pk
+        payload["scheduled_for"] = payload["at"]
     created = post(api, collection, payload)
     assert created.status_code == 201, created.content
     pk = created.json()["id"]
@@ -607,7 +667,12 @@ def test_valid_decimals_survive_input(api, course):
     dose = post(
         api,
         "/api/v1/doses",
-        {"medication_id": medication.pk, "at": "2026-11-24T08:00:00Z", "dose": 0.1},
+        {
+            "medication_id": medication.pk,
+            "at": "2026-11-24T08:00:00Z",
+            "scheduled_for": "2026-11-24T08:00:00Z",
+            "dose": 0.1,
+        },
     )
     assert dose.status_code == 201, dose.content
     assert dose.json()["dose"] == 0.1

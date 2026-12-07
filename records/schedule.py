@@ -182,11 +182,13 @@ def adherence_by_day(user, start, end, medication=None):
 
 def adherence(user, start, end, medication=None):
     """Per local day: taken and skipped count on the day of `at`; unlogged is not a miss."""
-    days = adherence_by_day(user, start, end, medication=medication)
-    expected = sum(day["expected"] for day in days.values())
-    taken = sum(day["taken"] for day in days.values())
-    skipped = sum(day["skipped"] for day in days.values())
-    unlogged = sum(max(0, day["expected"] - day["taken"] - day["skipped"]) for day in days.values())
+    by_day = adherence_by_day(user, start, end, medication=medication)
+    expected = sum(day["expected"] for day in by_day.values())
+    taken = sum(day["taken"] for day in by_day.values())
+    skipped = sum(day["skipped"] for day in by_day.values())
+    unlogged = sum(
+        max(0, day["expected"] - day["taken"] - day["skipped"]) for day in by_day.values()
+    )
     coverage = round((taken + skipped) / expected, 2) if expected else None
     return {
         "expected": expected,
@@ -194,6 +196,16 @@ def adherence(user, start, end, medication=None):
         "skipped": skipped,
         "unlogged": unlogged,
         "coverage": coverage,
+        "days": [
+            {
+                "date": day,
+                "expected": counts["expected"],
+                "taken": counts["taken"],
+                "skipped": counts["skipped"],
+                "unlogged": max(0, counts["expected"] - counts["taken"] - counts["skipped"]),
+            }
+            for day, counts in by_day.items()
+        ],
     }
 
 

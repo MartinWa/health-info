@@ -339,12 +339,21 @@ class ExpectedDoseOut(Schema):
     scheduled_for: datetime
 
 
+class DayAdherence(Schema):
+    date: Date
+    expected: int
+    taken: int
+    skipped: int
+    unlogged: int
+
+
 class AdherenceOut(Schema):
     expected: int
     taken: int
     skipped: int
     unlogged: int
     coverage: float | None = None
+    days: list[DayAdherence]
     contract_version: str
     generated_at: str
     registry_version: int
@@ -493,6 +502,16 @@ class MetricsOut(Schema):
     metrics: list[MetricOut]
 
 
+class VocabularyOut(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    enums: dict[str, list[str]]
+    units: dict[str, dict[str, str]]
+    context: dict[str, list[str]]
+    anchors: dict[str, list[str]]
+
+
 def enveloped(schema):
     """An item or write response: the resource fields plus the envelope keys."""
     return create_model(f"{schema.__name__}Item", __base__=(schema, Envelope))
@@ -510,6 +529,11 @@ CheckinItem = enveloped(CheckinOut)
 NoteItem = enveloped(NoteOut)
 AppointmentItem = enveloped(AppointmentOut)
 MemoryItem = enveloped(MemoryOut)
+AllergyItem = enveloped(AllergyOut)
+MedicationItem = enveloped(MedicationOut)
+LabItem = enveloped(LabOut)
+VaccinationItem = enveloped(VaccinationOut)
+PractitionerItem = enveloped(PractitionerOut)
 
 
 class Strict(Schema):

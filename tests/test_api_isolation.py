@@ -103,6 +103,7 @@ SINGLETONS = {
     "/api/v1/health",
     "/api/v1/healthz",
     "/api/v1/metrics",
+    "/api/v1/vocabulary",
 }
 COLLECTIONS = set(SCHEMA["paths"]) - ITEM_PATHS.keys() - SINGLETONS
 
