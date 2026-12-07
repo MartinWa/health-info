@@ -3,13 +3,14 @@
 from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpRequest
+from django.db.models import ProtectedError
+from django.http import HttpRequest, HttpResponse
 
 from records import models as M
 from records import registries as R
 from records import schedule as S
 
-from .contract import envelope, from_status, invalid, invalid_field
+from .contract import Problem, envelope, from_status, invalid, invalid_field
 from .core import api
 from .params import build_page, sorted_queryset, validate_pagination, validate_window
 
@@ -63,6 +64,17 @@ def audit(request, action, kind, object_id="", detail=None):
         object_id=str(object_id),
         detail=detail or {},
     )
+
+
+def remove(obj, request, kind, path="id"):
+    """Delete one owner row; a row that another names answers 409 rather than a 500."""
+    pk = obj.pk
+    try:
+        obj.delete()
+    except ProtectedError:
+        raise Problem(409, "has_corrections", "A newer row corrects this one.", [path]) from None
+    audit(request, "delete", kind, pk)
+    return HttpResponse(status=204)
 
 
 def created(request, payload):

@@ -1,8 +1,6 @@
 """Memory: claims with corrections, pins, locks and the follow-ups they leave open."""
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import ProtectedError
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -19,7 +17,7 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render, user_of
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render, user_of
 from ..schemas import MemoryIn, MemoryItem, MemoryOut, MemoryPatch, Page
 
 SORT_KEYS = (
@@ -112,9 +110,4 @@ def delete_memory(request, id: int, query: NoQuery = NO_VALUE):
     obj = fetch(M.MemoryEntry, request, id)
     if obj.locked:
         raise Problem(422, "locked", "This entry is locked.", ["id"])
-    try:
-        obj.delete()
-    except ProtectedError:
-        raise Problem(409, "has_corrections", "A newer entry corrects this one.", ["id"]) from None
-    audit(request, "delete", "records.MemoryEntry", id)
-    return HttpResponse(status=204)
+    return remove(obj, request, "records.MemoryEntry")

@@ -1,6 +1,5 @@
 """Injuries: each row carries the movement patterns it limits, checked against the registry."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -8,7 +7,7 @@ from records import registries as R
 
 from ..contract import invalid_field
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
-from ..queries import audit, collection, commit, created, fetch, new_object, render
+from ..queries import audit, collection, commit, created, fetch, new_object, remove, render
 from ..schemas import InjuryIn, InjuryItem, InjuryOut, InjuryPatch, Page
 
 SORT_KEYS = ("area", "created_at", "id", "since", "status", "updated_at")
@@ -61,9 +60,7 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
 
 @router.delete("/injuries/{id}", response={204: None}, summary="Delete an injury")
 def delete_injury(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Injury, request, id).delete()
-    audit(request, "delete", "records.Injury", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Injury, request, id), request, "records.Injury")
 
 
 def _limits(limits):

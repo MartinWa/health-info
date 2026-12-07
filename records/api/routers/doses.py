@@ -1,7 +1,6 @@
 """Doses, the expected slots they answer, and the adherence those two imply."""
 
 from django.db import transaction
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -24,7 +23,7 @@ from ..params import (
     validate_pagination,
     validate_window,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render, user_of
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render, user_of
 from ..schemas import AdherenceOut, DoseIn, DoseItem, DoseOut, DosePatch, ExpectedDoseOut, Page
 
 SORT_KEYS = ("at", "created_at", "id", "scheduled_for", "status", "updated_at")
@@ -96,9 +95,7 @@ def update_dose(request, id: int, payload: DosePatch, query: NoQuery = NO_VALUE)
 
 @router.delete("/doses/{id}", response={204: None}, summary="Delete a dose")
 def delete_dose(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Dose, request, id).delete()
-    audit(request, "delete", "records.Dose", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Dose, request, id), request, "records.Dose")
 
 
 @router.get("/expected-doses", response=Page[ExpectedDoseOut], summary="Expected dose slots")

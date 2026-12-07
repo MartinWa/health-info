@@ -1,6 +1,5 @@
 """Symptoms: one bodily complaint, dated by onset."""
 
-from django.http import HttpResponse
 from django.utils import timezone
 from ninja import Router
 
@@ -17,7 +16,7 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
 from ..schemas import Page, SymptomIn, SymptomItem, SymptomOut, SymptomPatch
 
 SORT_KEYS = ("created_at", "id", "name", "onset_at", "resolved_at", "severity", "updated_at")
@@ -75,6 +74,4 @@ def update_symptom(request, id: int, payload: SymptomPatch, query: NoQuery = NO_
 
 @router.delete("/symptoms/{id}", response={204: None}, summary="Delete a symptom")
 def delete_symptom(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Symptom, request, id).delete()
-    audit(request, "delete", "records.Symptom", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Symptom, request, id), request, "records.Symptom")

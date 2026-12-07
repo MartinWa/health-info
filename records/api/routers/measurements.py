@@ -1,7 +1,6 @@
 """Measurements: one panel per reading, its components, and the context each metric takes."""
 
 from django.db import transaction
-from django.http import HttpResponse
 from django.utils import timezone
 from ninja import Router
 
@@ -28,6 +27,7 @@ from ..queries import (
     fetch,
     filtered,
     listing,
+    remove,
     render,
     resolve_metric_or_422,
     user_of,
@@ -236,6 +236,4 @@ def delete_measurement(request, id: int, query: NoQuery = NO_VALUE):
     obj = fetch(M.Measurement, request, id)
     if obj.parent_id:
         raise Problem(404, "not_found", "Resource not found.", ["id"])
-    obj.delete()
-    audit(request, "delete", "records.Measurement", id)
-    return HttpResponse(status=204)
+    return remove(obj, request, "records.Measurement")

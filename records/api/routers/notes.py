@@ -1,6 +1,5 @@
 """Notes: free text and tags, dated when they were written."""
 
-from django.http import HttpResponse
 from django.utils import timezone
 from ninja import Router
 
@@ -17,7 +16,7 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
 from ..schemas import NoteIn, NoteItem, NoteOut, NotePatch, Page
 
 SORT_KEYS = ("at", "created_at", "id")
@@ -75,6 +74,4 @@ def update_note(request, id: int, payload: NotePatch, query: NoQuery = NO_VALUE)
 
 @router.delete("/notes/{id}", response={204: None}, summary="Delete a note")
 def delete_note(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Note, request, id).delete()
-    audit(request, "delete", "records.Note", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Note, request, id), request, "records.Note")

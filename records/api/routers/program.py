@@ -1,13 +1,12 @@
 """Programs: one training block per row, with its workout types normalised on the way in."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
 from records import registries as R
 
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
-from ..queries import audit, collection, commit, created, fetch, new_record, render
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
 from ..schemas import Page, ProgramIn, ProgramItem, ProgramOut, ProgramPatch
 
 SORT_KEYS = ("created_at", "ended", "id", "name", "phase", "started", "updated_at")
@@ -61,6 +60,4 @@ def update_program(request, id: int, payload: ProgramPatch, query: NoQuery = NO_
 
 @router.delete("/programs/{id}", response={204: None}, summary="Delete a program")
 def delete_program(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Program, request, id).delete()
-    audit(request, "delete", "records.Program", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Program, request, id), request, "records.Program")

@@ -1,6 +1,5 @@
 """Events: a dated window in the timeline, which the start/end query filters by day."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -16,7 +15,7 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render
+from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
 from ..schemas import EventIn, EventItem, EventOut, EventPatch, Page
 
 SORT_KEYS = ("created_at", "end", "id", "kind", "start", "updated_at")
@@ -73,6 +72,4 @@ def update_event(request, id: int, payload: EventPatch, query: NoQuery = NO_VALU
 
 @router.delete("/events/{id}", response={204: None}, summary="Delete an event")
 def delete_event(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Event, request, id).delete()
-    audit(request, "delete", "records.Event", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Event, request, id), request, "records.Event")

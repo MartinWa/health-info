@@ -1,6 +1,5 @@
 """Goals: the only collection whose warnings depend on the other rows of its metric."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -14,6 +13,7 @@ from ..queries import (
     fetch,
     goal_warnings,
     new_record,
+    remove,
     render,
     resolve_metric_or_422,
     user_of,
@@ -89,6 +89,4 @@ def update_goal(request, id: int, payload: GoalPatch, query: NoQuery = NO_VALUE)
 
 @router.delete("/goals/{id}", response={204: None}, summary="Delete a goal")
 def delete_goal(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Goal, request, id).delete()
-    audit(request, "delete", "records.Goal", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Goal, request, id), request, "records.Goal")

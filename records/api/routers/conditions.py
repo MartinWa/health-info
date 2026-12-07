@@ -1,6 +1,5 @@
 """Conditions: client rows land unconfirmed, and verification stays a UI-only act."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -15,6 +14,7 @@ from ..queries import (
     fetch,
     new_object,
     practitioner_for,
+    remove,
     render,
 )
 from ..schemas import ConditionIn, ConditionItem, ConditionOut, ConditionPatch, Page
@@ -67,6 +67,4 @@ def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery =
 
 @router.delete("/conditions/{id}", response={204: None}, summary="Delete a condition")
 def delete_condition(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Condition, request, id).delete()
-    audit(request, "delete", "records.Condition", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Condition, request, id), request, "records.Condition")

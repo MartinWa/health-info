@@ -1,6 +1,5 @@
 """Appointments: client rows are planned, and the status is the practitioner's to set."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -25,6 +24,7 @@ from ..queries import (
     fetch,
     new_object,
     practitioner_for,
+    remove,
     render,
 )
 from ..schemas import AppointmentIn, AppointmentItem, AppointmentOut, AppointmentPatch, Page
@@ -88,6 +88,4 @@ def update_appointment(request, id: int, payload: AppointmentPatch, query: NoQue
 
 @router.delete("/appointments/{id}", response={204: None}, summary="Delete an appointment")
 def delete_appointment(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Appointment, request, id).delete()
-    audit(request, "delete", "records.Appointment", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Appointment, request, id), request, "records.Appointment")
