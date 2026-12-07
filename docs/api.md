@@ -118,11 +118,15 @@ measurement and memory routes, and `has_corrections` is the `409` any delete ans
 later row names the one it would remove. `500` is what an unexpected failure returns, with the traceback in the server log and
 not in the body. `503` is a database locked by another writer; the request may be retried.
 
-One message is not a parameter name but a count: a text field over its own cap answers with
-Django's own validator text, `Ensure this value has at most <cap> characters (it has N).`, where
-`N` is the length that arrived. The note body caps at 5000; a memory statement at 280. The
-refused sort key is the other value that comes back, in `Unsupported sort key: <key>.` Nothing
-else in an error body is taken from the request or from a row.
+A text field over its cap is refused before the model's own checks run, so it answers the one
+message every invalid body gets, `Some fields are invalid.`, with `details` naming the field.
+Every such cap is in the generated document as `maxLength`, which is what lets a client reject
+an over-long field without a round trip: the note body at 5000, a memory statement at 280, and
+each field of a write body at its own column's size. A closed vocabulary is not published as a
+length — `/vocabulary` lists its members — and a bad member answers with the router's own
+message, such as `Unknown value.` The refused sort key is the other value that comes back, in
+`Unsupported sort key: <key>.` Nothing else in an error body is taken from the request or from
+a row.
 
 Nothing outside JSON escapes `/api/v1`. A Django page raised under the prefix — an unmatched
 route, a rejected verb, a permission check, an unexpected server error — is converted into

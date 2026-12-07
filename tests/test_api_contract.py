@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.validators import MaxLengthValidator
 from django.db import OperationalError
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
@@ -471,3 +472,96 @@ def test_an_unknown_id_in_a_read_only_collection_is_404(collection, api):
     response = api.get(f"{collection}/999999")
     assert response.status_code == 404
     assert error_of(response)["details"] == ["id"]
+
+
+WRITE_BODIES = {
+    "GoalIn": M.Goal,
+    "GoalPatch": M.Goal,
+    "ProgramIn": M.Program,
+    "ProgramPatch": M.Program,
+    "EventIn": M.Event,
+    "EventPatch": M.Event,
+    "ConditionIn": M.Condition,
+    "ConditionPatch": M.Condition,
+    "InjuryIn": M.Injury,
+    "InjuryPatch": M.Injury,
+    "DoseIn": M.Dose,
+    "DosePatch": M.Dose,
+    "MeasurementIn": M.Measurement,
+    "MeasurementPatch": M.Measurement,
+    "SymptomIn": M.Symptom,
+    "SymptomPatch": M.Symptom,
+    "CheckinIn": M.Checkin,
+    "CheckinPatch": M.Checkin,
+    "NoteIn": M.Note,
+    "NotePatch": M.Note,
+    "AppointmentIn": M.Appointment,
+    "AppointmentPatch": M.Appointment,
+    "MemoryIn": M.MemoryEntry,
+    "MemoryPatch": M.MemoryEntry,
+    "EnvironmentPatch": M.Environment,
+}
+
+
+def model_caps(model):
+    """Every cap the model enforces, from the column and from a length validator.
+
+    A closed vocabulary is published at `/vocabulary` and answers with the router's own
+    message, so its length is never the client's question.
+    """
+    caps = {}
+    for field in model._meta.fields:
+        if field.choices:
+            continue
+        limit = field.max_length
+        for validator in field.validators:
+            if isinstance(validator, MaxLengthValidator) and (
+                limit is None or validator.limit_value < limit
+            ):
+                limit = validator.limit_value
+        if limit:
+            caps[field.name] = limit
+    return caps
+
+
+def declared_cap(property_schema):
+    """The document puts a cap on the string itself, or on the string half of a nullable."""
+    if "maxLength" in property_schema:
+        return property_schema["maxLength"]
+    for option in property_schema.get("anyOf", ()):
+        if "maxLength" in option:
+            return option["maxLength"]
+    return None
+
+
+def test_every_write_body_publishes_the_cap_its_model_enforces():
+    """A client must be able to reject an over-long field from the generated document."""
+    components = SCHEMA["components"]["schemas"]
+    missing = []
+    for name, model in WRITE_BODIES.items():
+        properties = components[name]["properties"]
+        for field, cap in model_caps(model).items():
+            if field in properties and declared_cap(properties[field]) != cap:
+                missing.append(f"{name}.{field} (model cap {cap})")
+    assert missing == []
+
+
+def test_the_statement_cap_is_the_one_the_document_publishes(api):
+    response = api.post(
+        "/api/v1/memory",
+        data=json.dumps(
+            {
+                "kind": "fact",
+                "subject": "sleep",
+                "statement": "x" * 281,
+                "observed_at": "2026-11-02T08:00:00Z",
+            }
+        ),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["statement"]
+    assert (
+        SCHEMA["components"]["schemas"]["MemoryIn"]["properties"]["statement"]["maxLength"] == 280
+    )
