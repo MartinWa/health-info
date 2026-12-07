@@ -228,4 +228,5 @@ Everything the pages show is also behind `/api/v1`: the same rows, scoped to the
 account, in one envelope. The [API](api.md) page covers the envelope, the parameters and the
 write rules; the generated reference is served by the app itself at `/api/v1/docs`.
 Automation that logs a reading should read `GET /api/v1/metrics` first: it is the vocabulary
-of codes, units, ranges and contexts the write endpoints accept.
+of codes, units, ranges and contexts the write endpoints accept. `GET /api/v1/vocabulary` is
+the same service for every other field that takes one of a fixed set of values.

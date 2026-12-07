@@ -1,5 +1,5 @@
 """Liveness for a load balancer, the version and row counts for the token's account, and the
-metric vocabulary a client writes against."""
+metric and enum vocabularies a client writes against."""
 
 import logging
 
@@ -13,7 +13,7 @@ from records import registries as R
 from ..contract import envelope, from_status
 from ..params import NO_VALUE, NoQuery
 from ..queries import user_of
-from ..schemas import HealthOut, LivenessOut, MetricsOut
+from ..schemas import HealthOut, LivenessOut, MetricsOut, VocabularyOut
 
 logger = logging.getLogger("django")
 
@@ -65,3 +65,18 @@ def metrics(request, query: NoQuery = NO_VALUE):
         for metric in sorted(R.METRICS.values(), key=lambda metric: metric.code)
     ]
     return {**envelope(), "count": len(vocabulary), "metrics": vocabulary}
+
+
+@router.get("/vocabulary", response=VocabularyOut, summary="Enum and unit vocabulary")
+def vocabulary(request, query: NoQuery = NO_VALUE):
+    """Every code a write body accepts. `fasted` is a JSON boolean in a body, a string here."""
+    return {
+        **envelope(),
+        "enums": R.published_enums(),
+        "units": {"display": R.UNIT_DISPLAY, "aliases": R.UNIT_ALIASES},
+        "context": {
+            name: [str(value).lower() for value in values]
+            for name, values in R.METRIC_CONTEXT_VALUES.items()
+        },
+        "anchors": {name: list(labels) for name, labels in R.CHECKIN_ANCHORS.items()},
+    }

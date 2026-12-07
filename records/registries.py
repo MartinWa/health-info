@@ -265,6 +265,20 @@ CHECKIN_ANCHORS = {
 }
 SYMPTOM_SEVERITY_MAX = 10
 
+OPEN_LISTS = frozenset({"WORKOUT_TYPES"})
+
+
+def published_enums():
+    """Every module-level tuple of codes except the open ones, by name: the published policy."""
+    return {
+        name: list(value)
+        for name, value in globals().items()
+        if isinstance(value, tuple)
+        and value
+        and name not in OPEN_LISTS
+        and all(isinstance(code, str) for code in value)
+    }
+
 
 def canonical_unit(value):
     """Accept the printed form and return the canonical UCUM spelling."""

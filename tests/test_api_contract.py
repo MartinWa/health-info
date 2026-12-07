@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
+from django.utils import timezone
 
 from records import api as A
 from records import models as M
@@ -115,7 +116,14 @@ def test_a_misspelled_filter_is_not_silently_ignored(api):
 
 @pytest.mark.parametrize(
     "url",
-    ["/api/v1/person", "/api/v1/summary", "/api/v1/health", "/api/v1/metrics", "/api/v1/goals/1"],
+    [
+        "/api/v1/person",
+        "/api/v1/summary",
+        "/api/v1/health",
+        "/api/v1/metrics",
+        "/api/v1/vocabulary",
+        "/api/v1/goals/1",
+    ],
 )
 def test_a_route_that_takes_no_parameters_refuses_the_query_string(api, url):
     response = api.get(f"{url}?limit=5")
@@ -277,6 +285,70 @@ def test_the_metric_vocabulary_is_published_in_code_order(api):
     assert vocabulary["systolic_bp"]["paired"] == "diastolic_bp"
 
 
+def test_the_vocabulary_needs_a_token_and_carries_the_envelope(api):
+    assert Client().get("/api/v1/vocabulary").status_code == 401
+    response = api.get("/api/v1/vocabulary")
+    assert response.status_code == 200
+    payload = body(response)
+    assert set(payload) == {
+        "enums",
+        "units",
+        "context",
+        "anchors",
+        "contract_version",
+        "generated_at",
+        "registry_version",
+    }
+    assert payload["registry_version"] == R.REGISTRY_VERSION
+    assert "sentinel" not in response.content.decode()
+
+
+def test_the_vocabulary_publishes_every_closed_list_and_no_open_one(api):
+    payload = body(api.get("/api/v1/vocabulary"))
+    assert payload["enums"]["CONDITION_STATUS"] == list(R.CONDITION_STATUS)
+    assert payload["enums"]["ROUTES"] == list(R.ROUTES)
+    assert payload["enums"]["STRENGTH_UNITS"] == list(R.STRENGTH_UNITS)
+    assert payload["units"] == {"display": R.UNIT_DISPLAY, "aliases": R.UNIT_ALIASES}
+    assert payload["anchors"] == {name: list(labels) for name, labels in R.CHECKIN_ANCHORS.items()}
+    assert "WORKOUT_TYPES" not in payload["enums"]
+
+
+def test_the_metric_context_names_are_strings_not_booleans(api):
+    payload = body(api.get("/api/v1/vocabulary"))
+    assert payload["context"]["fasted"] == ["true", "false"]
+    assert payload["context"]["posture"] == list(R.POSTURE)
+    assert payload["context"]["side"] == list(R.SIDE)
+
+
+def test_a_workout_type_is_free_text_and_is_not_published(api):
+    response = api.post(
+        "/api/v1/programs",
+        data=json.dumps({"name": "block", "workout_types": ["Sparring Practice"]}),
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert body(response)["workout_types"] == ["sparring_practice"]
+
+
+def test_a_published_code_is_accepted_and_an_unpublished_one_is_not(api):
+    accepted = api.post(
+        "/api/v1/conditions",
+        data=json.dumps({"name": "asthma", "status": R.CONDITION_STATUS[0]}),
+        content_type="application/json",
+    )
+    assert accepted.status_code == 201
+    refused = api.post(
+        "/api/v1/conditions",
+        data=json.dumps({"name": "asthma", "status": "chronic"}),
+        content_type="application/json",
+    )
+    assert refused.status_code == 422
+    error = error_of(refused)
+    assert error["message"] == R.SAFE_MESSAGES["invalid_choice"]
+    assert error["details"] == ["status"]
+    assert "chronic" not in refused.content.decode()
+
+
 def test_generated_at_is_one_utc_format_everywhere(api, db):
     stamp = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
     for url in ("/api/v1/notes", "/api/v1/person", "/api/v1/health"):
@@ -327,3 +399,75 @@ def test_a_window_is_still_bounded_to_1830_days(api):
 def test_a_sort_key_that_is_not_a_column_is_refused(api):
     assert api.get("/api/v1/memory?sort=recorded_at").status_code == 422
     assert api.get("/api/v1/memory?sort=created_at").status_code == 200
+
+
+def test_adherence_answers_a_day_series_beside_the_window_totals(api, course):
+    medication = course()
+    medication.save()
+    logged = api.post(
+        "/api/v1/doses",
+        data=json.dumps(
+            {
+                "medication_id": medication.pk,
+                "status": "taken",
+                "at": "2026-11-02T08:00:00+01:00",
+                "scheduled_for": "2026-11-02T08:00:00+01:00",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert logged.status_code == 201
+    payload = body(api.get("/api/v1/adherence?start=2026-11-02&end=2026-11-03"))
+    assert [day["date"] for day in payload["days"]] == ["2026-11-02", "2026-11-03"]
+    assert payload["days"][0] == {
+        "date": "2026-11-02",
+        "expected": 1,
+        "taken": 1,
+        "skipped": 0,
+        "unlogged": 0,
+    }
+    assert payload["expected"] == sum(day["expected"] for day in payload["days"]) == 2
+    assert payload["taken"] == sum(day["taken"] for day in payload["days"]) == 1
+    assert payload["unlogged"] == sum(day["unlogged"] for day in payload["days"]) == 1
+
+
+REFERENCE_ROWS = {
+    "/api/v1/allergies": lambda user: M.Allergy._default_manager.create(
+        user=user, substance="penicillin"
+    ),
+    "/api/v1/medications": lambda user: M.Medication._default_manager.create(
+        user=user, substance="candesartan", schedule={"type": "daily"}, started=date(2026, 11, 2)
+    ),
+    "/api/v1/labs": lambda user: M.Lab._default_manager.create(
+        user=user, panel="lipids", analyte="ldl", value=3.1, collected_at=timezone.now()
+    ),
+    "/api/v1/vaccinations": lambda user: M.Vaccination._default_manager.create(
+        user=user, vaccine="influenza"
+    ),
+    "/api/v1/practitioners": lambda user: M.Practitioner._default_manager.create(
+        user=user, name="dr-a"
+    ),
+}
+
+
+@pytest.mark.parametrize("collection", sorted(REFERENCE_ROWS))
+def test_a_read_only_collection_answers_one_item(collection, api, user):
+    row = REFERENCE_ROWS[collection](user)
+    listed = body(api.get(collection))["items"][0]
+    response = api.get(f"{collection}/{row.pk}")
+    assert response.status_code == 200
+    item = body(response)
+    assert set(item) == set(listed) | {
+        "contract_version",
+        "generated_at",
+        "registry_version",
+        "warnings",
+    }
+    assert item["id"] == row.pk
+
+
+@pytest.mark.parametrize("collection", sorted(REFERENCE_ROWS))
+def test_an_unknown_id_in_a_read_only_collection_is_404(collection, api):
+    response = api.get(f"{collection}/999999")
+    assert response.status_code == 404
+    assert error_of(response)["details"] == ["id"]

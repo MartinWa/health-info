@@ -133,13 +133,33 @@ def test_adherence_two_taken_one_skipped(user, saved_course):
     dose(user, medication, local(date(2026, 11, 3)))
     dose(user, medication, local(date(2026, 11, 4)), status="skipped")
     result = S.adherence(user, *WEEK)
-    assert result == {
+    totals = {key: value for key, value in result.items() if key != "days"}
+    assert totals == {
         "expected": 7,
         "taken": 2,
         "skipped": 1,
         "unlogged": 4,
         "coverage": 0.43,
     }
+
+
+def test_adherence_carries_every_day_of_the_window(user, saved_course):
+    medication = saved_course()
+    dose(user, medication, local(date(2026, 11, 2)))
+    dose(user, medication, local(date(2026, 11, 2), hour=9))
+    result = S.adherence(user, *WEEK)
+    assert [day["date"] for day in result["days"]] == [
+        (WEEK[0] + timedelta(days=index)).isoformat() for index in range(7)
+    ]
+    assert result["days"][0] == {
+        "date": "2026-11-02",
+        "expected": 1,
+        "taken": 2,
+        "skipped": 0,
+        "unlogged": 0,
+    }
+    assert [day["unlogged"] for day in result["days"][1:]] == [1] * 6
+    assert sum(day["unlogged"] for day in result["days"]) == result["unlogged"]
 
 
 def test_adherence_with_no_events_is_zero_not_a_miss(user, saved_course):
@@ -176,6 +196,8 @@ def test_adherence_prn_has_no_expected_and_null_coverage(user, saved_course):
     result = S.adherence(user, *WEEK)
     assert result["expected"] == 0
     assert result["coverage"] is None
+    assert [day for day in result["days"] if day["expected"] or day["unlogged"]] == []
+    assert len(result["days"]) == 7
 
 
 def test_adherence_stopped_before_range_is_empty(user, saved_course):

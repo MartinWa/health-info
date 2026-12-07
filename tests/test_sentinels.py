@@ -84,7 +84,7 @@ BASE = {
         "statement": "sentinel-claim",
         "observed_at": "2026-11-24T09:00:00Z",
     },
-    "/api/v1/doses": {"at": "2026-11-24T08:00:00Z"},
+    "/api/v1/doses": {"at": "2026-11-24T08:00:00Z", "scheduled_for": "2026-11-24T08:00:00Z"},
 }
 
 COLLECTIONS = sorted(path for path, operations in SCHEMA["paths"].items() if "post" in operations)

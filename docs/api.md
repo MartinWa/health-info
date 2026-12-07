@@ -1,12 +1,12 @@
 # API
 
 The API is versioned and owner-scoped, served at `/api/v1/`. It exposes the rows the pages
-read: the person and the environment, the dashboard summary, the metric vocabulary, twelve
-writable collections with item routes, five read-only collections, and the two derived dose
-views. Every response carries a contract envelope, every query is scoped to the token's
-owner, and an error names the parameter at fault rather than repeating what was sent. The
-generated reference is at `GET /api/v1/docs` and its OpenAPI schema at
-`GET /api/v1/openapi.json`; this page covers what a schema cannot express.
+read: the person and the environment, the dashboard summary, the metric and enum vocabularies,
+twelve writable collections with item routes, five read-only collections with a list and an
+item route, and the two derived dose views. Every response carries a contract envelope, every
+query is scoped to the token's owner, and an error names the parameter at fault rather than
+repeating what was sent. The generated reference is at `GET /api/v1/docs` and its OpenAPI
+schema at `GET /api/v1/openapi.json`; this page covers what a schema cannot express.
 
 ## Authentication
 
@@ -44,8 +44,10 @@ Every response, errors included, carries `contract_version`, `generated_at` and
   `utc_now_iso()` with seconds precision and a `Z` suffix, for example
   `2026-11-26T16:25:21Z`. It is never a local time and never `+00:00`.
 - `registry_version` is the version of the metric, unit and vocabulary registry the payload
-  was rendered against. It is bumped by hand when a metric code, unit or enum changes, and it
-  is the same number for every response in a deploy.
+  was rendered against. It is bumped by hand when, since the release a client last saw, a
+  member was added to or removed from any list `GET /api/v1/vocabulary` publishes, or a new
+  block appeared beside them, and it is the same number for every response in a deploy. A label
+  or display change does not bump it: the codes are what a client validates against.
 
 Timestamps inside a payload are stored in UTC and rendered in UTC: `at`, `onset_at`,
 `observed_at` and their kin come back as `2026-11-02T07:00:00Z`. Dates are `YYYY-MM-DD`. The
@@ -132,11 +134,12 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/healthz` | none | `status: "ok"`; anonymous liveness, queries the database and answers `503` when it cannot |
 | `GET /api/v1/health` | none | the app version, the account's local `today` and the row count of every domain |
 | `GET /api/v1/metrics` | none | the metric vocabulary; not a paged collection |
+| `GET /api/v1/vocabulary` | none | every enum, unit, metric context and check-in anchor a write body accepts; not a paged collection |
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
 | `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `missing` and memory |
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
-| `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window |
+| `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
 
 Twelve further collections share one shape — `GET` the page, `POST` a row, and
@@ -144,8 +147,8 @@ Twelve further collections share one shape — `GET` the page, `POST` a row, and
 `doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`.
 
 Five collections are **read-only** in the API and writable only in the UI: `allergies`,
-`medications`, `labs`, `vaccinations`, `practitioners`. They list but expose no item route, so
-a client that needs one row pages the collection.
+`medications`, `labs`, `vaccinations`, `practitioners`. They answer `GET` on the collection and
+`GET` on `/{id}`, and nothing else: no `POST`, no `PATCH`, no `DELETE`.
 
 Some fields exist only in a response, because they are derived: `person.age_years`,
 `environment.state` (the same `unknown`, `none` or `present` the dashboard shows),
@@ -174,6 +177,44 @@ The route lists canonical codes. The write endpoints also accept the registry's 
 logging one whose `use` has no `log` — except the panel, which is accepted when it carries
 `components`.
 
+### The enum vocabulary
+
+`GET /api/v1/vocabulary` publishes every code a write body accepts, so a client can check a
+value before it posts one. It is one payload in four blocks, and every one of them is read
+straight out of `records/registries.py`, so nothing is copied by hand:
+
+- `enums` maps a list name to its codes: `CONDITION_STATUS`, `MEMORY_KIND`, `ROUTES`,
+  `EQUIPMENT`, `STRENGTH_UNITS` and the rest. A body field of that kind takes one of the listed
+  strings. `DOMAINS` and `CHECKIN_FIELDS` are there too: they name the domains and the check-in
+  scales rather than the values of a single field.
+- `units` carries `display` and `aliases`: the printed form of each unit and the spellings the
+  write endpoints fold onto the canonical one.
+- `context` carries the metric contexts — `posture`, `side` and `fasted`. `fasted` is a JSON
+  boolean in a write body but a string here, so a client validating one payload does a string
+  comparison on `"true"` and `"false"`.
+- `anchors` carries the two labels that describe each check-in scale, low end then high.
+
+Posting a code from a list is accepted. Posting one outside it is a `422` naming the field,
+with `error.message` of `Unknown value.` and the refused value left out: the answer points at
+the field and this route says which values it takes.
+
+One list is deliberately absent: `WORKOUT_TYPES`. A program's `workout_types` is free text —
+the write lowercases it and folds punctuation into underscores, and never refuses a value — so
+no closed list is published for it. The registry's own spellings are a starting set, not a
+rule, and an agent that validates against this payload must leave that field alone.
+
+### Adherence
+
+`GET /api/v1/adherence` answers the window twice. The top level carries the totals: `expected`,
+`taken`, `skipped`, `unlogged`, and `coverage`, which is `(taken + skipped) / expected` rounded
+to two places, or `null` when the window expects no dose at all. `days` carries the same four
+counts for each local day of the window, in order, starting with `start` and ending with `end`.
+
+A day that expects nothing stays in the list with every count at `0`, so a client drawing a
+streak has no missing day to fill in, and the day counts add up to the totals. A dose counts on
+the local day of its `at`, not on the day of the slot it answers, so a dose logged on the wrong
+side of midnight lands on the day it was taken.
+
 ### Every other route
 
 An `/{id}` route takes no parameters, and a row that belongs to another account is a `404`,
@@ -191,8 +232,9 @@ discover there that `/api/v1/openapi.json` does not describe better.
 | `end` | today, in the account's zone | `YYYY-MM-DD`, inclusive |
 | `medication_id` | none | one course; another owner's id is a `404` |
 
-The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/person`,
-`/environment`, `/summary`, and every `/{id}` route) reject **any** query parameter with a
+The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/vocabulary`,
+`/person`, `/environment`, `/summary`, and every `/{id}` route) reject **any** query parameter
+with a
 `422` rather than ignoring it. Repeating a parameter — `?limit=1&limit=2` — is the same `422`,
 so a client cannot send two answers to one question.
 
@@ -244,6 +286,7 @@ these are `422` with `error.code: "validation_error"` and the parameter named in
 | An unknown field in a write body | a field error naming that field |
 | A timestamp without a time zone | a field error naming `at` |
 | A value a registry rejects | `Unknown metric.`, `Unknown equipment.`, `Unknown movement pattern.` |
+| A dose of a scheduled course without `scheduled_for` | `A scheduled course requires the slot it answers.` |
 
 A `PATCH` distinguishes an absent field from an explicit `null`: an absent field is left alone,
 and `null` on a column that cannot hold one is a `422` naming it.
@@ -271,10 +314,13 @@ plus `warnings`:
 
 `doses` and `memory` have rules of their own:
 
-- `doses` is idempotent on `(medication_id, scheduled_for)` while `scheduled_for` is sent: a
-  retried tap answers `200` with the row that already exists instead of logging a second dose.
-  The field is optional, and a body without it has nothing to match on, so each such write logs
-  a new dose.
+- `doses` is idempotent on `(medication_id, scheduled_for)`: a retried tap answers `200` with
+  the row that already exists instead of logging a second dose. A course whose schedule expects
+  doses — `daily`, `interval`, `weekly`, `cycle` — requires `scheduled_for`, and a body without
+  it is a `422` naming it, because a retry with nothing to match on would log a second row. An
+  as-needed (`prn`) course expects no slot, so a dose of one carries none and each such write
+  logs a new row. The UI's quick dose is not held to this rule: it can still log a slotless dose
+  of a scheduled course, so such a row only ever comes from the UI.
 - `memory` rows can be pinned and locked. A locked row refuses `PATCH` and `DELETE`, and refuses
   to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. Deleting a
   claim that a later entry corrects is a `409`
