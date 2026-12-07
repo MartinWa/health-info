@@ -50,7 +50,7 @@ def test_the_error_shape_is_a_published_component():
         "error",
     }
     error_body = schemas["ErrorBody"]
-    assert set(error_body["properties"]) == {"code", "message", "details"}
+    assert set(error_body["properties"]) == {"code", "message", "details", "allowed"}
     details = error_body["properties"]["details"]
     assert {option.get("type") for option in details["anyOf"]} == {"array", "null"}
 

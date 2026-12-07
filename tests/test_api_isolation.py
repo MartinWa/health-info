@@ -92,7 +92,13 @@ def factories():
 
 FACTORIES = factories()
 
-ITEM_PATHS = {path: set(operations) for path, operations in SCHEMA["paths"].items() if "{" in path}
+STATE_PATH = "/api/v1/state/{domain}"
+
+ITEM_PATHS = {
+    path: set(operations)
+    for path, operations in SCHEMA["paths"].items()
+    if "{" in path and path != STATE_PATH
+}
 SENT_VERBS = {"get", "patch", "delete"}
 
 DERIVED = {"/api/v1/expected-doses", "/api/v1/adherence"}
@@ -104,6 +110,7 @@ SINGLETONS = {
     "/api/v1/healthz",
     "/api/v1/metrics",
     "/api/v1/vocabulary",
+    STATE_PATH,
 }
 COLLECTIONS = set(SCHEMA["paths"]) - ITEM_PATHS.keys() - SINGLETONS
 
@@ -220,3 +227,20 @@ def test_admin_has_no_health_model_screens(user):
     admin.force_login(user)
     for slug in ("condition", "injury", "measurement", "memoryentry", "lab", "note"):
         assert admin.get(f"/admin/records/{slug}/").status_code == 404
+
+
+def test_the_state_answer_is_scoped_to_the_account_that_gave_it(user, stranger, api, other_api):
+    response = call_state(api, "injuries", "none")
+
+    assert response.status_code == 200
+    assert M.domain_state(user, "injuries") == "none"
+    assert M.domain_state(stranger, "injuries") == "unknown"
+    assert not M.DomainState._default_manager.filter(user=stranger).exists()
+
+
+def call_state(client, domain, state):
+    return client.put(
+        f"/api/v1/state/{domain}",
+        data=json.dumps({"state": state}),
+        content_type="application/json",
+    )

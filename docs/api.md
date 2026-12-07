@@ -77,10 +77,11 @@ parameter, so paging never loses a filter or a sort:
 
 ## Errors
 
-Errors are the envelope plus an `error` object with `code`, `message` and `details`. `details`
-is `null` when there is nothing more to say, and a list of the offending **parameter names**
-when there is — never the payload it refused, and, apart from the two exceptions below, never a
-value:
+Errors are the envelope plus an `error` object with `code`, `message`, `details` and
+`allowed`. `details` is `null` when there is nothing more to say, and a list of the offending
+**parameter names** when there is — never the payload it refused, and, apart from the two
+exceptions below, never a value. `allowed` is `null` except where the answer is a closed set:
+the state route names the domains that accept a state, or the states it takes.
 
 ```json
 {
@@ -90,7 +91,8 @@ value:
   "error": {
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
-    "details": ["foo"]
+    "details": ["foo"],
+    "allowed": null
   }
 }
 ```
@@ -137,6 +139,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/vocabulary` | none | every enum, unit, metric context and check-in anchor a write body accepts; not a paged collection |
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
+| `PUT /api/v1/state/{domain}` | body: `state` | the owner's answer that a domain was never asked (`unknown`) or has none (`none`); `present` is derived and cannot be written |
 | `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `missing` and memory |
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
@@ -156,6 +159,15 @@ Some fields exist only in a response, because they are derived: `person.age_year
 not in it), and `measurement.components`, which is
 re-ordered into registry order rather than the order it was written in. `health.counts` has
 one key per domain plus `doses`, which is a row about a course rather than a domain.
+
+A domain's state has three values. `present` means it has at least one row. `none` and
+`unknown` are the owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown`
+says the question was never put, `none` says it was and the answer is "no current ones". A row
+older than the answer does not erase it — that is how "no current injuries" survives a 2023
+injury that stays readable in `/injuries`. A row written *after* the answer takes the domain
+back to `present`, so a state can never hide data recorded later. `identity` and `environment`
+always have a row, so they are refused. The answer is audited as `domain_state` with the
+domain and the state, and no value.
 
 ### The metric vocabulary
 

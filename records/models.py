@@ -774,11 +774,18 @@ DOMAIN_MODELS = {
 
 
 def domain_state(user, domain):
-    """present iff a row exists; none only when set explicitly; else unknown."""
+    """Rows mean present; an explicit none stands until a newer row answers it."""
     model = DOMAIN_MODELS.get(domain)
+    explicit = DomainState.objects.filter(user=user, domain=domain).first()
+    if explicit is not None and explicit.state == "none":
+        answered = (
+            hasattr(model, "created_at")
+            and model._default_manager.filter(
+                user=user, created_at__gt=explicit.updated_at
+            ).exists()
+        )
+        if not answered:
+            return "none"
     if model is not None and model._default_manager.filter(user=user).exists():
         return "present"
-    explicit = (
-        DomainState.objects.filter(user=user, domain=domain).values_list("state", flat=True).first()
-    )
-    return explicit if explicit == "none" else "unknown"
+    return "unknown"

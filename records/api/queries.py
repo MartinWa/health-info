@@ -55,9 +55,13 @@ def commit(obj):
     return obj
 
 
-def audit(request, action, kind, object_id=""):
+def audit(request, action, kind, object_id="", detail=None):
     M.AuditEntry._default_manager.create(
-        user=user_of(request), action=action, object_kind=kind, object_id=str(object_id)
+        user=user_of(request),
+        action=action,
+        object_kind=kind,
+        object_id=str(object_id),
+        detail=detail or {},
     )
 
 

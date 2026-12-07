@@ -45,11 +45,19 @@ def is_api_path(path: str) -> bool:
 class Problem(Exception):
     """An API failure: a status, a code from the table, and the parameters at fault."""
 
-    def __init__(self, status: int, code: str, message: str, details: list[str] | None = None):
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        details: list[str] | None = None,
+        allowed: list[str] | None = None,
+    ):
         self.status = status
         self.code = code
         self.message = message
         self.details = details
+        self.allowed = allowed
         super().__init__(message)
 
 
@@ -99,15 +107,27 @@ def envelope() -> dict:
     }
 
 
-def error_payload(code: str, message: str, details: list[str] | None = None) -> dict:
-    return {**envelope(), "error": {"code": code, "message": message, "details": details}}
+def error_payload(
+    code: str,
+    message: str,
+    details: list[str] | None = None,
+    allowed: list[str] | None = None,
+) -> dict:
+    return {
+        **envelope(),
+        "error": {"code": code, "message": message, "details": details, "allowed": allowed},
+    }
 
 
 def error_response(
-    status: int, code: str, message: str, details: list[str] | None = None
+    status: int,
+    code: str,
+    message: str,
+    details: list[str] | None = None,
+    allowed: list[str] | None = None,
 ) -> HttpResponse:
     response = HttpResponse(
-        json.dumps(error_payload(code, message, details)),
+        json.dumps(error_payload(code, message, details, allowed)),
         status=status,
         content_type="application/json",
     )

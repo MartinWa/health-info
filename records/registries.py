@@ -98,6 +98,9 @@ DOMAINS = (
     "memory",
 )
 
+# The two singletons always have a row, so neither can be answered with "none".
+NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment"}
+
 ROUTES = (
     "oral",
     "sublingual",

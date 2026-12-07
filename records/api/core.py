@@ -97,7 +97,7 @@ api = HealthInfoAPI(
 
 
 def _handle_problem(request, exc: Problem):
-    return error_response(exc.status, exc.code, exc.message, exc.details)
+    return error_response(exc.status, exc.code, exc.message, exc.details, exc.allowed)
 
 
 def _handle_validation(request, exc: NinjaValidationError):

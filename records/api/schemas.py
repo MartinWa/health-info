@@ -35,6 +35,7 @@ class ErrorBody(Schema):
     code: str
     message: str
     details: list[str] | None = None
+    allowed: list[str] | None = None
 
 
 class ErrorOut(Envelope):
@@ -330,6 +331,18 @@ class EnvironmentEnvelope(Schema):
     environment: EnvironmentOut
 
 
+class StateOut(Schema):
+    domain: str
+    state: str
+
+
+class StateEnvelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    state: StateOut
+
+
 class ExpectedDoseOut(Schema):
     medication_id: int
     substance: str
@@ -538,6 +551,10 @@ PractitionerItem = enveloped(PractitionerOut)
 
 class Strict(Schema):
     model_config = ConfigDict(extra="forbid")
+
+
+class StateIn(Strict):
+    state: str
 
 
 class GoalIn(Strict):
