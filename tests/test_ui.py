@@ -577,6 +577,35 @@ def test_a_medical_context_record_lists_saves_renders_and_stays_private(
     assert other_client.get(reverse(f"records:{slug}_detail", args=[row.pk])).status_code == 404
 
 
+def test_an_appointment_saves_a_day_without_a_time(user, logged_in):
+    response = logged_in.post(
+        reverse("records:appointments_new"),
+        {"on": "2026-12-05", "practitioner_name": "Dr Vega", "status": "planned"},
+    )
+
+    assert response.status_code == 303, response.content[:500]
+    row = M.Appointment._default_manager.get(user=user)
+    local = timezone.localtime(row.at)
+    assert (row.on, local.date(), local.hour) == (date(2026, 12, 5), date(2026, 12, 5), 0)
+    assert V.display(row, "at") == "2026-12-05"
+
+
+def test_the_appointment_form_refuses_a_time_and_a_day_together(user, logged_in):
+    response = logged_in.post(reverse("records:appointments_new"), {"at": at(), "on": "2026-11-02"})
+
+    assert response.status_code == 200
+    assert "Give a time or a day without one, not both." in response.content.decode()
+    assert not M.Appointment._default_manager.filter(user=user).exists()
+
+
+def test_the_appointment_form_needs_one_of_the_two(user, logged_in):
+    response = logged_in.post(reverse("records:appointments_new"), {"reason": "checkup"})
+
+    assert response.status_code == 200
+    assert "Give a time, or a day when the time is unknown." in response.content.decode()
+    assert not M.Appointment._default_manager.filter(user=user).exists()
+
+
 def test_the_medication_form_carries_the_whole_schedule_builder(user, logged_in):
     body = logged_in.get(reverse("records:medications_new")).content.decode()
     for name in (

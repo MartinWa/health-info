@@ -57,6 +57,8 @@ def display(obj, name):
         return obj.reading
     if name == "unit" and isinstance(obj, M.Measurement):
         return obj.unit_text or "—"
+    if name == "at" and isinstance(obj, M.Appointment) and obj.on is not None:
+        return obj.on.isoformat()
     field = obj._meta.get_field(name)
     value = getattr(obj, name)
     if value is None or value == "":
@@ -1061,9 +1063,7 @@ def dashboard(request):
             }
             for obj, kind, note in review
         ],
-        "appointments": M.Appointment._default_manager.filter(
-            user=user, at__gte=timezone.now(), status="planned"
-        ).order_by("at")[:3],
+        "appointments": M.upcoming_appointments(user).order_by("at")[:3],
         "slots": slots,
         "dose_groups": groups,
         "stats": _dashboard_stats(
@@ -1795,17 +1795,24 @@ def tokens(request):
     new_token_name = ""
     form = F.TokenForm(request.POST or None, user=user)
     if request.method == "POST" and form.is_valid():
-        try:
-            with transaction.atomic():
-                token, new_token = M.ApiToken.issue(
-                    user, form.cleaned_data["name"], form.cleaned_data.get("expires_at")
-                )
-        except IntegrityError:
-            # Two submits passed clean_name before either row existed; the constraint caught
-            # the loser, so it answers like the name was taken, which it now is.
+        name_taken = False
+        with transaction.atomic():
+            try:
+                with transaction.atomic():
+                    token, new_token = M.ApiToken.issue(
+                        user, form.cleaned_data["name"], form.cleaned_data.get("expires_at")
+                    )
+            except IntegrityError:
+                # Two submits passed clean_name before either row existed; the constraint
+                # caught the loser, so it answers like the name was taken, which it now is.
+                # Only the issue is caught: the audit row is part of the same write, and an
+                # audit that fails takes the token down with it rather than answering this.
+                name_taken = True
+            if not name_taken:
+                audit(user, "token_issue", "records.ApiToken", token.pk)
+        if name_taken:
             form.add_error("name", F.TOKEN_NAME_TAKEN)
         else:
-            audit(user, "token_issue", "records.ApiToken", token.pk)
             # Rendered once in this response: never a redirect, a message or the session, so
             # the secret is never stored anywhere.
             new_token_name = form.cleaned_data["name"]

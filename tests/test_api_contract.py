@@ -5,7 +5,7 @@ import re
 from datetime import date, timedelta
 
 import pytest
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db import OperationalError
 from django.http import HttpResponse
@@ -15,6 +15,7 @@ from django.utils import timezone
 from records import api as A
 from records import models as M
 from records import registries as R
+from records.api.contract import invalid
 from records.middleware import ApiGuardMiddleware
 
 SCHEMA = A.api.get_openapi_schema()
@@ -51,9 +52,55 @@ def test_the_error_shape_is_a_published_component():
         "error",
     }
     error_body = schemas["ErrorBody"]
-    assert set(error_body["properties"]) == {"code", "message", "details", "allowed"}
+    assert set(error_body["properties"]) == {
+        "code",
+        "message",
+        "details",
+        "allowed",
+        "required",
+        "unknown",
+    }
     details = error_body["properties"]["details"]
     assert {option.get("type") for option in details["anyOf"]} == {"array", "null"}
+
+
+def test_the_members_come_from_the_field_that_named_one():
+    problem = invalid(
+        ValidationError(
+            {
+                "name": ValidationError("Too long.", code="max_length"),
+                "status": ValidationError("chronic", code="invalid_choice"),
+            }
+        ),
+        instance=M.Condition(),
+    )
+
+    assert problem.details == ["name", "status"]
+    assert problem.allowed == list(R.CONDITION_STATUS)
+
+
+def test_two_fields_that_both_named_a_member_list_neither():
+    problem = invalid(
+        ValidationError(
+            {
+                "status": ValidationError("chronic", code="invalid_choice"),
+                "severity": ValidationError("awful", code="invalid_choice"),
+            }
+        ),
+        instance=M.Condition(),
+    )
+
+    assert problem.details == ["status", "severity"]
+    assert problem.allowed is None
+
+
+def test_a_member_no_row_can_resolve_lists_nothing():
+    problem = invalid(
+        ValidationError({"status": ValidationError("chronic", code="invalid_choice")})
+    )
+
+    assert problem.details == ["status"]
+    assert problem.allowed is None
 
 
 @pytest.mark.parametrize(("path", "verb", "operation"), OPERATIONS)
@@ -347,6 +394,7 @@ def test_a_published_code_is_accepted_and_an_unpublished_one_is_not(api):
     error = error_of(refused)
     assert error["message"] == R.SAFE_MESSAGES["invalid_choice"]
     assert error["details"] == ["status"]
+    assert error["allowed"] == list(R.CONDITION_STATUS)
     assert "chronic" not in refused.content.decode()
 
 

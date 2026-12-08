@@ -3,6 +3,7 @@
 import json
 from datetime import UTC, datetime
 
+from django.core.exceptions import FieldDoesNotExist
 from django.db import OperationalError
 from django.http import HttpResponse
 
@@ -73,8 +74,10 @@ def from_status(status: int, details: list[str] | None = None, message: str | No
     return Problem(status, code, message or default_message, details)
 
 
-def invalid_field(path: str, message: str, details: list[str] | None = None) -> Problem:
-    return Problem(422, "validation_error", message, details or [path])
+def invalid_field(
+    path: str, message: str, details: list[str] | None = None, *, allowed: list[str] | None = None
+) -> Problem:
+    return Problem(422, "validation_error", message, details or [path], allowed)
 
 
 def _safe_error(error) -> str:
@@ -86,7 +89,23 @@ def _safe_error(error) -> str:
     return "; ".join(str(message) for message in error.messages)
 
 
-def invalid(exc) -> Problem:
+def _members(pairs, instance) -> list[str] | None:
+    """The members of the one field a body got wrong, when that field declares them.
+
+    Two refused fields cannot share one list without misattributing it, so a body that named
+    members for both leaves `allowed` empty and `details` naming them.
+    """
+    named = {field for field, error in pairs if error.code == "invalid_choice"}
+    if instance is None or len(named) != 1:
+        return None
+    try:
+        choices = instance._meta.get_field(named.pop()).choices
+    except FieldDoesNotExist:
+        return None
+    return [str(value) for value, _label in choices] if choices else None
+
+
+def invalid(exc, *, instance=None) -> Problem:
     """Django's field errors become a 422 naming the fields; no message carries a value."""
     if hasattr(exc, "error_dict"):
         pairs = [
@@ -101,7 +120,9 @@ def invalid(exc) -> Problem:
         name = field or "non_field_errors"
         if name not in details:
             details.append(name)
-    return Problem(422, "validation_error", _safe_error(pairs[0][1]), details)
+    return Problem(
+        422, "validation_error", _safe_error(pairs[0][1]), details, _members(pairs, instance)
+    )
 
 
 def utc_now_iso() -> str:
@@ -121,10 +142,19 @@ def error_payload(
     message: str,
     details: list[str] | None = None,
     allowed: list[str] | None = None,
+    required: list[str] | None = None,
+    unknown: list[str] | None = None,
 ) -> dict:
     return {
         **envelope(),
-        "error": {"code": code, "message": message, "details": details, "allowed": allowed},
+        "error": {
+            "code": code,
+            "message": message,
+            "details": details,
+            "allowed": allowed,
+            "required": required,
+            "unknown": unknown,
+        },
     }
 
 
@@ -134,9 +164,11 @@ def error_response(
     message: str,
     details: list[str] | None = None,
     allowed: list[str] | None = None,
+    required: list[str] | None = None,
+    unknown: list[str] | None = None,
 ) -> HttpResponse:
     response = HttpResponse(
-        json.dumps(error_payload(code, message, details, allowed)),
+        json.dumps(error_payload(code, message, details, allowed, required, unknown)),
         status=status,
         content_type="application/json",
     )

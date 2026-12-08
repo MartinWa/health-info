@@ -127,7 +127,7 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
     for name, allowed in (("posture", R.POSTURE), ("side", R.SIDE)):
         value = context.get(name)
         if value is not None and value not in allowed:
-            raise invalid_field(f"context.{name}", "Unknown value.")
+            raise invalid_field(f"context.{name}", "Unknown value.", allowed=list(allowed))
     if context.get("fasted") is not None:
         raise invalid_field("context.fasted", "Blood pressure does not take the fasted context.")
     readings = {

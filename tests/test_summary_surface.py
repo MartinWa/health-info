@@ -140,3 +140,18 @@ def test_the_follow_up_card_counts_past_the_five_it_lists(user, logged_in):
     card = next(stat for stat in stats if stat["label"] == "Follow-ups due")
 
     assert card["value"] == "7"
+
+
+def test_a_day_only_appointment_still_counts_on_its_own_day(user, logged_in):
+    today = timezone.localdate()
+    M.Appointment._default_manager.create(
+        user=user,
+        at=M.account_midnight(today),
+        on=today,
+        place="checkup",
+    )
+
+    body = logged_in.get(reverse("records:dashboard")).content.decode()
+
+    assert "checkup" in body
+    assert timezone.localdate().strftime("%d %b").lstrip("0") in body

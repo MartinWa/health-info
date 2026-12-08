@@ -1,9 +1,10 @@
 """Regression tests for findings that would otherwise repeat: delete, split, silent fields."""
 
 import importlib
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from django import forms
@@ -71,6 +72,23 @@ def test_an_overlap_that_predates_the_edit_does_not_block_a_split(user, logged_i
     assert M.Medication._default_manager.filter(user=user).count() == 3
     overlapping.refresh_from_db()
     assert overlapping.stopped == date(2026, 11, 19)
+
+
+def test_an_unreadable_status_does_not_turn_a_dismissed_course_into_an_overlap(user, course):
+    dismissed = course(substance="Ramipril", started="2026-11-01")
+    dismissed.verification_status = "refuted"
+    dismissed.save()
+    course(substance="Ramipril", started="2026-11-01").save()
+
+    form = F.MedicationForm(
+        user=user,
+        instance=dismissed,
+        data=medication_post(substance="Ramipril", strength="", verification_status="dismissed"),
+    )
+
+    assert not form.is_valid()
+    assert "verification_status" in form.errors
+    assert str(R.COURSE_OVERLAP) not in str(form.errors)
 
 
 def test_a_schedule_only_change_splits_the_course(user, logged_in, course):
@@ -847,3 +865,20 @@ def test_a_split_judges_the_old_window_by_its_own_row(
         (date(2026, 6, 1), None) if refused else (date(2026, 3, 1), date(2026, 6, 30))
     )
     assert M.Medication._default_manager.filter(started=date(2026, 7, 1)).exists() is not refused
+
+
+def test_a_day_without_a_time_lands_at_that_day_s_midnight(user):
+    row = M.Appointment(user=user, at=timezone.now(), on=date(1999, 1, 1))
+
+    row.full_clean()
+
+    assert row.at == M.account_midnight(date(1999, 1, 1))
+
+
+def test_a_day_whose_midnight_the_clocks_skip_starts_when_they_jump():
+    cairo = ZoneInfo("Africa/Cairo")
+
+    with timezone.override(cairo):
+        at = M.account_midnight(date(2024, 4, 26))
+
+    assert at == datetime(2024, 4, 26, 1, 0, tzinfo=cairo)

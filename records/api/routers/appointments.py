@@ -17,6 +17,7 @@ from ..params import (
 )
 from ..queries import (
     apply_practitioner,
+    appointment_start,
     collection,
     commit_and_audit,
     created,
@@ -60,6 +61,7 @@ def list_appointments(
 @router.post("/appointments", response={201: AppointmentItem}, summary="Create an appointment")
 def create_appointment(request, payload: AppointmentIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
+    appointment_start(data)
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = new_object(M.Appointment, request, data, status="planned")
     obj.practitioner = practitioner
@@ -76,6 +78,8 @@ def get_appointment(request, id: int, query: NoQuery = NO_VALUE):
 def update_appointment(request, id: int, payload: AppointmentPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Appointment, request, id)
     data = payload.model_dump(exclude_unset=True)
+    if "at" in data or "on" in data:
+        appointment_start(data)
     apply_practitioner(request, obj, data)
     for field, value in data.items():
         setattr(obj, field, value)

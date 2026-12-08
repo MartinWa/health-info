@@ -13,6 +13,7 @@ from django.utils import timezone
 from records import api as A
 from records import models as M
 from records import registries as R
+from records import schedule as S
 from records.middleware import ApiGuardMiddleware
 
 
@@ -152,6 +153,19 @@ def test_unknown_fields_are_422_and_the_value_is_never_echoed(api):
     error = body(response)["error"]
     assert error["code"] == "validation_error"
     assert error["details"] == ["extra_field"]
+
+
+def test_a_field_left_out_and_a_field_never_declared_are_told_apart(api):
+    sentinel = "sentinel-9f3a-do-not-echo"
+    response = post(api, "/api/v1/conditions", {"status": "active", "extra_field": sentinel})
+
+    assert response.status_code == 422
+    assert sentinel not in response.content.decode()
+    error = body(response)["error"]
+    assert error["message"] == "Some fields are invalid."
+    assert set(error["details"]) == {"name", "extra_field"}
+    assert error["required"] == ["name"]
+    assert error["unknown"] == ["extra_field"]
 
 
 def test_a_missing_id_is_404_never_403(api):
@@ -384,6 +398,66 @@ def test_client_appointments_are_planned_and_status_is_read_only(api):
     assert created["status"] == "planned"
     response = patch(api, f"/api/v1/appointments/{created['id']}", {"status": "attended"})
     assert response.status_code == 422
+
+
+def test_an_appointment_takes_a_day_when_the_time_is_unknown(api, user):
+    response = post(api, "/api/v1/appointments", {"on": "2026-12-01"})
+
+    assert response.status_code == 201, body(response)
+    created = body(response)
+    assert created["on"] == "2026-12-01"
+    local = datetime.fromisoformat(created["at"]).astimezone(S.account_timezone(user))
+    assert (local.date(), local.hour, local.minute) == (date(2026, 12, 1), 0, 0)
+
+
+def test_an_appointment_names_a_time_or_a_day_and_never_both(api):
+    both = post(api, "/api/v1/appointments", {"at": "2026-12-01T10:00:00Z", "on": "2026-12-01"})
+    assert both.status_code == 422
+    assert body(both)["error"]["details"] == ["at"]
+
+    neither = post(api, "/api/v1/appointments", {"reason": "checkup"})
+    assert neither.status_code == 422
+    assert body(neither)["error"]["details"] == ["at"]
+
+
+def test_a_day_and_a_time_replace_each_other_on_edit(api, user):
+    created = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+
+    timed = patch(api, f"/api/v1/appointments/{created['id']}", {"at": "2026-12-02T09:30:00Z"})
+    assert timed.status_code == 200, body(timed)
+    assert body(timed)["on"] is None
+    assert body(timed)["at"].startswith("2026-12-02T09:30:00")
+
+    daily = patch(api, f"/api/v1/appointments/{created['id']}", {"on": "2026-12-03"})
+    assert daily.status_code == 200, body(daily)
+    assert body(daily)["on"] == "2026-12-03"
+    local = datetime.fromisoformat(body(daily)["at"]).astimezone(S.account_timezone(user))
+    assert (local.date(), local.hour, local.minute) == (date(2026, 12, 3), 0, 0)
+
+
+def test_a_patch_naming_a_time_and_a_day_is_refused(api):
+    created = post(api, "/api/v1/appointments", {"at": "2026-12-01T10:00:00Z"}).json()
+
+    response = patch(
+        api,
+        f"/api/v1/appointments/{created['id']}",
+        {"at": "2026-12-02T10:00:00Z", "on": "2026-12-02"},
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["at"]
+    fresh = api.get(f"/api/v1/appointments/{created['id']}").json()
+    assert (fresh["at"], fresh["on"]) == (created["at"], None)
+
+
+def test_an_appointment_body_carries_no_flag_of_its_own(api):
+    response = post(api, "/api/v1/appointments", {"on": "2026-12-01", "time_known": True})
+
+    assert response.status_code == 422
+    error = body(response)["error"]
+    assert error["details"] == ["time_known"]
+    assert error["unknown"] == ["time_known"]
+    assert error["required"] is None
 
 
 def test_a_correction_supersedes_the_claim(api):
@@ -901,6 +975,25 @@ def test_a_context_the_metric_does_not_take_is_refused_on_edit_too(api):
 
     assert response.status_code == 422
     assert body(response)["error"]["details"] == ["context.posture"]
+
+
+def test_a_posture_the_panel_does_not_take_names_the_ones_it_does(api):
+    response = post(
+        api,
+        "/api/v1/measurements",
+        {
+            "metric": "blood_pressure",
+            "components": {"systolic": 120, "diastolic": 80},
+            "context": {"posture": "reclining"},
+        },
+    )
+
+    assert response.status_code == 422
+    assert "reclining" not in response.content.decode()
+    error = body(response)["error"]
+    assert error["message"] == "Unknown value."
+    assert error["details"] == ["context.posture"]
+    assert error["allowed"] == list(R.POSTURE)
 
 
 def test_a_method_the_route_does_not_declare_answers_405_with_allow(api):

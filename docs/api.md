@@ -77,11 +77,14 @@ parameter, so paging never loses a filter or a sort:
 
 ## Errors
 
-Errors are the envelope plus an `error` object with `code`, `message`, `details` and
-`allowed`. `details` is `null` when there is nothing more to say, and a list of the offending
-**parameter names** when there is — never the payload it refused, and, apart from the two
-exceptions below, never a value. `allowed` is `null` except where the answer is a closed set:
-the state route names the domains that accept a state, or the states it takes.
+Errors are the envelope plus an `error` object with `code`, `message`, `details`, `allowed`,
+`required` and `unknown`. `details` is `null` when there is nothing more to say, and a list of
+the offending **parameter names** when there is — never the payload it refused, and, apart from
+the two exceptions below, never a value. `required` names the fields a body left out and
+`unknown` the ones it sent that its shape does not declare; `details` holds both of them, so a
+client that reads only `details` loses nothing. `allowed` is `null` except where the answer is a
+closed set: the state route names the domains that accept a state, or the states it takes, and a
+field declared with a closed vocabulary names its members, which `/vocabulary` publishes anyway.
 
 ```json
 {
@@ -92,7 +95,9 @@ the state route names the domains that accept a state, or the states it takes.
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
     "details": ["foo"],
-    "allowed": null
+    "allowed": null,
+    "required": null,
+    "unknown": null
   }
 }
 ```
@@ -401,6 +406,12 @@ plus `warnings`:
   unknown field, and a `422`.
 - `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
   and every other field are yours to write, while a body that sends `status` is a `422`.
+- An appointment names `at`, or `on` for a day whose time the owner does not know: exactly one
+  of the two, never both. `on` is the flag and `at` never disagrees with it, because a `PATCH`
+  that sets one clears the other. While `on` is set, `at` holds that day's first instant in the
+  account's own zone and means only that: it is there for sorting and for window filters, and it
+  is **not** a time to show. Read `on` first and render the day alone; a client that ignores the
+  flag prints a midnight the owner never gave, which is the fabrication the field exists to stop.
 - Timestamps in a body must carry a time zone. A naive `at` is a `422` naming it, wherever the
   account's own zone is configured, because the value would otherwise mean two instants.
 - Write bodies must be `application/json`. Anything else is a `415`, and a body over 64 KiB is

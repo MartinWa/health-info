@@ -3,11 +3,13 @@
 from datetime import timedelta
 
 import pytest
+from django.db import IntegrityError
 from django.urls import reverse
 from django.utils import timezone
 
 from records import forms as F
 from records import models as M
+from records import views as V
 
 
 def local(moment):
@@ -79,6 +81,20 @@ def test_a_double_submit_is_a_field_error_and_never_a_500(user, logged_in, monke
     assert second.status_code == 200
     assert second.context["form"].errors["name"] == [F.TOKEN_NAME_TAKEN]
     assert M.ApiToken._default_manager.filter(user=user, name="health-mcp").count() == 1
+
+
+def test_an_audit_that_fails_takes_the_token_down_rather_than_the_name(
+    user, logged_in, monkeypatch
+):
+    def explode(*args, **kwargs):
+        raise IntegrityError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(IntegrityError):
+        logged_in.post(reverse("records:tokens"), {"name": "health-mcp"})
+
+    assert not M.ApiToken._default_manager.filter(user=user).exists()
 
 
 def test_delete_requires_post(user, logged_in):
