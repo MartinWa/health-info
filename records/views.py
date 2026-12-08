@@ -141,6 +141,7 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
                     "cells": [display(obj, name) for _, name in self.columns],
                     "source": obj.source,
                     "reported_by": obj.reported_by,
+                    "corrected": getattr(obj, "valid_until", None) is not None,
                     "detail_url": reverse(self.detail_url_name, args=[obj.pk])
                     if self.detail_url_name
                     else None,
@@ -165,12 +166,15 @@ class RecordDetail(LoginRequiredMixin, OwnedMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        rows = [
+            (name.replace("_", " ").capitalize(), display(self.object, name))
+            for name in self.detail_fields
+        ]
+        if getattr(self.object, "valid_until", None):
+            rows.append((gettext_lazy("Valid until"), display(self.object, "valid_until")))
         context.update(
             title=self.title,
-            rows=[
-                (name.replace("_", " ").capitalize(), display(self.object, name))
-                for name in self.detail_fields
-            ],
+            rows=rows,
             edit_url=self._edit_url(),
             delete_url=reverse(self.delete_url_name, args=[self.object.pk])
             if self.delete_url_name
@@ -182,7 +186,7 @@ class RecordDetail(LoginRequiredMixin, OwnedMixin, DetailView):
         return context
 
     def _edit_url(self):
-        if not self.edit_url_name:
+        if not self.edit_url_name or getattr(self.object, "valid_until", None) is not None:
             return None
         return reverse(self.edit_url_name, args=[self.object.pk])
 
@@ -208,9 +212,21 @@ class RecordCreate(LoginRequiredMixin, CreateView):
     def get_success_url(self):
         return reverse(self.success_url_name, args=[self.object.pk])
 
+    def post(self, request, *args, **kwargs):
+        # The row and the audit rows that name it are one write: a failed audit leaves nothing.
+        with transaction.atomic():
+            return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
-        self.object = form.save()
+        try:
+            self.object = form.save()
+        except ValidationError as exc:
+            form.add_error(None, " ".join(exc.messages))
+            return self.form_invalid(form)
         audit(self.request.user, "create", self.object._meta.label, self.object.pk)
+        if getattr(self.object, "verification_status", None) == "refuted":
+            # A row can be created already dismissed; the queue needs the moment it was.
+            audit(self.request.user, "review_dismiss", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
@@ -236,7 +252,9 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         return context
 
     def get_success_url(self):
-        return reverse(self.success_url_name, args=[self.object.pk])
+        # A split nils this row's id before it inserts the new one, so the redirect cannot
+        # depend on it alone.
+        return reverse(self.success_url_name, args=[self.object.pk or self.kwargs["pk"]])
 
     def post(self, request, *args, **kwargs):
         # The row this form read and the row it writes back share one transaction, so a
@@ -244,9 +262,45 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         with transaction.atomic():
             return super().post(request, *args, **kwargs)
 
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        self.object = self.get_object()
+        if getattr(self.object, "valid_until", None) is not None:
+            messages.error(
+                self.request, gettext("A correction replaced this record; edit its replacement.")
+            )
+            return see_other(self.get_success_url())
+        return super().dispatch(request, *args, **kwargs)
+
     def form_valid(self, form):
-        self.object = form.save()
-        audit(self.request.user, "update", self.object._meta.label, self.object.pk)
+        # Re-checked on the row `post()` read inside its transaction: a correction can land
+        # between the check in `dispatch` and this write.
+        if getattr(self.object, "valid_until", None) is not None:
+            messages.error(
+                self.request, gettext("A correction replaced this record; edit its replacement.")
+            )
+            return see_other(self.get_success_url())
+        try:
+            self.object = form.save()
+        except ValidationError as exc:
+            messages.error(self.request, " ".join(exc.messages))
+            return see_other(self.get_success_url())
+        split_from = getattr(form, "split_from", None)
+        if split_from is not None:
+            audit(self.request.user, "update", self.object._meta.label, split_from)
+        audit(
+            self.request.user,
+            "create" if split_from is not None else "update",
+            self.object._meta.label,
+            self.object.pk,
+        )
+        refuted = getattr(self.object, "verification_status", None) == "refuted"
+        if refuted:
+            # Recorded like the review page's own Dismiss button, so a later client edit is
+            # compared against the moment the owner said no. Saving this form is that moment
+            # every time: a row already dismissed and edited since is being reviewed again.
+            audit(self.request.user, "review_dismiss", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
@@ -266,14 +320,41 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
         return reverse(self.success_url_name)
 
     def form_valid(self, form):
+        pk = self.object.pk
+        kind = self.object._meta.label
+        restored = getattr(self.object, "corrects_id", None)
+        undo_conflict = False
         try:
-            self.object.delete()
-        except ProtectedError:
+            with transaction.atomic():
+                try:
+                    self.object.delete()
+                except IntegrityError, ValidationError:
+                    undo_conflict = restored is not None
+                    raise
+                audit(self.request.user, "delete", kind, pk)
+                if restored is not None:
+                    audit(self.request.user, "update", kind, restored, detail={"undone": True})
+        except ProtectedError as exc:
+            blocked_by_correction = any(
+                type(other) is type(self.object)
+                and getattr(other, "corrects_id", None) == self.object.pk
+                for other in exc.protected_objects
+            )
             messages.error(
-                self.request, "This record is referenced by other rows; remove those first."
+                self.request,
+                gettext("A correction replaces this record; delete that first.")
+                if blocked_by_correction
+                else gettext("This record is referenced by other rows; remove those first."),
             )
             return HttpResponseRedirect(self.get_success_url())
-        audit(self.request.user, "delete", self.object._meta.label, self.object.pk)
+        except IntegrityError, ValidationError:
+            if not undo_conflict:
+                raise
+            messages.error(
+                self.request,
+                gettext("Undoing this correction would clash with a later record."),
+            )
+            return HttpResponseRedirect(self.get_success_url())
         messages.success(self.request, gettext("Deleted."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
 
@@ -385,6 +466,7 @@ RESOURCES = {
             (gettext_lazy("Substance"), "substance"),
             (gettext_lazy("Type"), "type"),
             (gettext_lazy("Severity"), "severity"),
+            (gettext_lazy("Verified"), "verification_status"),
         ],
         "detail_fields": [
             "substance",
@@ -392,6 +474,7 @@ RESOURCES = {
             "reaction",
             "severity",
             "criticality",
+            "verification_status",
             "note",
             "source",
             "reported_by",
@@ -409,10 +492,12 @@ RESOURCES = {
             (gettext_lazy("Route"), "route"),
             (gettext_lazy("Started"), "started"),
             (gettext_lazy("Stopped"), "stopped"),
+            (gettext_lazy("Verified"), "verification_status"),
         ],
         "detail_fields": [
             "kind",
             "substance",
+            "verification_status",
             "strength",
             "unit",
             "route",
@@ -434,11 +519,13 @@ RESOURCES = {
         "columns": [
             (gettext_lazy("Vaccine"), "vaccine"),
             (gettext_lazy("Status"), "status"),
+            (gettext_lazy("Verified"), "verification_status"),
             (gettext_lazy("At"), "at"),
         ],
         "detail_fields": [
             "vaccine",
             "status",
+            "verification_status",
             "dose_number",
             "lot",
             "at",
@@ -881,7 +968,7 @@ def labs_new(request):
                     lab.fasting = panel_form.cleaned_data["fasting"]
                     lab.save()
                     first = first or lab
-            audit(user, "create", "records.Lab", first.pk)
+                audit(user, "create", "records.Lab", first.pk)
             messages.success(request, gettext("Panel saved."))
             return see_other(reverse("records:labs_detail", args=[first.pk]))
     if error:
@@ -948,15 +1035,9 @@ def dashboard(request):
     today = timezone.localdate()
     user = request.user
     review = [
-        (obj, "injuries")
-        for obj in M.Injury._default_manager.filter(
-            user=user, source="client", verification_status="unconfirmed"
-        )
-    ] + [
-        (obj, "conditions")
-        for obj in M.Condition._default_manager.filter(
-            user=user, source="client", verification_status="unconfirmed"
-        )
+        (obj, slug, note)
+        for slug, (model, _, _) in REVIEW_KINDS.items()
+        for obj, note in _needs_review(user, model)
     ]
     slots = S.planned_slots(user, today, today)
     lines = summary.domain_lines(user)
@@ -973,8 +1054,12 @@ def dashboard(request):
         "profile_lines": [line for line in lines if line["domain"] in profile],
         "other_lines": [line for line in lines if line["domain"] not in profile],
         "review_rows": [
-            {"text": str(obj), "url": reverse(f"records:{kind}_detail", args=[obj.pk])}
-            for obj, kind in review
+            {
+                "text": str(obj),
+                "url": reverse(f"records:{kind}_detail", args=[obj.pk]),
+                "note": note,
+            }
+            for obj, kind, note in review
         ],
         "appointments": M.Appointment._default_manager.filter(
             user=user, at__gte=timezone.now(), status="planned"
@@ -1055,8 +1140,9 @@ def _greeting():
 def _singleton_form(request, form_class, instance, title, url_name, kind):
     form = form_class(request.POST or None, user=request.user, instance=instance)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        audit(request.user, "update", kind, instance.pk or "")
+        with transaction.atomic():
+            form.save()
+            audit(request.user, "update", kind, instance.pk or "")
         messages.success(request, gettext("Saved."))
         return see_other(reverse(url_name))
     return render(
@@ -1103,10 +1189,15 @@ def program(request):
         instance = get_object_or_404(
             M.Program._default_manager.filter(user=request.user), pk=int(wanted)
         )
+        if instance.valid_until is not None:
+            messages.error(
+                request, gettext("A correction replaced this record; edit its replacement.")
+            )
+            return see_other(reverse("records:program"))
     else:
-        instance = M.Program._default_manager.filter(user=request.user).order_by(
-            "-started", "-created_at"
-        ).first() or M.Program(user=request.user)
+        instance = M.Program._default_manager.filter(
+            user=request.user, valid_until__isnull=True
+        ).order_by("-started", "-created_at").first() or M.Program(user=request.user)
     return _singleton_form(
         request, F.ProgramForm, instance, "Programme", "records:program", "records.Program"
     )
@@ -1123,14 +1214,10 @@ def set_domain_state(request, domain):
     if state not in ("unknown", "none"):
         raise Http404
     with transaction.atomic():
-        # A row written since the page loaded wins: an explicit state beside a record is a lie
-        # that only surfaces when the last row is deleted.
-        if M.domain_state(request.user, domain) == "present":
-            return see_other(reverse(url_name))
         M.DomainState._default_manager.update_or_create(
             user=request.user, domain=domain, defaults={"state": state}
         )
-    audit(request.user, "domain_state", "records.DomainState", detail={"state": state})
+        audit(request.user, "domain_state", "records.DomainState", domain, {"state": state})
     return see_other(reverse(url_name))
 
 
@@ -1157,8 +1244,9 @@ DOMAIN_URLS = {
 def quick_form(request, form_class, title, kind):
     form = form_class(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        audit(request.user, "create", kind)
+        with transaction.atomic():
+            form.save()
+            audit(request.user, "create", kind)
         notify_warnings(request, form)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:dashboard"))
@@ -1207,7 +1295,12 @@ def quick_dose(request):
         if not medication_id.isdigit():
             raise Http404
         medication = get_object_or_404(
-            M.Medication._default_manager.filter(user=request.user), pk=int(medication_id)
+            M.Medication._default_manager.filter(
+                user=request.user,
+                valid_until__isnull=True,
+                verification_status__in=R.TAKEN_AS_TRUE,
+            ),
+            pk=int(medication_id),
         )
         status = request.POST.get("status")
         if status not in R.DOSE_STATUS:
@@ -1218,18 +1311,20 @@ def quick_dose(request):
             return HttpResponse("Invalid scheduled_for.", status=400, content_type="text/plain")
         if scheduled_for and timezone.is_naive(scheduled_for):
             scheduled_for = timezone.make_aware(scheduled_for)
-        if scheduled_for is None:
-            M.Dose._default_manager.create(
-                user=request.user, medication=medication, status=status, at=timezone.now()
-            )
-        else:
-            M.Dose._default_manager.get_or_create(
-                user=request.user,
-                medication=medication,
-                scheduled_for=scheduled_for,
-                defaults={"status": status, "at": timezone.now()},
-            )
-        audit(request.user, "dose", "records.Dose")
+        with transaction.atomic():
+            if scheduled_for is None:
+                M.Dose._default_manager.create(
+                    user=request.user, medication=medication, status=status, at=timezone.now()
+                )
+            else:
+                M.Dose._default_manager.get_or_create(
+                    user=request.user,
+                    medication=medication,
+                    scheduled_for=scheduled_for,
+                    valid_until__isnull=True,
+                    defaults={"status": status, "at": timezone.now()},
+                )
+            audit(request.user, "dose", "records.Dose")
         messages.success(request, gettext("Dose logged."))
         return see_other(reverse("records:dashboard"))
     today = timezone.localdate()
@@ -1241,7 +1336,11 @@ def quick_dose(request):
             "slots": S.planned_slots(request.user, today, today),
             "today": today,
             "prn_courses": M.Medication._default_manager.filter(
-                user=request.user, schedule__type="prn", stopped__isnull=True
+                user=request.user,
+                schedule__type="prn",
+                stopped__isnull=True,
+                valid_until__isnull=True,
+                verification_status__in=R.TAKEN_AS_TRUE,
             ).order_by("substance"),
         },
     )
@@ -1249,14 +1348,16 @@ def quick_dose(request):
 
 @login_required
 def regimen(request):
-    courses = M.Medication._default_manager.filter(user=request.user).order_by(
-        "stopped", "-started"
-    )
+    courses = M.Medication._default_manager.filter(
+        user=request.user,
+        valid_until__isnull=True,
+        verification_status__in=R.TAKEN_AS_TRUE,
+    ).order_by("stopped", "-started")
     rows = [
         {
             "course": course,
             "schedule": S.describe_schedule(course.schedule),
-            "doses": course.doses.count(),
+            "doses": course.doses.filter(valid_until__isnull=True).count(),
             "detail_url": reverse("records:medications_detail", args=[course.pk]),
         }
         for course in courses
@@ -1318,6 +1419,14 @@ def _memory_entry(request, pk):
     return get_object_or_404(M.MemoryEntry._default_manager.filter(user=request.user), pk=pk)
 
 
+def _refuse_replaced(request, entry, message):
+    """Re-read inside the write's transaction: a correction can land after the page's read."""
+    if not M.MemoryEntry._default_manager.filter(pk=entry.pk, valid_until__isnull=False).exists():
+        return None
+    messages.error(request, message)
+    return see_other(reverse("records:memory_detail", args=[entry.pk]))
+
+
 @login_required
 def memory_detail(request, pk):
     entry = _memory_entry(request, pk)
@@ -1347,8 +1456,9 @@ def memory_new(request):
         initial={"observed_at": timezone.localtime().replace(second=0, microsecond=0)},
     )
     if request.method == "POST" and form.is_valid():
-        entry = form.save()
-        audit(request.user, "create", "records.MemoryEntry", entry.pk)
+        with transaction.atomic():
+            entry = form.save()
+            audit(request.user, "create", "records.MemoryEntry", entry.pk)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
@@ -1369,10 +1479,27 @@ def memory_edit(request, pk):
     if entry.locked:
         messages.error(request, gettext("This entry is locked; unlock it before editing it."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
+    if entry.valid_until:
+        messages.error(request, gettext("A correction replaced this claim; edit its replacement."))
+        return see_other(reverse("records:memory_detail", args=[entry.pk]))
     form = F.MemoryEditForm(request.POST or None, user=request.user, instance=entry)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        audit(request.user, "update", "records.MemoryEntry", entry.pk)
+        with transaction.atomic():
+            fresh = M.MemoryEntry._default_manager.get(pk=entry.pk)
+            if fresh.valid_until is not None:
+                messages.error(
+                    request, gettext("A correction replaced this claim; edit its replacement.")
+                )
+                return see_other(reverse("records:memory_detail", args=[entry.pk]))
+            if fresh.locked:
+                messages.error(
+                    request, gettext("This entry is locked; unlock it before editing it.")
+                )
+                return see_other(reverse("records:memory_detail", args=[entry.pk]))
+            for name in form.changed_data:
+                setattr(fresh, name, getattr(form.instance, name))
+            fresh.save()
+            audit(request.user, "update", "records.MemoryEntry", fresh.pk)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
@@ -1410,13 +1537,14 @@ def memory_correct(request, pk):
         )
     if request.method == "POST" and form.is_valid():
         try:
-            entry = form.save()
+            with transaction.atomic():
+                entry = form.save()
+                audit(request.user, "correct", "records.MemoryEntry", entry.pk)
         except ValidationError:
             messages.error(
                 request, gettext("This claim changed; open it again before correcting it.")
             )
             return see_other(reverse("records:memory_detail", args=[old.pk]))
-        audit(request.user, "correct", "records.MemoryEntry", entry.pk)
         messages.success(request, gettext("Saved as a correction; the old claim is superseded."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
@@ -1440,12 +1568,22 @@ def memory_delete(request, pk):
     if request.method != "POST":
         return render(request, "records/delete.html", {"title": "Forget this entry"})
     object_id = entry.pk
+    restored = entry.corrects_id
     try:
-        entry.delete()
+        with transaction.atomic():
+            entry.delete()
+            audit(request.user, "delete", "records.MemoryEntry", object_id)
+            if restored is not None:
+                audit(
+                    request.user,
+                    "update",
+                    "records.MemoryEntry",
+                    restored,
+                    detail={"undone": True},
+                )
     except ProtectedError:
         messages.error(request, gettext("A newer entry corrects this one; delete that first."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
-    audit(request.user, "delete", "records.MemoryEntry", object_id)
     messages.success(request, gettext("Deleted."))
     return see_other(reverse("records:memory_list"))
 
@@ -1454,9 +1592,17 @@ def _toggle(request, pk, field, label):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     entry = _memory_entry(request, pk)
-    setattr(entry, field, not getattr(entry, field))
-    entry.save(update_fields=[field, "updated_at"])
-    audit(request.user, "update", "records.MemoryEntry", entry.pk, {field: getattr(entry, field)})
+    with transaction.atomic():
+        refusal = _refuse_replaced(
+            request, entry, gettext("A correction replaced this claim; change its replacement.")
+        )
+        if refusal is not None:
+            return refusal
+        setattr(entry, field, not getattr(entry, field))
+        entry.save(update_fields=[field, "updated_at"])
+        audit(
+            request.user, "update", "records.MemoryEntry", entry.pk, {field: getattr(entry, field)}
+        )
     messages.success(
         request,
         gettext("%(label)s off." if not getattr(entry, field) else "%(label)s on.")
@@ -1474,16 +1620,25 @@ def memory_done(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     entry = _memory_entry(request, pk)
-    entry.status = "done"
-    entry.save(update_fields=["status", "updated_at"])
-    audit(request.user, "update", "records.MemoryEntry", entry.pk, {"status": "done"})
+    with transaction.atomic():
+        refusal = _refuse_replaced(
+            request, entry, gettext("A correction replaced this claim; change its replacement.")
+        )
+        if refusal is not None:
+            return refusal
+        entry.status = "done"
+        entry.save(update_fields=["status", "updated_at"])
+        audit(request.user, "update", "records.MemoryEntry", entry.pk, {"status": "done"})
     messages.success(request, gettext("Follow-up closed."))
     return see_other(reverse("records:memory_detail", args=[entry.pk]))
 
 
 REVIEW_KINDS = {
-    "injuries": (M.Injury, "records:injuries_detail", "records:injuries_edit"),
+    "allergies": (M.Allergy, "records:allergies_detail", "records:allergies_edit"),
     "conditions": (M.Condition, "records:conditions_detail", "records:conditions_edit"),
+    "injuries": (M.Injury, "records:injuries_detail", "records:injuries_edit"),
+    "medications": (M.Medication, "records:medications_detail", "records:medications_edit"),
+    "vaccinations": (M.Vaccination, "records:vaccinations_detail", "records:vaccinations_edit"),
 }
 
 SPOT_MODELS = (
@@ -1497,6 +1652,35 @@ SPOT_MODELS = (
 )
 
 
+def _newest_audit(user, model, **filters):
+    """The newest audit of one kind per row, keyed by the id it names."""
+    rows = M.AuditEntry._default_manager.filter(
+        user=user, object_kind=model._meta.label, **filters
+    ).order_by("created_at")
+    return {
+        object_id: created for object_id, created in rows.values_list("object_id", "created_at")
+    }
+
+
+def _needs_review(user, model):
+    """Unconfirmed client writes, and a dismissed row a client has edited since the dismissal."""
+    dismissed = _newest_audit(user, model, action="review_dismiss")
+    edited = _newest_audit(user, model, action="update", detail__client=True)
+    rows = model._default_manager.filter(
+        user=user,
+        valid_until__isnull=True,
+        verification_status__in=("unconfirmed", "refuted"),
+    )
+    for obj in rows:
+        if obj.verification_status == "unconfirmed":
+            yield obj, ""
+            continue
+        edited_at = edited.get(str(obj.pk))
+        dismissed_at = dismissed.get(str(obj.pk))
+        if edited_at is not None and (dismissed_at is None or edited_at > dismissed_at):
+            yield obj, gettext("Edited after you dismissed it")
+
+
 @login_required
 def memory_review(request):
     user = request.user
@@ -1507,13 +1691,30 @@ def memory_review(request):
             raise Http404
         if not request.POST.get("id", "").isdigit():
             raise Http404
-        obj = get_object_or_404(
-            model._default_manager.filter(user=user, source="client"), pk=int(request.POST["id"])
+        with transaction.atomic():
+            obj = get_object_or_404(
+                model._default_manager.filter(
+                    user=user,
+                    verification_status__in=("unconfirmed", "refuted"),
+                    valid_until__isnull=True,
+                ),
+                pk=int(request.POST["id"]),
+            )
+            obj.verification_status = "confirmed" if action == "confirm" else "refuted"
+            if action == "confirm" and isinstance(obj, M.Medication):
+                # A dismissed course comes back into the schedule only if it still passes the
+                # overlap rule. Nothing else about the row is re-validated: a value the registries
+                # no longer know is no reason to keep a row out of the queue for good.
+                try:
+                    obj.check_overlap()
+                except ValidationError as exc:
+                    messages.error(request, " ".join(exc.messages))
+                    return see_other(reverse("records:memory_review"))
+            obj.save(update_fields=["verification_status", "updated_at"])
+            audit(user, f"review_{action}", model._meta.label, obj.pk)
+        messages.success(
+            request, gettext("Confirmed.") if action == "confirm" else gettext("Dismissed.")
         )
-        obj.verification_status = "confirmed" if action == "confirm" else "refuted"
-        obj.save(update_fields=["verification_status", "updated_at"])
-        audit(user, f"review_{action}", model._meta.label, obj.pk)
-        messages.success(request, "Confirmed." if action == "confirm" else "Dismissed.")
         return see_other(reverse("records:memory_review"))
     rows = [
         {
@@ -1523,19 +1724,18 @@ def memory_review(request):
             "url": reverse(url_name, args=[obj.pk]),
             "edit_url": reverse(edit_url, args=[obj.pk]),
             "reported_by": obj.reported_by or obj.source,
+            "note": note,
         }
         for slug, (model, url_name, edit_url) in REVIEW_KINDS.items()
-        for obj in model._default_manager.filter(
-            user=user, source="client", verification_status="unconfirmed"
-        )
+        for obj, note in _needs_review(user, model)
     ]
     spot = sorted(
         (
             (obj.created_at, str(obj), model._meta.verbose_name, url_name, obj.pk)
             for model, url_name, extra in SPOT_MODELS
-            for obj in model._default_manager.filter(user=user, source="client", **extra).order_by(
-                "-created_at"
-            )[:5]
+            for obj in M.current_rows(
+                model._default_manager.filter(user=user, source="client", **extra)
+            ).order_by("-created_at")[:5]
         ),
         reverse=True,
     )[:20]
@@ -1571,8 +1771,9 @@ def promote_symptom(request, pk, target):
         raise Http404
     form = form_class(request.POST or None, user=request.user, initial=initial)
     if request.method == "POST" and form.is_valid():
-        obj = form.save()
-        audit(request.user, "promote", label, obj.pk)
+        with transaction.atomic():
+            obj = form.save()
+            audit(request.user, "promote", label, obj.pk)
         messages.success(request, gettext("Created from the symptom; the symptom is unchanged."))
         return see_other(reverse(url_name, args=[obj.pk]))
     return render(
@@ -1630,8 +1831,9 @@ def token_revoke(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     token = get_object_or_404(M.ApiToken._default_manager.filter(user=request.user), pk=pk)
-    token.revoke()
-    audit(request.user, "token_revoke", "records.ApiToken", token.pk)
+    with transaction.atomic():
+        token.revoke()
+        audit(request.user, "token_revoke", "records.ApiToken", token.pk)
     messages.success(request, gettext("Token revoked."))
     return see_other(reverse("records:tokens"))
 
@@ -1648,8 +1850,9 @@ def token_delete(request, pk):
         )
         return see_other(reverse("records:tokens"))
     name = token.name
-    token.delete()
-    audit(request.user, "token_delete", "records.ApiToken", pk)
+    with transaction.atomic():
+        token.delete()
+        audit(request.user, "token_delete", "records.ApiToken", pk)
     messages.success(
         request, gettext("Deleted %(name)s. That name can be used again.") % {"name": name}
     )
@@ -1745,9 +1948,9 @@ def purge(request):
     user = request.user
     counts = {}
     with transaction.atomic():
-        # PROTECT: dose events block their course, corrections block the claim they correct.
-        memory = M.MemoryEntry._default_manager.filter(user=user)
-        memory.update(corrects=None)
+        # PROTECT: dose events block their course, corrections block the row they replace.
+        for model in (M.MemoryEntry, *M.Correctable.__subclasses__()):
+            model._default_manager.filter(user=user).update(corrects=None)
         order = [M.MemoryEntry, M.Dose] + [
             model for model in data_models() if model not in (M.MemoryEntry, M.Dose)
         ]
@@ -1755,7 +1958,7 @@ def purge(request):
             deleted, _ = model._default_manager.filter(user=user).delete()
             if deleted:
                 counts[model._meta.label] = deleted
-    audit(user, "purge", "records", detail={"counts": counts})
+        audit(user, "purge", "records", detail={"counts": counts})
     messages.success(request, gettext("All health records deleted."))
     return see_other(reverse("records:dashboard"))
 

@@ -30,6 +30,12 @@ STATUS_CODES = {
     503: ("service_unavailable", "Service temporarily unavailable."),
 }
 
+DELETE_CONFLICTS = {
+    "has_corrections": "A correction replaces this row.",
+    "in_use": "Another record refers to this one.",
+    "undo_conflict": "Undoing this correction would clash with a later record.",
+}
+
 _TRANSIENT_SQLITE_ERRORS = frozenset({"SQLITE_BUSY", "SQLITE_LOCKED"})
 _TRANSIENT_DB_MESSAGES = (
     "database is locked",
@@ -45,11 +51,19 @@ def is_api_path(path: str) -> bool:
 class Problem(Exception):
     """An API failure: a status, a code from the table, and the parameters at fault."""
 
-    def __init__(self, status: int, code: str, message: str, details: list[str] | None = None):
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        details: list[str] | None = None,
+        allowed: list[str] | None = None,
+    ):
         self.status = status
         self.code = code
         self.message = message
         self.details = details
+        self.allowed = allowed
         super().__init__(message)
 
 
@@ -66,6 +80,9 @@ def invalid_field(path: str, message: str, details: list[str] | None = None) -> 
 def _safe_error(error) -> str:
     if error.code in R.SAFE_MESSAGES:
         return R.SAFE_MESSAGES[error.code]
+    text = str(error.message)
+    if text.startswith("Constraint ") and text.endswith(" is violated."):
+        return R.SAFE_MESSAGES["invalid"]
     return "; ".join(str(message) for message in error.messages)
 
 
@@ -99,15 +116,27 @@ def envelope() -> dict:
     }
 
 
-def error_payload(code: str, message: str, details: list[str] | None = None) -> dict:
-    return {**envelope(), "error": {"code": code, "message": message, "details": details}}
+def error_payload(
+    code: str,
+    message: str,
+    details: list[str] | None = None,
+    allowed: list[str] | None = None,
+) -> dict:
+    return {
+        **envelope(),
+        "error": {"code": code, "message": message, "details": details, "allowed": allowed},
+    }
 
 
 def error_response(
-    status: int, code: str, message: str, details: list[str] | None = None
+    status: int,
+    code: str,
+    message: str,
+    details: list[str] | None = None,
+    allowed: list[str] | None = None,
 ) -> HttpResponse:
     response = HttpResponse(
-        json.dumps(error_payload(code, message, details)),
+        json.dumps(error_payload(code, message, details, allowed)),
         status=status,
         content_type="application/json",
     )

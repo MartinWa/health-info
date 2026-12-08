@@ -7,6 +7,7 @@ from django.utils import formats, timezone
 from django.utils.translation import gettext
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 from records.templatetags.formatting import num as number
 
@@ -31,7 +32,7 @@ DOMAIN_LABELS = {
 
 
 def _count(model, user, **filters):
-    return model._default_manager.filter(user=user, **filters).count()
+    return M.live_rows(model._default_manager.filter(user=user, **filters)).count()
 
 
 # --- Overview cards --------------------------------------------------------------------
@@ -83,9 +84,9 @@ def recent_activity(user, limit=6):
             )
 
     add(
-        M.Measurement._default_manager.filter(user=user, parent__isnull=True).prefetch_related(
-            "components"
-        ),
+        M.Measurement._default_manager.filter(
+            user=user, parent__isnull=True, valid_until__isnull=True
+        ).prefetch_related("components"),
         "Measurement",
         _measurement_text,
         "records:measurements_detail",
@@ -111,7 +112,11 @@ def recent_activity(user, limit=6):
         "records:notes_detail",
     )
     add(
-        M.Dose._default_manager.filter(user=user).select_related("medication"),
+        M.Dose._default_manager.filter(
+            user=user,
+            valid_until__isnull=True,
+            medication__verification_status__in=R.TAKEN_AS_TRUE,
+        ).select_related("medication"),
         "Dose",
         lambda obj: f"{obj.medication} {obj.status}",
         None,
@@ -146,19 +151,26 @@ def domain_lines(user):
     person = M.Person._default_manager.filter(user=user).first()
     environment = M.Environment._default_manager.filter(user=user).first()
     program = (
-        M.Program._default_manager.filter(user=user).order_by("-started", "-created_at").first()
+        M.Program._default_manager.filter(user=user, valid_until__isnull=True)
+        .order_by("-started", "-created_at")
+        .first()
     )
-    goals = list(M.Goal._default_manager.filter(user=user, status="active"))
+    goals = list(
+        M.Goal._default_manager.filter(user=user, status="active", valid_until__isnull=True)
+    )
     next_appointment = (
         M.Appointment._default_manager.filter(user=user, at__gte=timezone.now(), status="planned")
         .order_by("at")
         .first()
     )
     last_measurement = (
-        M.Measurement._default_manager.filter(user=user, parent__isnull=True)
+        M.Measurement._default_manager.filter(
+            user=user, parent__isnull=True, valid_until__isnull=True
+        )
         .order_by("-at")
         .first()
     )
+    active_courses = _count(M.Medication, user, stopped__isnull=True)
     last_symptom = M.Symptom._default_manager.filter(user=user).order_by("-onset_at").first()
     last_checkin = M.Checkin._default_manager.filter(user=user).order_by("-at").first()
 
@@ -210,11 +222,15 @@ def domain_lines(user):
             "records:injuries_list",
             "View",
         ),
-        ("allergies", f"{_count(M.Allergy, user)} recorded", "records:allergies_list", "View"),
+        (
+            "allergies",
+            f"{_count(M.Allergy, user)} recorded",
+            "records:allergies_list",
+            "View",
+        ),
         (
             "medications",
-            f"{_count(M.Medication, user, stopped__isnull=True)} active course"
-            + ("s" if _count(M.Medication, user, stopped__isnull=True) != 1 else ""),
+            f"{active_courses} active course" + ("s" if active_courses != 1 else ""),
             "records:regimen",
             "Regimen",
         ),
@@ -236,7 +252,12 @@ def domain_lines(user):
             "records:checkins_list",
             "View",
         ),
-        ("labs", f"{_count(M.Lab, user)} results", "records:labs_list", "View"),
+        (
+            "labs",
+            f"{_count(M.Lab, user)} results",
+            "records:labs_list",
+            "View",
+        ),
         (
             "vaccinations",
             f"{_count(M.Vaccination, user)} recorded",
@@ -261,17 +282,20 @@ def domain_lines(user):
             "Open",
         ),
     ]
-    return [
-        {
-            "domain": domain,
-            "label": DOMAIN_LABELS.get(domain, domain.capitalize()),
-            "state": M.domain_state(user, domain),
-            "summary": summary,
-            "url": reverse(url_name),
-            "action": action,
-        }
-        for domain, summary, url_name, action in lines
-    ]
+    rows = []
+    for domain, summary, url_name, action in lines:
+        state = M.domain_state(user, domain)
+        rows.append(
+            {
+                "domain": domain,
+                "label": DOMAIN_LABELS.get(domain, domain.capitalize()),
+                "state": state,
+                "summary": gettext("None") if state == "none" else summary,
+                "url": reverse(url_name),
+                "action": action,
+            }
+        )
+    return rows
 
 
 # --- Numbers as cards and charts --------------------------------------------------------
@@ -303,7 +327,11 @@ def latest_readings(user, metric, limit=30):
     """The newest `limit` readings of one metric, oldest first: a trend reads left to right."""
     rows = list(
         M.Measurement._default_manager.filter(
-            user=user, metric=metric, value__isnull=False, parent__isnull=True
+            user=user,
+            metric=metric,
+            value__isnull=False,
+            parent__isnull=True,
+            valid_until__isnull=True,
         ).order_by("-at")[:limit]
     )
     return list(reversed(rows))

@@ -3,13 +3,15 @@
 from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpRequest
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
+from django.http import HttpRequest, HttpResponse
 
 from records import models as M
 from records import registries as R
 from records import schedule as S
 
-from .contract import envelope, from_status, invalid, invalid_field
+from .contract import DELETE_CONFLICTS, Problem, envelope, from_status, invalid, invalid_field
 from .core import api
 from .params import build_page, sorted_queryset, validate_pagination, validate_window
 
@@ -38,27 +40,166 @@ def reject_nulls(obj):
 
 def validate_fields(obj):
     """Field-level checks only: a panel has no scalar metric for `clean()` to accept."""
-    reject_nulls(obj)
+    prepare(obj)
     try:
         obj.clean_fields()
     except DjangoValidationError as exc:
         raise invalid(exc) from exc
 
 
-def commit(obj):
+def reloaded(obj, name):
+    """One column as the database holds it now, onto the copy this request read.
+
+    A row another writer dated out or locked since the read is not this write's to undo, and
+    the copy in memory would put it back the way it was.
+    """
+    if obj._state.adding or not hasattr(obj, name):
+        return None
+    fresh = type(obj)._default_manager.filter(pk=obj.pk).values_list(name, flat=True).first()
+    setattr(obj, name, fresh)
+    return fresh
+
+
+def reject_corrected(obj):
+    """A dated-out row is history: an edit of it would rewrite what the correction replaced."""
+    if reloaded(obj, "valid_until") is not None:
+        raise Problem(
+            422, "validation_error", "This row has already been corrected.", ["non_field_errors"]
+        )
+
+
+def reject_locked(obj):
+    """A locked entry is read-only until the owner unlocks it, however late the lock lands."""
+    if reloaded(obj, "locked"):
+        raise Problem(422, "locked", "This entry is locked.", ["id"])
+
+
+def mark_unconfirmed(obj):
+    """A client edit re-opens the row for review, unless the owner already dismissed it."""
+    if getattr(obj, "verification_status", None) != "refuted":
+        obj.verification_status = "unconfirmed"
+
+
+def stored(field, value):
+    """The value a write leaves on the row, not the one the client sent.
+
+    A padded name loses its padding and a schedule is normalised, exactly as `prepare()` and the
+    model's own `clean()` do it. A value the model will refuse is compared as it came, so the
+    write still fails.
+    """
+    if isinstance(value, str):
+        if field.get_internal_type() == "CharField" or not value.strip():
+            return value.strip()
+        return value
+    if field.name == "schedule":
+        try:
+            return R.validate_schedule(value)
+        except DjangoValidationError:
+            return value
+    return value
+
+
+def apply_client_edit(obj, data):
+    """Set the fields a client sent; True only when one of them differs from the row.
+
+    A write that changes nothing is not an edit: it neither re-opens a confirmed row nor
+    re-lists a dismissed one. The comparison runs on the value the write would store, which
+    is what `prepare()` and the model's own `clean()` leave.
+    """
+    fields = {field: obj._meta.get_field(field) for field in data}
+    changed = any(
+        getattr(obj, field) != stored(fields[field], value) for field, value in data.items()
+    )
+    for field, value in data.items():
+        setattr(obj, field, value)
+    if changed:
+        mark_unconfirmed(obj)
+    return changed
+
+
+def strip_text(obj):
+    """A name loses its padding and a field of only spaces becomes empty.
+
+    A long text field keeps the whitespace it was sent with: indentation is content there.
+    """
+    for field in obj._meta.concrete_fields:
+        if field.get_internal_type() not in ("CharField", "TextField"):
+            continue
+        setattr(obj, field.attname, stored(field, getattr(obj, field.attname)))
+
+
+def prepare(obj):
+    """The cleanups every write body passes, correction or not."""
     reject_nulls(obj)
+    strip_text(obj)
+
+
+def commit(obj):
     try:
-        obj.full_clean()
-        obj.save()
+        with transaction.atomic():
+            reject_corrected(obj)
+            reject_locked(obj)
+            prepare(obj)
+            obj.full_clean()
+            obj.save()
     except DjangoValidationError as exc:
         raise invalid(exc) from exc
     return obj
 
 
-def audit(request, action, kind, object_id=""):
+def audit(request, action, kind, object_id="", detail=None):
     M.AuditEntry._default_manager.create(
-        user=user_of(request), action=action, object_kind=kind, object_id=str(object_id)
+        user=user_of(request),
+        action=action,
+        object_kind=kind,
+        object_id=str(object_id),
+        detail=detail or {},
     )
+
+
+def commit_and_audit(request, obj, action, kind, detail=None, old=None):
+    """The row and the audit row that names it land together, or neither does."""
+    with transaction.atomic():
+        save_record(obj, old)
+        audit(request, action, kind, obj.pk, detail)
+    return obj
+
+
+def create_and_audit(model, request, data, **forced):
+    """A client row and the audit row that names it land together, or neither does."""
+    old = corrects_target(model, request, data)
+    return commit_and_audit(
+        request, new_object(model, request, data, **forced), "create", model._meta.label, old=old
+    )
+
+
+def remove(obj, request, kind, path="id"):
+    """Delete one owner row; a row that another names answers 409 rather than a 500."""
+    pk = obj.pk
+    restored = getattr(obj, "corrects_id", None)
+    undo_conflict = False
+    try:
+        with transaction.atomic():
+            reject_locked(obj)
+            try:
+                obj.delete()
+            except IntegrityError, DjangoValidationError:
+                undo_conflict = restored is not None
+                raise
+            audit(request, "delete", kind, pk)
+            if restored is not None:
+                audit(request, "update", kind, restored, detail={"undone": True})
+    except ProtectedError as exc:
+        corrected = any(
+            type(other) is type(obj) and other.corrects_id == pk for other in exc.protected_objects
+        )
+        code = "has_corrections" if corrected else "in_use"
+        raise Problem(409, code, DELETE_CONFLICTS[code], [path]) from None
+    except IntegrityError, DjangoValidationError:
+        if not undo_conflict:
+            raise
+        raise Problem(409, "undo_conflict", DELETE_CONFLICTS["undo_conflict"], [path]) from None
+    return HttpResponse(status=204)
 
 
 def created(request, payload):
@@ -101,8 +242,11 @@ def collection(
     date_field=None,
     date_kind="datetime",
 ):
-    """The owner's rows, narrowed to the days the request asks for when it names a field."""
-    queryset = model._default_manager.filter(user=user_of(request))
+    """The owner's current rows, narrowed to the days the request asks for when it names a field.
+
+    A corrected row leaves the collection: it is history, and `GET /{id}` still answers for it.
+    """
+    queryset = M.current_rows(model._default_manager.filter(user=user_of(request)))
     if date_field is not None:
         first, last = validate_window(start, end)
         queryset = filtered(request, queryset, date_field, first, last, date_kind)
@@ -132,8 +276,23 @@ def new_object(model, request, data, **forced):
     return obj
 
 
-def new_record(model, request, data, **forced):
-    return commit(new_object(model, request, data, **forced))
+def corrects_target(model, request, data):
+    """The row a create body names as replaced, or None; the id leaves the body."""
+    corrects_id = data.pop("corrects_id", None)
+    if corrects_id is None:
+        return None
+    return fetch(model, request, corrects_id, path="corrects_id")
+
+
+def save_record(obj, old=None):
+    """One save either way: a fresh row, or a correction that dates the old row out."""
+    if old is None:
+        return commit(obj)
+    prepare(obj)
+    try:
+        return M.apply_correction(old, obj)
+    except DjangoValidationError as exc:
+        raise invalid(exc) from exc
 
 
 def resolve_metric_or_422(code: str) -> R.Metric:
@@ -155,9 +314,9 @@ def goal_warnings(user, metric, direction, status, pk=None):
     if R.METRICS[metric].authority.startswith("external:"):
         warnings.append("This metric is recorded outside healthinfo; the goal cannot track it.")
     if status == "active":
-        others = M.Goal._default_manager.filter(user=user, metric=metric, status="active").exclude(
-            pk=pk
-        )
+        others = M.Goal._default_manager.filter(
+            user=user, metric=metric, status="active", valid_until__isnull=True
+        ).exclude(pk=pk)
         if any(other.direction != direction for other in others):
             warnings.append("Another active goal on this metric has the opposite direction.")
     return warnings
@@ -170,5 +329,12 @@ def practitioner_for(request, practitioner_id):
 
 
 def apply_practitioner(request, obj, data):
-    if "practitioner_id" in data:
-        obj.practitioner = practitioner_for(request, data.pop("practitioner_id"))
+    """Set the named practitioner; True when it differs from the one the row holds."""
+    if "practitioner_id" not in data:
+        return False
+    practitioner = practitioner_for(request, data.pop("practitioner_id"))
+    changed = obj.practitioner_id != getattr(practitioner, "pk", None)
+    obj.practitioner = practitioner
+    if changed:
+        mark_unconfirmed(obj)
+    return changed

@@ -1,7 +1,6 @@
 """Measurements: one panel per reading, its components, and the context each metric takes."""
 
 from django.db import transaction
-from django.http import HttpResponse
 from django.utils import timezone
 from ninja import Router
 
@@ -24,10 +23,14 @@ from ..params import (
 from ..queries import (
     audit,
     commit,
+    commit_and_audit,
+    corrects_target,
     created,
     fetch,
     filtered,
     listing,
+    reject_corrected,
+    remove,
     render,
     resolve_metric_or_422,
     user_of,
@@ -52,13 +55,15 @@ def list_measurements(
     offset: IntParam = OFFSET_QUERY,
 ):
     first, last = validate_window(start, end)
-    queryset = filtered(
-        request,
-        M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
-        "at",
-        first,
-        last,
-        "datetime",
+    queryset = M.current_rows(
+        filtered(
+            request,
+            M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
+            "at",
+            first,
+            last,
+            "datetime",
+        )
     ).prefetch_related("components")
     return listing(
         request, queryset, MeasurementOut, limit=limit, offset=offset, sort=sort, keys=SORT_KEYS
@@ -70,6 +75,8 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
     metric = resolve_metric_or_422(payload.metric)
     at = payload.at or timezone.now()
     if metric.code == "blood_pressure":
+        if payload.corrects_id is not None:
+            raise invalid_field("corrects_id", "A panel is corrected as a whole in the UI.")
         return _create_blood_pressure(request, payload, at)
     if payload.components is not None:
         raise invalid_field("components", "Only a blood pressure reading has components.")
@@ -84,6 +91,9 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
     warnings = warnings_for(metric, payload.value, "value")
     context = payload.context.model_dump()
     _check_context(metric, context)
+    old = corrects_target(M.Measurement, request, {"corrects_id": payload.corrects_id})
+    if old is not None and (old.metric != metric.code or old.parent_id is not None):
+        raise invalid_field("corrects_id", "A correction replaces a reading of the same metric.")
     obj = M.Measurement(
         user=user_of(request),
         source=M.Source.CLIENT,
@@ -96,8 +106,7 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
         note=payload.note,
         **{key: value for key, value in context.items() if value is not None},
     )
-    commit(obj)
-    audit(request, "create", "records.Measurement", obj.pk)
+    commit_and_audit(request, obj, "create", "records.Measurement", old=old)
     return created(request, render(MeasurementOut, obj, warnings))
 
 
@@ -210,6 +219,7 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
                     )
             for field, value in data.items():
                 setattr(obj, field, value)
+            reject_corrected(obj)
             validate_fields(obj)
             obj.save()
             if "at" in data:
@@ -227,7 +237,7 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
         # The answer is built here too: a components list read after the commit can already
         # describe a newer version of the row than the one this response reports.
         answer = render(MeasurementOut, obj, warnings)
-    audit(request, "update", "records.Measurement", obj.pk)
+        audit(request, "update", "records.Measurement", obj.pk)
     return answer
 
 
@@ -236,6 +246,4 @@ def delete_measurement(request, id: int, query: NoQuery = NO_VALUE):
     obj = fetch(M.Measurement, request, id)
     if obj.parent_id:
         raise Problem(404, "not_found", "Resource not found.", ["id"])
-    obj.delete()
-    audit(request, "delete", "records.Measurement", id)
-    return HttpResponse(status=204)
+    return remove(obj, request, "records.Measurement")

@@ -701,6 +701,15 @@ msgstr "Posten är låst; lås upp den innan du raderar den."
 msgid "This entry is locked; unlock it before editing it."
 msgstr "Posten är låst; lås upp den innan du redigerar den."
 
+msgid "A correction replaced this claim; edit its replacement."
+msgstr "En rättelse ersatte påståendet; redigera ersättningen i stället."
+
+msgid "A correction replaced this record; edit its replacement."
+msgstr "En rättelse ersatte posten; redigera ersättningen i stället."
+
+msgid "A correction replaced this course; edit its replacement."
+msgstr "En rättelse ersatte den här kuren; redigera ersättningen i stället."
+
 msgid "This removes the record permanently. There is no undo and no revision history."
 msgstr "Detta tar bort posten permanent. Det går inte att ångra och det finns ingen revisionshistorik."
 
@@ -727,6 +736,9 @@ msgstr "Enheter"
 
 msgid "Value"
 msgstr "Värde"
+
+msgid "Verified"
+msgstr "Verifierad"
 
 msgid "Version"
 msgstr "Version"
@@ -803,6 +815,32 @@ msgstr "%(importance)s av 5"
 msgid "Client writes"
 msgstr "Klientposter"
 
+msgid "Unconfirmed client writes"
+msgstr "Obekräftade klientposter"
+
+msgid "Edited after you dismissed it"
+msgstr "Redigerad efter att du avvisade den"
+
+msgid "Another course of this substance overlaps; close the current course the day before the new one starts."
+msgstr "En annan kur med samma substans överlappar; avsluta den pågående kuren dagen innan den nya börjar."
+
+msgid "Undoing this correction would clash with a later record."
+msgstr "Att ångra rättelsen skulle krocka med en senare post."
+
+msgid "A correction replaces this record; delete that first."
+msgstr "En rättelse ersätter posten; ta bort den först."
+
+msgid "This record is referenced by other rows; remove those first."
+msgstr "Posten refereras av andra rader; ta bort dem först."
+
+msgid "A correction replaced this claim; change its replacement."
+msgstr "En rättelse ersatte påståendet; ändra dess ersättare."
+
+msgid "A correction replaced this claim; open its replacement to change it."
+msgstr "En rättelse ersatte påståendet; öppna dess ersättare för att ändra det."
+
+
+
 msgid "Close follow-up"
 msgstr "Stäng uppföljningen"
 
@@ -814,6 +852,9 @@ msgstr "Korrigera påståendet"
 
 msgid "Corrected by"
 msgstr "Rättat av"
+
+msgid "Corrected"
+msgstr "Rättad"
 
 msgid "Dismiss"
 msgstr "Avvisa"
@@ -994,3 +1035,13 @@ msgstr "%(count)s mätvärden"
 
 msgid "%(taken)s of %(expected)s expected doses logged"
 msgstr "%(taken)s av %(expected)s förväntade doser loggade"
+
+msgid "Confirmed."
+msgstr "Bekräftat."
+
+msgid "Dismissed."
+msgstr "Avfärdat."
+
+msgid "This row was dismissed; add a new one instead of correcting it."
+msgstr "Raden har avfärdats; lägg till en ny i stället för att rätta den."
+

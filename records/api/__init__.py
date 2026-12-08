@@ -9,6 +9,7 @@ from .contract import (
     CONTRACT_VERSION,
     DEFAULT_LIMIT,
     DEFAULT_RANGE_DAYS,
+    DELETE_CONFLICTS,
     MAX_LIMIT,
     MAX_RANGE_DAYS,
     STATUS_CODES,
@@ -28,7 +29,6 @@ from .queries import (
     fetch,
     listing,
     new_object,
-    new_record,
     reject_nulls,
     render,
     user_of,
@@ -49,6 +49,7 @@ from .routers import (
     notes,
     program,
     reference,
+    state,
     summary,
     symptoms,
 )
@@ -67,10 +68,12 @@ api.add_router("", checkins.router, tags=["checkins"])
 api.add_router("", notes.router, tags=["notes"])
 api.add_router("", appointments.router, tags=["appointments"])
 api.add_router("", memory.router, tags=["memory"])
+api.add_router("", state.router, tags=["context"])
 api.add_router("", summary.router, tags=["summary"])
 api.add_router("", reference.router, tags=["reference"])
 
 __all__ = [
+    "DELETE_CONFLICTS",
     "CONTRACT_VERSION",
     "DEFAULT_LIMIT",
     "DEFAULT_RANGE_DAYS",
@@ -92,7 +95,6 @@ __all__ = [
     "from_status",
     "listing",
     "new_object",
-    "new_record",
     "reject_nulls",
     "render",
     "user_of",

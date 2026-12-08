@@ -1,23 +1,40 @@
-"""Reference data the UI authors and the API only reads: five GET-only collections."""
+"""Reference data: labs and practitioners are read-only, the transcribed collections are written."""
 
 from ninja import Router
 
 from records import models as M
 
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
-from ..queries import collection, fetch, render
+from ..queries import (
+    apply_client_edit,
+    apply_practitioner,
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    practitioner_for,
+    remove,
+    render,
+)
 from ..schemas import (
+    AllergyIn,
     AllergyItem,
     AllergyOut,
+    AllergyPatch,
     LabItem,
     LabOut,
+    MedicationIn,
     MedicationItem,
     MedicationOut,
+    MedicationPatch,
     Page,
     PractitionerItem,
     PractitionerOut,
+    VaccinationIn,
     VaccinationItem,
     VaccinationOut,
+    VaccinationPatch,
 )
 
 ALLERGY_KEYS = ("created_at", "id", "severity", "substance")
@@ -128,3 +145,80 @@ def list_practitioners(
 @router.get("/practitioners/{id}", response=PractitionerItem, summary="Practitioner detail")
 def get_practitioner(request, id: int, query: NoQuery = NO_VALUE):
     return render(PractitionerOut, fetch(M.Practitioner, request, id))
+
+
+@router.post("/allergies", response={201: AllergyItem}, summary="Create an allergy")
+def create_allergy(request, payload: AllergyIn, query: NoQuery = NO_VALUE):
+    obj = create_and_audit(
+        M.Allergy, request, payload.model_dump(), verification_status="unconfirmed"
+    )
+    return created(request, render(AllergyOut, obj))
+
+
+@router.patch("/allergies/{id}", response=AllergyItem, summary="Edit an allergy")
+def update_allergy(request, id: int, payload: AllergyPatch, query: NoQuery = NO_VALUE):
+    obj = fetch(M.Allergy, request, id)
+    changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
+    commit_and_audit(
+        request, obj, "update", "records.Allergy", {"client": True} if changed else None
+    )
+    return render(AllergyOut, obj)
+
+
+@router.delete("/allergies/{id}", response={204: None}, summary="Delete an allergy")
+def delete_allergy(request, id: int, query: NoQuery = NO_VALUE):
+    return remove(fetch(M.Allergy, request, id), request, "records.Allergy")
+
+
+@router.post("/medications", response={201: MedicationItem}, summary="Create a course")
+def create_medication(request, payload: MedicationIn, query: NoQuery = NO_VALUE):
+    data = payload.model_dump()
+    practitioner = practitioner_for(request, data.pop("practitioner_id"))
+    obj = create_and_audit(
+        M.Medication,
+        request,
+        data,
+        verification_status="unconfirmed",
+        practitioner=practitioner,
+    )
+    return created(request, render(MedicationOut, obj))
+
+
+@router.patch("/medications/{id}", response=MedicationItem, summary="Edit a course")
+def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery = NO_VALUE):
+    obj = fetch(M.Medication, request, id)
+    data = payload.model_dump(exclude_unset=True)
+    moved = apply_practitioner(request, obj, data)
+    changed = apply_client_edit(obj, data) or moved
+    commit_and_audit(
+        request, obj, "update", "records.Medication", {"client": True} if changed else None
+    )
+    return render(MedicationOut, obj)
+
+
+@router.delete("/medications/{id}", response={204: None}, summary="Delete a course")
+def delete_medication(request, id: int, query: NoQuery = NO_VALUE):
+    return remove(fetch(M.Medication, request, id), request, "records.Medication")
+
+
+@router.post("/vaccinations", response={201: VaccinationItem}, summary="Create a vaccination")
+def create_vaccination(request, payload: VaccinationIn, query: NoQuery = NO_VALUE):
+    obj = create_and_audit(
+        M.Vaccination, request, payload.model_dump(), verification_status="unconfirmed"
+    )
+    return created(request, render(VaccinationOut, obj))
+
+
+@router.patch("/vaccinations/{id}", response=VaccinationItem, summary="Edit a vaccination")
+def update_vaccination(request, id: int, payload: VaccinationPatch, query: NoQuery = NO_VALUE):
+    obj = fetch(M.Vaccination, request, id)
+    changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
+    commit_and_audit(
+        request, obj, "update", "records.Vaccination", {"client": True} if changed else None
+    )
+    return render(VaccinationOut, obj)
+
+
+@router.delete("/vaccinations/{id}", response={204: None}, summary="Delete a vaccination")
+def delete_vaccination(request, id: int, query: NoQuery = NO_VALUE):
+    return remove(fetch(M.Vaccination, request, id), request, "records.Vaccination")

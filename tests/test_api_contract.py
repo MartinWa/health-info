@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.validators import MaxLengthValidator
 from django.db import OperationalError
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
@@ -50,7 +51,7 @@ def test_the_error_shape_is_a_published_component():
         "error",
     }
     error_body = schemas["ErrorBody"]
-    assert set(error_body["properties"]) == {"code", "message", "details"}
+    assert set(error_body["properties"]) == {"code", "message", "details", "allowed"}
     details = error_body["properties"]["details"]
     assert {option.get("type") for option in details["anyOf"]} == {"array", "null"}
 
@@ -432,17 +433,8 @@ def test_adherence_answers_a_day_series_beside_the_window_totals(api, course):
 
 
 REFERENCE_ROWS = {
-    "/api/v1/allergies": lambda user: M.Allergy._default_manager.create(
-        user=user, substance="penicillin"
-    ),
-    "/api/v1/medications": lambda user: M.Medication._default_manager.create(
-        user=user, substance="candesartan", schedule={"type": "daily"}, started=date(2026, 11, 2)
-    ),
     "/api/v1/labs": lambda user: M.Lab._default_manager.create(
         user=user, panel="lipids", analyte="ldl", value=3.1, collected_at=timezone.now()
-    ),
-    "/api/v1/vaccinations": lambda user: M.Vaccination._default_manager.create(
-        user=user, vaccine="influenza"
     ),
     "/api/v1/practitioners": lambda user: M.Practitioner._default_manager.create(
         user=user, name="dr-a"
@@ -471,3 +463,139 @@ def test_an_unknown_id_in_a_read_only_collection_is_404(collection, api):
     response = api.get(f"{collection}/999999")
     assert response.status_code == 404
     assert error_of(response)["details"] == ["id"]
+
+
+WRITE_BODIES = {
+    "GoalIn": M.Goal,
+    "GoalPatch": M.Goal,
+    "ProgramIn": M.Program,
+    "ProgramPatch": M.Program,
+    "EventIn": M.Event,
+    "EventPatch": M.Event,
+    "ConditionIn": M.Condition,
+    "ConditionPatch": M.Condition,
+    "InjuryIn": M.Injury,
+    "InjuryPatch": M.Injury,
+    "DoseIn": M.Dose,
+    "DosePatch": M.Dose,
+    "MeasurementIn": M.Measurement,
+    "MeasurementPatch": M.Measurement,
+    "SymptomIn": M.Symptom,
+    "SymptomPatch": M.Symptom,
+    "CheckinIn": M.Checkin,
+    "CheckinPatch": M.Checkin,
+    "NoteIn": M.Note,
+    "NotePatch": M.Note,
+    "AppointmentIn": M.Appointment,
+    "AppointmentPatch": M.Appointment,
+    "MemoryIn": M.MemoryEntry,
+    "MemoryPatch": M.MemoryEntry,
+    "AllergyIn": M.Allergy,
+    "AllergyPatch": M.Allergy,
+    "MedicationIn": M.Medication,
+    "MedicationPatch": M.Medication,
+    "VaccinationIn": M.Vaccination,
+    "VaccinationPatch": M.Vaccination,
+    "EnvironmentPatch": M.Environment,
+}
+
+
+def model_caps(model):
+    """Every cap the model enforces, from the column and from a length validator.
+
+    A closed vocabulary is published at `/vocabulary` and answers with the router's own
+    message, so its length is never the client's question.
+    """
+    caps = {}
+    for field in model._meta.fields:
+        if field.choices:
+            continue
+        limit = field.max_length
+        for validator in field.validators:
+            if isinstance(validator, MaxLengthValidator) and (
+                limit is None or validator.limit_value < limit
+            ):
+                limit = validator.limit_value
+        if limit:
+            caps[field.name] = limit
+    return caps
+
+
+def declared_cap(property_schema):
+    """The document puts a cap on the string itself, or on the string half of a nullable."""
+    if "maxLength" in property_schema:
+        return property_schema["maxLength"]
+    for option in property_schema.get("anyOf", ()):
+        if "maxLength" in option:
+            return option["maxLength"]
+    return None
+
+
+NOT_WRITABLE = {
+    (name, "reported_by") for name, model in WRITE_BODIES.items() if hasattr(model, "reported_by")
+} | {
+    ("MeasurementPatch", "metric"),
+    ("MeasurementPatch", "unit"),
+    ("MemoryPatch", "source_ref"),
+}
+
+
+def test_every_write_body_publishes_the_cap_its_model_enforces():
+    """A client must be able to reject an over-long field from the generated document.
+
+    Every capped column is the client's question, so this walks the model and demands the
+    cap in the body; a field no body accepts is named here instead of being skipped.
+    """
+    components = SCHEMA["components"]["schemas"]
+    missing = []
+    absent = set()
+    for name, model in WRITE_BODIES.items():
+        properties = components[name]["properties"]
+        for field, cap in model_caps(model).items():
+            if field not in properties:
+                absent.add((name, field))
+            elif declared_cap(properties[field]) != cap:
+                missing.append(f"{name}.{field} (model cap {cap})")
+    assert missing == []
+    assert absent == NOT_WRITABLE
+
+
+def test_the_statement_cap_is_the_one_the_document_publishes(api):
+    response = api.post(
+        "/api/v1/memory",
+        data=json.dumps(
+            {
+                "kind": "fact",
+                "subject": "sleep",
+                "statement": "x" * 281,
+                "observed_at": "2026-11-02T08:00:00Z",
+            }
+        ),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["statement"]
+    assert (
+        SCHEMA["components"]["schemas"]["MemoryIn"]["properties"]["statement"]["maxLength"] == 280
+    )
+
+
+def test_a_delete_documents_every_conflict_code_it_can_answer():
+    description = SCHEMA["paths"]["/api/v1/goals/{id}"]["delete"]["responses"][409]["description"]
+
+    assert set(A.DELETE_CONFLICTS) == {"has_corrections", "in_use", "undo_conflict"}
+    for code in A.DELETE_CONFLICTS:
+        assert code in description, code
+
+
+def test_an_operation_that_is_not_a_delete_documents_no_delete_code():
+    description = SCHEMA["paths"]["/api/v1/goals/{id}"]["get"]["responses"][409]["description"]
+
+    assert description == A.STATUS_CODES[409][1]
+
+
+def test_a_memory_create_says_kind_is_needed_only_without_a_correction():
+    kind = SCHEMA["components"]["schemas"]["MemoryIn"]["properties"]["kind"]
+
+    assert "corrects_id" in kind["description"]

@@ -1,6 +1,5 @@
 """Injuries: each row carries the movement patterns it limits, checked against the registry."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -8,7 +7,16 @@ from records import registries as R
 
 from ..contract import invalid_field
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
-from ..queries import audit, collection, commit, created, fetch, new_object, render
+from ..queries import (
+    apply_client_edit,
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    remove,
+    render,
+)
 from ..schemas import InjuryIn, InjuryItem, InjuryOut, InjuryPatch, Page
 
 SORT_KEYS = ("area", "created_at", "id", "since", "status", "updated_at")
@@ -34,9 +42,7 @@ def create_injury(request, payload: InjuryIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     data["limits"] = _limits(payload.limits)
     _check_limits(data["limits"])
-    obj = new_object(M.Injury, request, data, verification_status="unconfirmed")
-    commit(obj)
-    audit(request, "create", "records.Injury", obj.pk)
+    obj = create_and_audit(M.Injury, request, data, verification_status="unconfirmed")
     return created(request, render(InjuryOut, obj))
 
 
@@ -52,18 +58,16 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
     if data.get("limits") is not None:
         data["limits"] = _limits(payload.limits)
         _check_limits(data["limits"])
-    for field, value in data.items():
-        setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Injury", obj.pk)
+    changed = apply_client_edit(obj, data)
+    commit_and_audit(
+        request, obj, "update", "records.Injury", {"client": True} if changed else None
+    )
     return render(InjuryOut, obj)
 
 
 @router.delete("/injuries/{id}", response={204: None}, summary="Delete an injury")
 def delete_injury(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Injury, request, id).delete()
-    audit(request, "delete", "records.Injury", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Injury, request, id), request, "records.Injury")
 
 
 def _limits(limits):

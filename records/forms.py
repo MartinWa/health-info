@@ -7,9 +7,15 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from records import models as M
 from records import registries as R
+
+
+def _canonical_schedule(schedule):
+    """An empty list and a missing key are the same schedule; either can be stored."""
+    return {key: value for key, value in (schedule or {}).items() if value not in ([], None, "")}
 
 
 class LocalDateTimeField(forms.DateTimeField):
@@ -68,11 +74,23 @@ class SafeErrors:
 
     def add_error(self, field, error):
         super().add_error(field, _without_values(error))
+        self._drop_repeats()
         if field:
             self._forget(field)
         # _post_clean hands the whole error dict to add_error(None, …): its keys are the fields.
         for name in getattr(error, "error_dict", ()):
             self._forget(name)
+
+    def _drop_repeats(self):
+        """One answer is said once, even when a form check and the model's refuse the same thing."""
+        for items in self._errors.values():
+            seen = set()
+            kept = []
+            for item in items.as_data():
+                if str(item) not in seen:
+                    seen.add(str(item))
+                    kept.append(item)
+            items[:] = kept
 
     def _forget(self, field):
         """A refused value goes too: the widget reads this copy, so it renders empty.
@@ -114,6 +132,15 @@ class OwnerForm(SafeErrors, forms.ModelForm):
                 widget.attrs.setdefault("class", "checkbox")
         if "practitioner" in self.fields:
             self.fields["practitioner"].queryset = M.Practitioner.objects.filter(user=user)
+        prose = {
+            field.name
+            for field in self.instance._meta.concrete_fields
+            if field.get_internal_type() == "TextField"
+        }
+        for name in prose & self.fields.keys():
+            self.fields[name].strip = False
+        if "verification_status" in self.fields:
+            self.fields["verification_status"].required = False
         if "at" in self.fields and not self.is_bound and not self.instance.pk:
             self.initial["at"] = timezone.localtime().replace(second=0, microsecond=0)
         for name in ("start", "at"):
@@ -124,6 +151,15 @@ class OwnerForm(SafeErrors, forms.ModelForm):
                 self.initial.setdefault(name, timezone.localdate())
         if "onset_at" in self.fields and not self.is_bound and not self.instance.pk:
             self.initial["onset_at"] = timezone.localtime().replace(second=0, microsecond=0)
+
+    def clean_verification_status(self):
+        # Optional on the form, so Django skips the model's blank check; fall back to the
+        # row's own value rather than storing an empty string outside the vocabulary.
+        return (
+            self.cleaned_data["verification_status"]
+            or self.instance.verification_status
+            or "confirmed"
+        )
 
     def save(self, commit=True):
         instance = super().save(commit=False)
@@ -208,7 +244,9 @@ class GoalForm(OwnerForm):
             return []
         metric = self.cleaned_data["metric"]
         direction = self.cleaned_data["direction"]
-        others = M.Goal.objects.filter(user=self.user, metric=metric, status="active")
+        others = M.Goal.objects.filter(
+            user=self.user, metric=metric, status="active", valid_until__isnull=True
+        )
         if self.instance.pk:
             others = others.exclude(pk=self.instance.pk)
         warnings = []
@@ -330,7 +368,15 @@ class InjuryForm(OwnerForm):
 class AllergyForm(OwnerForm):
     class Meta:
         model = M.Allergy
-        fields = ["substance", "type", "reaction", "severity", "criticality", "note"]
+        fields = [
+            "substance",
+            "type",
+            "reaction",
+            "severity",
+            "criticality",
+            "note",
+            "verification_status",
+        ]
 
 
 class MedicationForm(OwnerForm):
@@ -365,6 +411,7 @@ class MedicationForm(OwnerForm):
             "indication",
             "practitioner",
             "purpose_note",
+            "verification_status",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -417,7 +464,7 @@ class MedicationForm(OwnerForm):
             code = exc.error_list[0].code if exc.error_list else ""
             self.add_error(code if code in self.fields else "schedule_type", exc.messages[0])
             return cleaned
-        previous_schedule = self.instance.schedule if self.instance.pk else {}
+        previous_schedule = _canonical_schedule(self.instance.schedule) if self.instance.pk else {}
         previous_strength = self.instance.strength if self.instance.pk else None
         # `schedule` is not a form field, so _post_clean leaves this value in place.
         self.instance.schedule = schedule
@@ -441,42 +488,93 @@ class MedicationForm(OwnerForm):
             else:
                 self.split_course = True
         if self.split_course:
-            stop = cleaned["change_date"] - timedelta(days=1)
+            stop = stopped
             new_started = cleaned["change_date"]
+            # The pre-change row keeps the start the owner posted, so the window validated
+            # against the new course and the one written to the old one are the same.
+            self.old_started = started
+            # _post_clean validates the instance, which still carries the pre-split start.
+            cleaned["started"] = new_started
         else:
             stop = stopped or self.instance.stopped
             new_started = started
-        for other in M.Medication.objects.filter(
-            user=self.user, substance__iexact=cleaned["substance"]
-        ).exclude(pk=self.instance.pk):
-            if M.dates_overlap(new_started, stop, other.started, other.stopped):
-                raise ValidationError(
-                    "Another course of this substance overlaps; close the current course the day "
-                    "before the new one starts."
-                )
+        if self._overlapping(
+            cleaned["substance"], new_started, stop, cleaned.get("verification_status")
+        ):
+            raise ValidationError(R.COURSE_OVERLAP)
         return cleaned
+
+    def _overlapping(self, substance, started, stopped, status, *, lock=False):
+        """The owner's other live courses of one substance that share a day with these dates.
+
+        `status` belongs to the row the window belongs to: an edit that splits writes two rows,
+        and each window is judged by its own substance and its own dismissal.
+        """
+        # A dismissed course schedules nothing, so it collides with nothing: the edit that
+        # puts it back in the queue must stay reachable. `Medication.clean` says the same.
+        if status == "refuted":
+            return []
+        return M.live_courses_overlapping(
+            self.user, substance, started, stopped, exclude_pk=self.instance.pk, lock=lock
+        )
 
     @transaction.atomic
     def save(self, commit=True):
-        if getattr(self, "split_course", False):
-            change_date = self.cleaned_data["change_date"]
+        status = self.cleaned_data.get("verification_status")
+        if not self.instance.pk:
             new = super().save(commit=False)
-            old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
-            old.stopped = change_date - timedelta(days=1)
-            old.save()
-            new.pk = None
-            new._state.adding = True
-            new.started = change_date
-            new.stopped = self.cleaned_data.get("stopped")
-            new.save()
-            return new
-        return super().save(commit=commit)
+            if self._overlapping(new.substance, new.started, new.stopped, status, lock=True):
+                raise ValidationError(R.COURSE_OVERLAP)
+            return super().save(commit=commit)
+        new = super().save(commit=False)
+        old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
+        if old.valid_until is not None:
+            raise ValidationError(
+                gettext("A correction replaced this course; edit its replacement.")
+            )
+        if not getattr(self, "split_course", False):
+            if self._overlapping(new.substance, new.started, new.stopped, status, lock=True):
+                raise ValidationError(R.COURSE_OVERLAP)
+            return super().save(commit=commit)
+        change_date = self.cleaned_data["change_date"]
+        stopped = self.cleaned_data.get("stopped")
+        if self._overlapping(new.substance, change_date, stopped, status, lock=True):
+            raise ValidationError(R.COURSE_OVERLAP)
+        before = (old.started, old.stopped)
+        old.started = getattr(self, "old_started", old.started)
+        old.stopped = change_date - timedelta(days=1)
+        # The row the split leaves behind may not widen into another course, but an overlap it
+        # already had is not this edit's question: only the courses the new window adds count.
+        widened = self._overlapping(
+            old.substance, old.started, old.stopped, old.verification_status, lock=True
+        )
+        if set(widened) - set(self._overlapping(old.substance, *before, old.verification_status)):
+            raise ValidationError(R.COURSE_OVERLAP)
+        old.save()
+        self.split_from = old.pk
+        new.pk = None
+        new._state.adding = True
+        new.corrects = None
+        new.source = M.Source.OWNER
+        new.reported_by = ""
+        new.started = change_date
+        new.stopped = stopped
+        new.save()
+        return new
 
 
 class VaccinationForm(OwnerForm):
     class Meta:
         model = M.Vaccination
-        fields = ["vaccine", "status", "dose_number", "lot", "at", "site"]
+        fields = [
+            "vaccine",
+            "status",
+            "dose_number",
+            "lot",
+            "at",
+            "site",
+            "verification_status",
+        ]
 
     @property
     def warnings(self):
@@ -804,7 +902,7 @@ class MemoryEditForm(MemoryForm):
 
 
 class MemoryCorrectionForm(MemoryForm):
-    """A new row that replaces the old claim; the server writes the supersede chain."""
+    """A new row that replaces the old claim; the server writes the correction chain."""
 
     class Meta(MemoryForm.Meta):
         fields = ["subject", "statement", "observed_at", "importance", "source_ref", "tags"]
@@ -812,7 +910,7 @@ class MemoryCorrectionForm(MemoryForm):
     def save(self, commit=True):
         old = M.MemoryEntry._default_manager.get(pk=self.instance.corrects_id, user_id=self.user.pk)
         self.instance = super().save(commit=False)
-        return M.supersede(old, self.instance)
+        return M.apply_correction(old, self.instance)
 
 
 TOKEN_NAME_TAKEN = "An active token already has this name."  # noqa: S105

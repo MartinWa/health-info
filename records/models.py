@@ -11,6 +11,7 @@ from django.core.validators import MaxLengthValidator
 from django.db import models, transaction
 from django.db.models import F, Q
 from django.utils import timezone
+from django.utils.translation import gettext_lazy
 
 from records import registries as R
 
@@ -42,6 +43,28 @@ class OwnedRecord(models.Model):
     @property
     def is_client_written(self):
         return self.source == Source.CLIENT
+
+
+class Correctable(OwnedRecord):
+    """A row a later row can replace: the pair is lineage, not a second status vocabulary."""
+
+    corrects = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    valid_until = models.DateTimeField(null=True, blank=True)
+
+    def delete(self, *args, **kwargs):
+        """Removing a correction undoes it: the row it replaced is current again."""
+        replaced = self.corrects
+        with transaction.atomic():
+            if replaced is not None and isinstance(self, Medication):
+                Dose._default_manager.filter(medication=self).update(medication=replaced)
+            deleted = super().delete(*args, **kwargs)
+            restore_replaced(replaced)
+        return deleted
+
+    class Meta(OwnedRecord.Meta):
+        abstract = True
 
 
 class Person(models.Model):
@@ -205,7 +228,7 @@ class Environment(models.Model):
         return "Environment"
 
 
-class Goal(OwnedRecord):
+class Goal(Correctable):
     metric = models.CharField(max_length=32)
     direction = models.CharField(max_length=8, choices=R.choices(R.GOAL_DIRECTION))
     target = models.DecimalField(max_digits=9, decimal_places=3)
@@ -233,7 +256,7 @@ class Goal(OwnedRecord):
         return f"{self.metric} {self.direction} {self.target}"
 
 
-class Program(OwnedRecord):
+class Program(Correctable):
     name = models.CharField(max_length=200)
     phase = models.CharField(max_length=100, blank=True)
     started = models.DateField(null=True, blank=True)
@@ -286,7 +309,7 @@ class Practitioner(OwnedRecord):
         return self.name
 
 
-class Condition(OwnedRecord):
+class Condition(Correctable):
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=32, blank=True)
     since = models.DateField(null=True, blank=True)
@@ -313,7 +336,7 @@ class Condition(OwnedRecord):
         return self.name
 
 
-class Injury(OwnedRecord):
+class Injury(Correctable):
     area = models.CharField(max_length=16, choices=R.choices(R.BODY_AREAS))
     side = models.CharField(max_length=6, choices=R.choices(R.BODY_SIDE), default="na")
     since = models.DateField(null=True, blank=True)
@@ -335,7 +358,7 @@ class Injury(OwnedRecord):
         return R.area_label(self.area, self.side)
 
 
-class Allergy(OwnedRecord):
+class Allergy(Correctable):
     substance = models.CharField(max_length=200)
     type = models.CharField(max_length=12, choices=R.choices(R.ALLERGY_TYPE), default="allergy")
     reaction = models.TextField(blank=True)
@@ -344,12 +367,15 @@ class Allergy(OwnedRecord):
         max_length=18, choices=R.choices(R.ALLERGY_CRITICALITY), blank=True
     )
     note = models.TextField(blank=True)
+    verification_status = models.CharField(
+        max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
+    )
 
     def __str__(self):
         return self.substance
 
 
-class Medication(OwnedRecord):
+class Medication(Correctable):
     kind = models.CharField(
         max_length=10, choices=R.choices(R.MEDICATION_KIND), default="medication"
     )
@@ -365,6 +391,9 @@ class Medication(OwnedRecord):
         Practitioner, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     purpose_note = models.TextField(blank=True)
+    verification_status = models.CharField(
+        max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
+    )
 
     class Meta(OwnedRecord.Meta):
         constraints = [
@@ -376,6 +405,18 @@ class Medication(OwnedRecord):
             )
         ]
 
+    def check_overlap(self):
+        """Refuse a live course that shares a day with another live course of its substance."""
+        # A dismissed course schedules nothing, so it collides with nothing: the edit that
+        # puts it back in the queue must stay reachable. `MedicationForm` asks the same
+        # question of the row each window belongs to.
+        if self.verification_status == "refuted":
+            return
+        if live_courses_overlapping(
+            self.user, self.substance, self.started, self.stopped, exclude_pk=self.pk
+        ):
+            raise ValidationError(R.COURSE_OVERLAP)
+
     def clean(self):
         if self.schedule:
             self.schedule = R.validate_schedule(self.schedule)
@@ -385,15 +426,7 @@ class Medication(OwnedRecord):
                 self.unit = R.canonical_unit(self.unit)
             except ValidationError as exc:
                 raise ValidationError({"unit": exc.messages[0]}) from exc
-        others = Medication.objects.filter(
-            user=self.user, substance__iexact=self.substance
-        ).exclude(pk=self.pk)
-        for other in others:
-            if courses_overlap(self, other):
-                raise ValidationError(
-                    "Another course of this substance overlaps; close the current course the day "
-                    "before the new one starts."
-                )
+        self.check_overlap()
 
     def __str__(self):
         return self.substance
@@ -403,7 +436,7 @@ class Medication(OwnedRecord):
         return self.stopped is None
 
 
-class Dose(OwnedRecord):
+class Dose(Correctable):
     medication = models.ForeignKey(Medication, on_delete=models.PROTECT, related_name="doses")
     status = models.CharField(max_length=8, choices=R.choices(R.DOSE_STATUS), default="taken")
     at = models.DateTimeField()
@@ -420,7 +453,7 @@ class Dose(OwnedRecord):
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "medication", "scheduled_for"],
-                condition=Q(scheduled_for__isnull=False),
+                condition=Q(scheduled_for__isnull=False, valid_until__isnull=True),
                 name="uniq_dose_per_slot",
             )
         ]
@@ -429,7 +462,7 @@ class Dose(OwnedRecord):
         return f"{self.medication} {self.status}"
 
 
-class Vaccination(OwnedRecord):
+class Vaccination(Correctable):
     vaccine = models.CharField(max_length=200)
     status = models.CharField(
         max_length=16, choices=R.choices(R.VACCINATION_STATUS), default="completed"
@@ -438,6 +471,9 @@ class Vaccination(OwnedRecord):
     lot = models.CharField(max_length=100, blank=True)
     at = models.DateField(null=True, blank=True)
     site = models.CharField(max_length=100, blank=True)
+    verification_status = models.CharField(
+        max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
+    )
 
     def __str__(self):
         return self.vaccine
@@ -477,7 +513,7 @@ class Lab(OwnedRecord):
         return f"{self.panel} {self.analyte}"
 
 
-class Measurement(OwnedRecord):
+class Measurement(Correctable):
     metric = models.CharField(max_length=32)
     value = models.DecimalField(max_digits=9, decimal_places=3, null=True, blank=True)
     unit = models.CharField(max_length=16, blank=True)
@@ -696,27 +732,78 @@ class MemoryEntry(OwnedRecord):
     def __str__(self):
         return self.statement
 
+    def delete(self, *args, **kwargs):
+        """Removing a correction restores the claim it superseded, wording and status alike."""
+        replaced = self.corrects
+        with transaction.atomic():
+            deleted = super().delete(*args, **kwargs)
+            restore_replaced(replaced)
+        return deleted
 
-def supersede(old, correction):
-    """One transaction: the correction replaces the claim and dates the old row out."""
+
+def apply_correction(old, correction):
+    """One transaction: the old row stops being current before the replacement is checked."""
+    model = type(old)
     with transaction.atomic():
         old = (
-            MemoryEntry._default_manager.filter(user_id=correction.user_id)
+            model._default_manager.filter(user_id=correction.user_id)
             .select_for_update()
             .get(pk=old.pk)
         )
-        if old.locked:
-            raise ValidationError("This entry is locked; unlock it before correcting it.")
-        if old.status != "active":
-            raise ValidationError("This claim is no longer active; correct its replacement.")
+        if old.valid_until is not None:
+            raise ValidationError("This row has already been corrected.")
+        if getattr(old, "verification_status", None) == "refuted":
+            raise ValidationError(
+                gettext_lazy("This row was dismissed; add a new one instead of correcting it.")
+            )
         correction.corrects = old
-        correction.kind = "correction"
-        correction.status = "active"
+        if isinstance(old, MemoryEntry):
+            if old.locked:
+                raise ValidationError("This entry is locked; unlock it before correcting it.")
+            if old.status != "active":
+                raise ValidationError("This claim is no longer active; correct its replacement.")
+            old.status = "superseded"
+            correction.kind = "correction"
+            correction.status = "active"
+            correction.save()
+            old.valid_until = correction.observed_at
+            old.save(update_fields=["status", "valid_until", "updated_at"])
+            return correction
+        old.valid_until = timezone.now()
+        old.save(update_fields=["valid_until", "updated_at"])
+        correction.full_clean()
         correction.save()
-        old.status = "superseded"
-        old.valid_until = correction.observed_at
-        old.save(update_fields=["status", "valid_until", "updated_at"])
+        if isinstance(old, Medication):
+            Dose._default_manager.filter(medication=old).update(medication=correction)
     return correction
+
+
+def current_rows(queryset):
+    """A dated-out row is a record's history, so no count, list or state reads it as current."""
+    if any(field.name == "valid_until" for field in queryset.model._meta.fields):
+        return queryset.filter(valid_until__isnull=True)
+    return queryset
+
+
+def live_rows(queryset):
+    """What the owner still asserts: neither replaced by a correction nor refuted in review."""
+    queryset = current_rows(queryset)
+    if any(field.name == "verification_status" for field in queryset.model._meta.fields):
+        return queryset.filter(verification_status__in=R.TAKEN_AS_TRUE)
+    return queryset
+
+
+def restore_replaced(replaced):
+    """Deleting a correction undoes it: the row it replaced is current again."""
+    if replaced is None or replaced.valid_until is None:
+        return
+    replaced.valid_until = None
+    fields = ["valid_until", "updated_at"]
+    if getattr(replaced, "status", None) == "superseded":
+        replaced.status = "active"
+        fields.append("status")
+    replaced.full_clean()
+    replaced.save(update_fields=fields)
 
 
 class Appointment(OwnedRecord):
@@ -748,9 +835,17 @@ def dates_overlap(first_start, first_stop, second_start, second_stop):
     ) <= (first_stop or date.max)
 
 
-def courses_overlap(first, second):
-    """Two courses of one substance must not share a day."""
-    return dates_overlap(first.started, first.stopped, second.started, second.stopped)
+def live_courses_overlapping(user, substance, started, stopped, *, exclude_pk=None, lock=False):
+    """The owner's other live courses of one substance that share a day with these dates."""
+    rows = Medication.objects.filter(
+        user=user,
+        substance__iexact=substance,
+        valid_until__isnull=True,
+        verification_status__in=R.TAKEN_AS_TRUE,
+    ).exclude(pk=exclude_pk)
+    if lock:
+        rows = rows.select_for_update()
+    return [row for row in rows if dates_overlap(started, stopped, row.started, row.stopped)]
 
 
 DOMAIN_MODELS = {
@@ -774,11 +869,18 @@ DOMAIN_MODELS = {
 
 
 def domain_state(user, domain):
-    """present iff a row exists; none only when set explicitly; else unknown."""
+    """Rows mean present; an explicit none stands until a newer row answers it."""
     model = DOMAIN_MODELS.get(domain)
-    if model is not None and model._default_manager.filter(user=user).exists():
+    explicit = DomainState.objects.filter(user=user, domain=domain).first()
+    if explicit is not None and explicit.state == "none":
+        answered = (
+            model is not None
+            and live_rows(model._default_manager.filter(user=user))
+            .filter(created_at__gt=explicit.updated_at)
+            .exists()
+        )
+        if not answered:
+            return "none"
+    if model is not None and live_rows(model._default_manager.filter(user=user)).exists():
         return "present"
-    explicit = (
-        DomainState.objects.filter(user=user, domain=domain).values_list("state", flat=True).first()
-    )
-    return explicit if explicit == "none" else "unknown"
+    return "unknown"

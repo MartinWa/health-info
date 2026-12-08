@@ -2,7 +2,7 @@
 
 The API is versioned and owner-scoped, served at `/api/v1/`. It exposes the rows the pages
 read: the person and the environment, the dashboard summary, the metric and enum vocabularies,
-twelve writable collections with item routes, five read-only collections with a list and an
+fifteen writable collections with item routes, two read-only collections with a list and an
 item route, and the two derived dose views. Every response carries a contract envelope, every
 query is scoped to the token's owner, and an error names the parameter at fault rather than
 repeating what was sent. The generated reference is at `GET /api/v1/docs` and its OpenAPI
@@ -77,10 +77,11 @@ parameter, so paging never loses a filter or a sort:
 
 ## Errors
 
-Errors are the envelope plus an `error` object with `code`, `message` and `details`. `details`
-is `null` when there is nothing more to say, and a list of the offending **parameter names**
-when there is — never the payload it refused, and, apart from the two exceptions below, never a
-value:
+Errors are the envelope plus an `error` object with `code`, `message`, `details` and
+`allowed`. `details` is `null` when there is nothing more to say, and a list of the offending
+**parameter names** when there is — never the payload it refused, and, apart from the two
+exceptions below, never a value. `allowed` is `null` except where the answer is a closed set:
+the state route names the domains that accept a state, or the states it takes.
 
 ```json
 {
@@ -90,7 +91,8 @@ value:
   "error": {
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
-    "details": ["foo"]
+    "details": ["foo"],
+    "allowed": null
   }
 }
 ```
@@ -102,7 +104,7 @@ value:
 | 403 | `permission_denied` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed`; the `Allow` header still says which verbs exist |
-| 409 | `conflict` |
+| 409 | `conflict`; a delete answers `has_corrections`, `in_use` or `undo_conflict` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `validation_error` |
@@ -112,15 +114,28 @@ value:
 The code for a status comes from one `STATUS_CODES` table, so the schema, the handlers and
 this page cannot disagree about the statuses. Three routes narrow it with a code of their own,
 because the client has to act differently: `unit_mismatch` and `locked` are `422`s from the
-measurement and memory routes, and `has_corrections` is the `409` a refused memory delete
-answers. `500` is what an unexpected failure returns, with the traceback in the server log and
-not in the body. `503` is a database locked by another writer; the request may be retried.
+measurement, memory and state routes (`invalid_state` is a `422` from `PUT /state/{domain}`),
+and a delete answers one of three `409`s: `has_corrections` when a correction replaces the row,
+`in_use` when a row of another collection still names it, such as a dose logged against a
+course, and `undo_conflict` when deleting the correction would undo it into a clash. All three
+are in `DELETE_CONFLICTS`, and the generated document names them in its `409` response, so a
+client reading the schema alone sees them too. `500` is
+what an unexpected failure returns, with the traceback in the server log and not in the body.
+`503` is a database locked by another writer; the request may be retried.
 
-One message is not a parameter name but a count: a text field over its own cap answers with
-Django's own validator text, `Ensure this value has at most <cap> characters (it has N).`, where
-`N` is the length that arrived. The note body caps at 5000; a memory statement at 280. The
-refused sort key is the other value that comes back, in `Unsupported sort key: <key>.` Nothing
-else in an error body is taken from the request or from a row.
+A single-line field is stored without its surrounding spaces, and a field of nothing but
+spaces is stored empty, which a required one refuses. A long text field keeps the whitespace
+it was sent with, so indentation in a note body survives the round trip.
+
+A text field over its cap is refused before the model's own checks run, so it answers the one
+message every invalid body gets, `Some fields are invalid.`, with `details` naming the field.
+Every such cap is in the generated document as `maxLength`, which is what lets a client reject
+an over-long field without a round trip: the note body at 5000, a memory statement at 280, and
+each field of a write body at its own column's size. A closed vocabulary is not published as a
+length — `/vocabulary` lists its members — and a bad member answers with the router's own
+message, such as `Unknown value.` The refused sort key is the other value that comes back, in
+`Unsupported sort key: <key>.` Nothing else in an error body is taken from the request or from
+a row.
 
 Nothing outside JSON escapes `/api/v1`. A Django page raised under the prefix — an unmatched
 route, a rejected verb, a permission check, an unexpected server error — is converted into
@@ -137,6 +152,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/vocabulary` | none | every enum, unit, metric context and check-in anchor a write body accepts; not a paged collection |
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
+| `PUT /api/v1/state/{domain}` | body: `state` | the owner's answer that a domain was never asked (`unknown`) or has none (`none`); `present` is derived and cannot be written |
 | `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `missing` and memory |
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
@@ -146,16 +162,91 @@ Twelve further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
 `doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`.
 
-Five collections are **read-only** in the API and writable only in the UI: `allergies`,
-`medications`, `labs`, `vaccinations`, `practitioners`. They answer `GET` on the collection and
-`GET` on `/{id}`, and nothing else: no `POST`, no `PATCH`, no `DELETE`.
+### Correction
+
+A wrong row is corrected, never edited: `POST` the shape again with `corrects_id` set to the
+row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measurements`,
+`allergies`, `medications`, `vaccinations` and `memory` accept the field. The new row is
+stored and the old one keeps its values and gains a `valid_until`: it leaves every collection
+and every total, and `GET /{id}` still answers for it, so the history stays readable without
+being counted. A refuted row is read as not true: a course whose `verification_status` is
+`refuted` stops filling dose slots and leaves the regimen counts, while `suspected` and
+`unconfirmed` still schedule until the owner settles them. The same holds outside courses: a
+refuted allergy, condition, injury or vaccination leaves its domain's count, and a domain whose
+only rows are refuted stops answering `present`, so it is `unknown` until the owner answers it.
+A refuted row is not corrected either: a `POST` whose `corrects_id` names it is a `422`, because
+the replacement would date out the dismissal; add a new row instead.
+`summary.constraints` still lists the row with its `verification_status`, because a reader who
+would act on a refuted allergy had better be able to see that the owner dismissed it. The as-needed picker on the
+log-a-dose page reads the same rule, `POST /doses` naming a refuted course is a `422`, and a
+refuted course does not block a new course of the same substance. A `PATCH` on a dated-out
+row is a `422`, the same as a second correction of it:
+history is read, not rewritten, on the API and in the UI, which offers no edit link for a
+corrected row. A `POST /doses` naming a dated-out course is the same `422`, because the
+correction took the doses that course had: the replacement is the course to log against. A third correction names the second row, not the first. An id that belongs to
+another account is a `404` naming `corrects_id`. Deleting the row a correction created undoes
+the correction: the row it replaced is current again, with `valid_until` back to `null`. The
+undo is refused with `409 undo_conflict` when a later record now answers what it would restore,
+such as a dose logged again in the slot or a course of the same substance that would overlap.
+
+A correction is cleaned like the row it replaces: the same padding rules apply, so a correction
+whose name is nothing but spaces answers the same `422` a create does. A memory correction
+carries no kind of its own and no due date: it is `correction`, whatever the body says, so `kind`
+is optional in the body and is ignored; a body that sends `due_at` with `corrects_id` is a `422`
+naming the field. A body that creates a memory row does need a `kind`, and one that omits it is a
+`422` naming it.
+
+Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
+current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
+`practitioners` carry neither key, because nothing replaces them. `valid_until` is what
+"current" means: a corrected row is counted in no total, no goal list, no trend and no `/health`
+count, and no adherence figure unless that course's own id is the one asked for, which answers
+the slots that course expected and none of the doses the correction moved onto its replacement —
+ask the replacement for those. That is why correcting a goal cannot fire the opposite-direction
+warning against the row it replaced. Two refusals are deliberate: a `blood_pressure` panel is
+not corrected through `measurements`, because its components are rows of their own, and deleting
+a row that a correction names is the `409` above. A correction carries no audit kind of its own
+— it is a create, and the pairing is visible in the two rows.
+
+Two collections are **read-only** in the API and writable only in the UI: `labs` and
+`practitioners`. They answer `GET` on the collection and `GET` on `/{id}`, and nothing else: no
+`POST`, no `PATCH`, no `DELETE`. A result comes from a report, and a practitioner is not
+something to invent.
+
+`allergies`, `medications` and `vaccinations` are written like the rest, and carry a
+`verification_status` no client can set: every row a token writes *or edits* lands `unconfirmed`, so
+a `PATCH` cannot preserve a confirmation it did not earn, and only the owner confirms it, in
+`/memory/review`. An edit that sends back the value the row already holds changes nothing, and
+leaves the confirmation where it was. The one mark an edit leaves alone is a dismissal: a row the
+owner set to `refuted` stays `refuted` through any number of client edits, so a typo fix cannot
+bring back a course the owner took off the checklist. That dismissal is not lost either: the queue
+lists the row again, marked as edited, so the owner answers the new wording rather than the old; the
+owner saving that row's own edit form answers it and clears that mark. The queue lists every
+unconfirmed row of that kind, whether a token created it or rewrote it, and
+`summary.constraints.allergies` shows the state per row, so a reader sees an unconfirmed allergy
+rather than a bare substance. `labs` and `practitioners` have no `verification_status` at all.
 
 Some fields exist only in a response, because they are derived: `person.age_years`,
 `environment.state` (the same `unknown`, `none` or `present` the dashboard shows),
-`summary.missing` (the domains still marked `unknown`, so a domain explicitly set to `none` is
-not in it), and `measurement.components`, which is
+`summary.missing` (the domains that accept an answer and are still marked `unknown`, so a
+domain explicitly set to `none` is not in it), and `measurement.components`, which is
 re-ordered into registry order rather than the order it was written in. `health.counts` has
 one key per domain plus `doses`, which is a row about a course rather than a domain.
+
+A domain's state has three values. `present` means it has at least one row the owner has not
+dismissed: a row whose `verification_status` is `refuted` is not on file, so a domain that was
+never answered and whose every row is refuted answers `unknown` and is asked again in
+`summary.missing`, while `GET /{collection}` still lists the refuted row with its flag. `none`
+and `unknown` are the owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown`
+says the question was never put, and is also what a domain that was never answered answers
+while every row it holds is refuted; `none` says it was and the answer is "no current ones",
+and it outlives a refuted row of its own. A row older than the answer does not erase it — that
+is how "no current injuries" survives a 2023 injury that stays readable in `/injuries`. A live
+row written *after* the answer takes the domain back to `present`, so a state can never hide data
+recorded later; one written after it and then dismissed does not. `identity` and `environment`
+are singletons the UI edits in place, and no page
+offers the programme a control, so all three are refused with `invalid_state`. The answer is
+audited as `domain_state` with the domain and the state, and no value.
 
 ### The metric vocabulary
 
@@ -186,7 +277,9 @@ straight out of `records/registries.py`, so nothing is copied by hand:
 - `enums` maps a list name to its codes: `CONDITION_STATUS`, `MEMORY_KIND`, `ROUTES`,
   `EQUIPMENT`, `STRENGTH_UNITS` and the rest. A body field of that kind takes one of the listed
   strings. `DOMAINS` and `CHECKIN_FIELDS` are there too: they name the domains and the check-in
-  scales rather than the values of a single field.
+  scales rather than the values of a single field. Two lists are response-only — `SOURCE` and
+  `VERIFICATION_STATUS` are what a row carries, and no write body accepts either, because a
+  client cannot claim to be the owner and cannot confirm its own row.
 - `units` carries `display` and `aliases`: the printed form of each unit and the spellings the
   write endpoints fold onto the canonical one.
 - `context` carries the metric contexts — `posture`, `side` and `fasted`. `fasted` is a JSON
@@ -259,9 +352,9 @@ These routes narrow to a window, and only these: `events` and `expected-doses` b
 inclusive and the window is the account's local day boundaries, so a request without `start`
 never pages through a whole lifetime.
 
-The rest take no window at all: `goals`, `programs`, `conditions`, `injuries` and the five
-read-only collections answer a `422` for `start` or `end` rather than quietly ignoring half a
-question. Where a collection has a date but is not windowed, the date is a column you can sort
+The rest take no window at all: `goals`, `programs`, `conditions`, `injuries`, the
+transcribed collections and the two read-only ones answer a `422` for `start` or `end` rather
+than quietly ignoring half a question. Where a collection has a date but is not windowed, the date is a column you can sort
 by.
 
 `end` before `start` is a `422` naming `end`, and a span that reaches 1830 days is the same
@@ -303,8 +396,9 @@ plus `warnings`:
 - `warnings` is a list of human-readable notes: an outlier value that was stored anyway, a goal
   whose metric is recorded elsewhere, a second active goal pointing the other way. A warning is
   never an error; a value outside the hard range is a `422` instead.
-- `conditions` and `injuries` land with `verification_status: "unconfirmed"`. Verification is a
-  UI act, so sending the field is an unknown field, and a `422`.
+- `conditions`, `injuries`, `allergies`, `medications` and `vaccinations` land with
+  `verification_status: "unconfirmed"`. Verification is a UI act, so sending the field is an
+  unknown field, and a `422`.
 - `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
   and every other field are yours to write, while a body that sends `status` is a `422`.
 - Timestamps in a body must carry a time zone. A naive `at` is a `422` naming it, wherever the
@@ -322,10 +416,10 @@ plus `warnings`:
   logs a new row. The UI's quick dose is not held to this rule: it can still log a slotless dose
   of a scheduled course, so such a row only ever comes from the UI.
 - `memory` rows can be pinned and locked. A locked row refuses `PATCH` and `DELETE`, and refuses
-  to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. Deleting a
-  claim that a later entry corrects is a `409`
-  with `error.code: "has_corrections"`. A correction supersedes the claim it corrects and both
-  stay readable. A `follow_up` memory without a `due_at` is a `422`, and `PATCH` accepts the
+  to be corrected with `corrects_id`, each with a `422` and `error.code: "locked"`. A correction
+  also moves the old claim's `status` to `superseded`, which no other collection does: the
+  `valid_until` pair is the authority everywhere, and memory keeps its status for the UI's
+  review queue. A `follow_up` memory without a `due_at` is a `422`, and `PATCH` accepts the
   wording, the subject, the tags, the pin and the follow-up date — a changed claim is a
   correction, not an edit.
 

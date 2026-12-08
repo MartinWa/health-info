@@ -1,20 +1,20 @@
 """Conditions: client rows land unconfirmed, and verification stays a UI-only act."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
 
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
 from ..queries import (
+    apply_client_edit,
     apply_practitioner,
-    audit,
     collection,
-    commit,
+    commit_and_audit,
+    create_and_audit,
     created,
     fetch,
-    new_object,
     practitioner_for,
+    remove,
     render,
 )
 from ..schemas import ConditionIn, ConditionItem, ConditionOut, ConditionPatch, Page
@@ -41,10 +41,13 @@ def list_conditions(
 def create_condition(request, payload: ConditionIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
-    obj = new_object(M.Condition, request, data, verification_status="unconfirmed")
-    obj.practitioner = practitioner
-    commit(obj)
-    audit(request, "create", "records.Condition", obj.pk)
+    obj = create_and_audit(
+        M.Condition,
+        request,
+        data,
+        verification_status="unconfirmed",
+        practitioner=practitioner,
+    )
     return created(request, render(ConditionOut, obj))
 
 
@@ -57,16 +60,14 @@ def get_condition(request, id: int, query: NoQuery = NO_VALUE):
 def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Condition, request, id)
     data = payload.model_dump(exclude_unset=True)
-    apply_practitioner(request, obj, data)
-    for field, value in data.items():
-        setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Condition", obj.pk)
+    moved = apply_practitioner(request, obj, data)
+    changed = apply_client_edit(obj, data) or moved
+    commit_and_audit(
+        request, obj, "update", "records.Condition", {"client": True} if changed else None
+    )
     return render(ConditionOut, obj)
 
 
 @router.delete("/conditions/{id}", response={204: None}, summary="Delete a condition")
 def delete_condition(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Condition, request, id).delete()
-    audit(request, "delete", "records.Condition", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Condition, request, id), request, "records.Condition")

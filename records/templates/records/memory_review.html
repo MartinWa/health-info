@@ -13,7 +13,7 @@
       <div class="card-head">
         <div>
           <span class="card-eyebrow">{% translate "Client writes" %}</span>
-          <h2 id="unconfirmed-heading">{% translate "Injuries and conditions" %}</h2>
+          <h2 id="unconfirmed-heading">{% translate "Unconfirmed client writes" %}</h2>
         </div>
       </div>
       {% if rows %}
@@ -22,6 +22,7 @@
             <li>
               <a href="{{ row.url }}">{{ row.text }}</a>
               <span class="badge">{{ row.reported_by }}</span>
+              {% if row.note %}<span class="badge">{{ row.note }}</span>{% endif %}
               <form method="post" class="inline">
                 {% csrf_token %}
                 <input type="hidden" name="kind" value="{{ row.kind }}">

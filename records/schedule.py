@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 
+from records import registries as R
 from records.models import Dose, Medication, Person
 
 
@@ -86,11 +87,13 @@ def expected_doses(course, start, end):
 
 
 def expected_doses_for_user(user, start, end, medication=None):
-    courses = Medication._default_manager.filter(user=user, started__lte=end).filter(
-        Q(stopped__isnull=True) | Q(stopped__gte=start)
-    )
+    courses = Medication._default_manager.filter(
+        user=user, started__lte=end, verification_status__in=R.TAKEN_AS_TRUE
+    ).filter(Q(stopped__isnull=True) | Q(stopped__gte=start))
     if medication is not None:
         courses = courses.filter(pk=medication.pk)
+    else:
+        courses = courses.filter(valid_until__isnull=True)
     slots = []
     for course in courses:
         slots.extend(expected_doses(course, start, end))
@@ -107,7 +110,10 @@ def planned_slots(user, start, end):
     events = {
         (event.medication_id, event.scheduled_for.astimezone(UTC)): event.status
         for event in Dose._default_manager.filter(
-            user=user, scheduled_for__gte=first, scheduled_for__lt=after_last
+            user=user,
+            scheduled_for__gte=first,
+            scheduled_for__lt=after_last,
+            valid_until__isnull=True,
         )
     }
     rows = []
@@ -156,7 +162,13 @@ def adherence_by_day(user, start, end, medication=None):
     expected_by_day = Counter(slot["date"] for slot in slots)
     first, _ = local_day_bounds(start, zone)
     _, after_last = local_day_bounds(end, zone)
-    events = Dose._default_manager.filter(user=user, at__gte=first, at__lt=after_last)
+    events = Dose._default_manager.filter(
+        user=user,
+        at__gte=first,
+        at__lt=after_last,
+        valid_until__isnull=True,
+        medication__verification_status__in=R.TAKEN_AS_TRUE,
+    )
     if medication is not None:
         events = events.filter(medication=medication)
     taken_by_day = Counter()

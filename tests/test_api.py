@@ -920,3 +920,109 @@ def test_a_redirect_inside_the_api_is_answered_in_the_envelope():
 
     assert response.status_code == 404
     assert json.loads(response.content)["error"]["code"] == "not_found"
+
+
+def test_a_long_text_field_keeps_the_whitespace_it_was_sent_with(user, api):
+    text = "    indented line\nsecond"
+    response = post(api, "/api/v1/notes", {"body": text})
+
+    assert response.status_code == 201
+    assert body(response)["body"] == text
+
+
+def test_a_unit_that_is_not_a_string_answers_422_not_500(user, api):
+    created = post(api, "/api/v1/medications", {"substance": "Ramipril", "unit": "mg"})
+    assert created.status_code == 201, body(created)
+    for unit in (5, ["mg"], {"a": 1}, True):
+        response = post(api, "/api/v1/medications", {"substance": "Ramipril", "unit": unit})
+        assert response.status_code == 422, (unit, response.status_code)
+        assert body(response)["error"]["details"] == ["unit"], unit
+        patched = patch(api, f"/api/v1/medications/{body(created)['id']}", {"unit": unit})
+        assert patched.status_code == 422, (unit, patched.status_code)
+        assert body(patched)["error"]["details"] == ["unit"], unit
+
+
+def test_a_correction_is_normalised_like_a_create(user, api):
+    original = post(api, "/api/v1/allergies", {"substance": "Pollen"})
+    assert original.status_code == 201, body(original)
+
+    response = post(
+        api, "/api/v1/allergies", {"substance": "   ", "corrects_id": body(original)["id"]}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["substance"]
+    assert M.Allergy._default_manager.get(pk=body(original)["id"]).valid_until is None
+
+
+def test_a_memory_correction_is_normalised_like_a_create(user, api):
+    original = post(
+        api,
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "No nuts",
+            "observed_at": "2026-11-02T08:00:00Z",
+        },
+    )
+    assert original.status_code == 201, body(original)
+
+    response = post(
+        api,
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "   ",
+            "observed_at": "2026-11-03T08:00:00Z",
+            "corrects_id": body(original)["id"],
+        },
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["statement"]
+
+
+def test_a_memory_correction_carries_no_due_date_of_its_own(user, api):
+    original = post(
+        api,
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "No nuts",
+            "observed_at": "2026-11-02T08:00:00Z",
+        },
+    )
+    assert original.status_code == 201, body(original)
+
+    dated = post(
+        api,
+        "/api/v1/memory",
+        {
+            "kind": "follow_up",
+            "subject": "diet",
+            "statement": "No nuts at all",
+            "observed_at": "2026-11-03T08:00:00Z",
+            "due_at": "2026-12-01T09:00:00Z",
+            "corrects_id": body(original)["id"],
+        },
+    )
+    assert dated.status_code == 422
+    assert body(dated)["error"]["details"] == ["due_at"]
+
+    plain = post(
+        api,
+        "/api/v1/memory",
+        {
+            "kind": "follow_up",
+            "subject": "diet",
+            "statement": "No nuts at all",
+            "observed_at": "2026-11-03T08:00:00Z",
+            "corrects_id": body(original)["id"],
+        },
+    )
+    assert plain.status_code == 201, body(plain)
+    row = M.MemoryEntry._default_manager.get(pk=body(plain)["id"])
+    assert (row.kind, row.due_at) == ("correction", None)

@@ -43,8 +43,12 @@ A strip at the top appears when a client has written rows that still need a look
 to [reviewing client writes](#reviewing-client-writes).
 
 Each domain line carries a small control with two answers: `unknown` (nobody has said) and
-`none` (it was checked, there is nothing). A domain that holds a row is `present`, derived
-from the row itself and not stored, so the control only ever records those two answers.
+`none` (it was checked, there is nothing). `present` is derived, never stored: a domain holding
+a current row the owner has not dismissed is recorded. The two answers are the owner's own, and
+they outlive rows older than the answer, so "no current injuries" survives a 2023 injury that
+stays readable; a row saved afterwards takes the domain back to `present`. While the domain
+answers itself the "not asked yet" answer is not offered, because the rows already answer it;
+after you answer `none` it is, so that you can take the answer back.
 
 ## Logging something
 
@@ -86,6 +90,12 @@ Two rules show up on all of them. A row that belongs to another account is a `40
 orphan something is refused with a message and the row survives: a course that still has
 doses, or a claim a later entry corrects, stays until what points at it is dealt with first.
 
+A row a later row replaced wears a **Corrected** badge in its list, and its own page adds the
+moment it stopped being current under **Valid until**. It keeps its values and stays readable;
+it just stops being counted anywhere, since only the current row is the record. It has no
+**Edit** link, because a row that was replaced is history. Deleting the row that replaced it
+undoes the correction: the older row is current again.
+
 ## The context pages
 
 `/context/person` is the account itself: name, birth date and how precise it is, sex at
@@ -112,9 +122,10 @@ A course carries the schedule builder, not a list of doses. Five shapes:
 | `prn` | as needed | `max_per_day` |
 
 Each course also has the times of day a dose is expected; a course with none gets noon.
-Everything else is derived: `/regimen` lists every course with its schedule in words and how
-many doses it has, and the dashboard checklist and the adherence heatmap come from the same
-function, so the pages and `/api/v1/expected-doses` cannot disagree.
+Everything else is derived: `/regimen` lists every course the owner has not dismissed with its
+schedule in words and how many doses it has, and the dashboard checklist and the adherence
+heatmap come from the same function, so the pages and `/api/v1/expected-doses` cannot disagree.
+A refuted course keeps its page on `/medications`, which is where a wrong dismissal is undone.
 
 Changing the strength or the schedule of a course that is already running asks for the date
 of the change and forks the course in two: the old one stops the day before, both keep their
@@ -158,15 +169,29 @@ Two actions look similar and are not:
 
 Deleting a claim that a later entry corrects is refused: the page says a newer entry corrects
 it, and the API answers `409` with `error.code: "has_corrections"`. Deal with the correction
-first.
+first: deleting the correction brings the claim back, active and current again, which is how a
+correction made by mistake is undone.
 
 ### Reviewing client writes
 
-Rows a token wrote arrive `unconfirmed`. `/memory/review` lists the ones that need a person:
-unconfirmed injuries and conditions written by a client, each with confirm and dismiss.
-Dismissing marks the row refuted and keeps it. Under that, the newest few rows of the other
-kinds are listed read-only, so a glance is enough to notice something odd without turning the
-page into a queue.
+Rows a token wrote arrive `unconfirmed`, and so does a row a token edited: a confirmation the owner
+gave does not survive a rewrite it did not see. A rewrite is a change: a write that sends back the
+values the row already holds, padding and all, leaves the row where it was. A dismissal does survive
+an edit, so fixing a typo on a refuted row leaves it refuted. The edit is not silent either: an
+edited dismissal comes back to that list marked as edited after the dismissal, so the owner sees the
+new wording beside the answer they gave the old one. Saving that row's own edit form records the
+answer again, so the mark clears once the owner has looked at it. `/memory/review` lists the ones
+that need a person — unconfirmed allergies, conditions, injuries, courses and vaccinations, whether
+a client created them or changed them — each with confirm and dismiss. Dismissing marks the row
+refuted and keeps it. The `Verified` field on any of those five edit forms sets the same value, so a
+wrong dismissal is undone by editing the row back to `confirmed`; confirming in the queue runs the
+row's own validation, so a course that would then overlap another course of the same substance stays
+dismissed and says why. A refuted course stops filling checklist slots and comes off the as-needed
+picker on the log-a-dose page, and its logged doses leave `/health` and the dashboard's recent
+activity; a refuted row of any of the five leaves its domain's count, and a domain that was never
+answered whose every row is refuted is asked again. Under that, the newest few rows of the other
+kinds are listed read-only, so a glance is enough to notice something odd without turning the page
+into a queue.
 
 ### Promoting a symptom
 

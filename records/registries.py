@@ -11,8 +11,14 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
+from django.utils.translation import gettext_lazy
 
 REGISTRY_VERSION = 1
+
+COURSE_OVERLAP = gettext_lazy(
+    "Another course of this substance overlaps; close the current course the day before the new "
+    "one starts."
+)
 
 # Codes whose Django message interpolates the refused value; the API and the UI swap in the
 # text instead, so a value never comes back in an error.
@@ -50,6 +56,7 @@ GOAL_DIRECTION = ("decrease", "increase", "maintain")
 GOAL_STATUS = ("active", "achieved", "abandoned", "paused")
 CONDITION_STATUS = ("active", "managed", "resolved", "in_remission")
 VERIFICATION_STATUS = ("unconfirmed", "suspected", "confirmed", "refuted")
+TAKEN_AS_TRUE = frozenset(code for code in VERIFICATION_STATUS if code != "refuted")
 SEVERITY = ("mild", "moderate", "severe")
 INJURY_STATUS = ("active", "recovering", "resolved")
 LIMIT_KIND = ("avoid", "caution")
@@ -97,6 +104,10 @@ DOMAINS = (
     "notes",
     "memory",
 )
+
+# identity and environment are singletons the UI edits in place, and no page offers the
+# programme a control, so none of the three can be answered with "none".
+NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment", "program"}
 
 ROUTES = (
     "oral",

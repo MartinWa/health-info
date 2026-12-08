@@ -2,7 +2,7 @@
 
 from django.urls import reverse
 
-from tools.compile_translations import catalogue_paths, catalogue_problems
+from tools.compile_translations import catalogue_paths, catalogue_problems, parse
 
 
 def test_the_cookie_switches_the_page_and_its_language_attribute(client):
@@ -55,3 +55,23 @@ def test_the_catalogue_is_complete_and_has_no_placeholders_of_its_own():
 
     assert sources, "the Swedish catalogue is the point of the language switcher"
     assert {problem for source in sources for problem in catalogue_problems(source)} == set()
+
+
+def test_an_entry_missing_its_blank_line_does_not_swallow_the_next_one(tmp_path):
+    source = tmp_path / "django.po"
+    source.write_text('msgid "one"\nmsgstr "ett"\nmsgid "two"\nmsgstr "två"\n', encoding="utf-8")
+
+    entries, _ = parse(source)
+
+    assert [entry.msgid for entry in entries] == ["one", "two"]
+
+
+def test_a_fuzzy_mark_without_its_blank_line_stays_on_the_entry_it_marks(tmp_path):
+    source = tmp_path / "django.po"
+    source.write_text(
+        'msgid "one"\nmsgstr "ett"\n#, fuzzy\nmsgid "two"\nmsgstr "två"\n', encoding="utf-8"
+    )
+
+    entries, _ = parse(source)
+
+    assert [(entry.msgid, entry.fuzzy) for entry in entries] == [("one", False), ("two", True)]

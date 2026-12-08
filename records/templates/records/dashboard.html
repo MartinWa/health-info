@@ -33,7 +33,7 @@
           <li><a href="{% url 'records:memory_detail' entry.pk %}">{{ entry.statement }}</a> <span class="hint">· {% translate "due" %} <time datetime="{{ entry.due_at|date:'c' }}">{{ entry.due_at|isodate:"day" }}</time></span></li>
         {% endfor %}
         {% for row in review_rows %}
-          <li><a href="{{ row.url }}">{{ row.text }}</a> <span class="hint">· {% translate "client-written, unconfirmed" %}</span></li>
+          <li><a href="{{ row.url }}">{{ row.text }}</a> <span class="hint">· {% if row.note %}{{ row.note }}{% else %}{% translate "client-written, unconfirmed" %}{% endif %}</span></li>
         {% endfor %}
       </ul>
       <div class="actions">

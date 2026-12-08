@@ -1,6 +1,5 @@
 """Appointments: client rows are planned, and the status is the practitioner's to set."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
@@ -18,13 +17,13 @@ from ..params import (
 )
 from ..queries import (
     apply_practitioner,
-    audit,
     collection,
-    commit,
+    commit_and_audit,
     created,
     fetch,
     new_object,
     practitioner_for,
+    remove,
     render,
 )
 from ..schemas import AppointmentIn, AppointmentItem, AppointmentOut, AppointmentPatch, Page
@@ -64,8 +63,7 @@ def create_appointment(request, payload: AppointmentIn, query: NoQuery = NO_VALU
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = new_object(M.Appointment, request, data, status="planned")
     obj.practitioner = practitioner
-    commit(obj)
-    audit(request, "create", "records.Appointment", obj.pk)
+    commit_and_audit(request, obj, "create", "records.Appointment")
     return created(request, render(AppointmentOut, obj))
 
 
@@ -81,13 +79,10 @@ def update_appointment(request, id: int, payload: AppointmentPatch, query: NoQue
     apply_practitioner(request, obj, data)
     for field, value in data.items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Appointment", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Appointment")
     return render(AppointmentOut, obj)
 
 
 @router.delete("/appointments/{id}", response={204: None}, summary="Delete an appointment")
 def delete_appointment(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Appointment, request, id).delete()
-    audit(request, "delete", "records.Appointment", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Appointment, request, id), request, "records.Appointment")

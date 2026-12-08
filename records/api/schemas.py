@@ -4,8 +4,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from ninja import Schema
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     ConfigDict,
     Field,
@@ -25,6 +27,19 @@ Date = date
 Number = Annotated[Decimal, PlainSerializer(lambda value: float(value), return_type=float)]
 
 
+def fold_unit(value):
+    """The spelling a client types folds onto the canonical code; the model refuses the rest."""
+    if not value:
+        return value
+    try:
+        return R.canonical_unit(value)
+    except DjangoValidationError:
+        return value
+
+
+Unit = Annotated[str, AfterValidator(fold_unit)]
+
+
 class Envelope(Schema):
     contract_version: str
     generated_at: str
@@ -35,6 +50,7 @@ class ErrorBody(Schema):
     code: str
     message: str
     details: list[str] | None = None
+    allowed: list[str] | None = None
 
 
 class ErrorOut(Envelope):
@@ -73,6 +89,8 @@ class LimitOut(Schema):
 
 
 class GoalOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     metric: str
     direction: str
     target: Number
@@ -87,6 +105,8 @@ class GoalOut(RecordOut):
 
 
 class ProgramOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     name: str
     phase: str
     started: date | None = None
@@ -105,6 +125,8 @@ class EventOut(RecordOut):
 
 
 class ConditionOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     name: str
     code: str
     since: date | None = None
@@ -118,6 +140,8 @@ class ConditionOut(RecordOut):
 
 
 class InjuryOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     area: str
     side: str
     since: date | None = None
@@ -130,15 +154,20 @@ class InjuryOut(RecordOut):
 
 
 class AllergyOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     substance: str
     type: str
     reaction: str
     severity: str
     criticality: str
     note: str
+    verification_status: str
 
 
 class MedicationOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     kind: str
     substance: str
     strength: Number | None = None
@@ -150,9 +179,12 @@ class MedicationOut(RecordOut):
     indication: str
     practitioner_id: int | None = None
     purpose_note: str
+    verification_status: str
 
 
 class DoseOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     medication_id: int
     status: str
     at: datetime
@@ -162,12 +194,15 @@ class DoseOut(RecordOut):
 
 
 class VaccinationOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     vaccine: str
     status: str
     dose_number: int | None = None
     lot: str
     at: date | None = None
     site: str
+    verification_status: str
 
 
 class LabOut(RecordOut):
@@ -203,6 +238,8 @@ def component_rank(part) -> int:
 
 
 class MeasurementOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     metric: str
     value: Number | None = None
     unit: str
@@ -330,6 +367,18 @@ class EnvironmentEnvelope(Schema):
     environment: EnvironmentOut
 
 
+class StateOut(Schema):
+    domain: str
+    state: str
+
+
+class StateEnvelope(Schema):
+    contract_version: str
+    generated_at: str
+    registry_version: int
+    state: StateOut
+
+
 class ExpectedDoseOut(Schema):
     medication_id: int
     substance: str
@@ -364,6 +413,7 @@ class SummaryAllergy(Schema):
     type: str
     severity: str
     criticality: str
+    verification_status: str
 
 
 class SummaryLimit(Schema):
@@ -540,8 +590,13 @@ class Strict(Schema):
     model_config = ConfigDict(extra="forbid")
 
 
+class StateIn(Strict):
+    state: str
+
+
 class GoalIn(Strict):
-    metric: str
+    corrects_id: int | None = None
+    metric: str = Field(max_length=32)
     direction: str
     target: Decimal
     target_high: Decimal | None = None
@@ -555,7 +610,7 @@ class GoalIn(Strict):
 
 
 class GoalPatch(Strict):
-    metric: str | None = None
+    metric: str | None = Field(default=None, max_length=32)
     direction: str | None = None
     target: Decimal | None = None
     target_high: Decimal | None = None
@@ -569,8 +624,9 @@ class GoalPatch(Strict):
 
 
 class ProgramIn(Strict):
-    name: str
-    phase: str = ""
+    corrects_id: int | None = None
+    name: str = Field(max_length=200)
+    phase: str = Field(default="", max_length=100)
     started: date | None = None
     ended: date | None = None
     sessions_per_week: int | None = None
@@ -580,8 +636,8 @@ class ProgramIn(Strict):
 
 
 class ProgramPatch(Strict):
-    name: str | None = None
-    phase: str | None = None
+    name: str | None = Field(default=None, max_length=200)
+    phase: str | None = Field(default=None, max_length=100)
     started: date | None = None
     ended: date | None = None
     sessions_per_week: int | None = None
@@ -594,19 +650,20 @@ class EventIn(Strict):
     kind: str
     start: date
     end: date | None = None
-    note: str = ""
+    note: str = Field(default="", max_length=200)
 
 
 class EventPatch(Strict):
     kind: str | None = None
     start: date | None = None
     end: date | None = None
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=200)
 
 
 class ConditionIn(Strict):
-    name: str
-    code: str = ""
+    corrects_id: int | None = None
+    name: str = Field(max_length=200)
+    code: str = Field(default="", max_length=32)
     since: date | None = None
     since_precision: str = "day"
     status: str = "active"
@@ -617,8 +674,8 @@ class ConditionIn(Strict):
 
 
 class ConditionPatch(Strict):
-    name: str | None = None
-    code: str | None = None
+    name: str | None = Field(default=None, max_length=200)
+    code: str | None = Field(default=None, max_length=32)
     since: date | None = None
     since_precision: str | None = None
     status: str | None = None
@@ -629,6 +686,7 @@ class ConditionPatch(Strict):
 
 
 class InjuryIn(Strict):
+    corrects_id: int | None = None
     area: str
     side: str = "na"
     since: date | None = None
@@ -651,19 +709,20 @@ class InjuryPatch(Strict):
 
 
 class DoseIn(Strict):
+    corrects_id: int | None = None
     medication_id: int
     status: str = "taken"
     at: AwareDatetime
     scheduled_for: AwareDatetime | None = None
     dose: Decimal | None = None
-    reason: str = ""
+    reason: str = Field(default="", max_length=200)
 
 
 class DosePatch(Strict):
     status: str | None = None
     at: AwareDatetime | None = None
     dose: Decimal | None = None
-    reason: str | None = None
+    reason: str | None = Field(default=None, max_length=200)
 
 
 class ContextIn(Strict):
@@ -678,13 +737,14 @@ class ComponentsIn(Strict):
 
 
 class MeasurementIn(Strict):
-    metric: str
+    corrects_id: int | None = None
+    metric: str = Field(max_length=32)
     value: Decimal | None = None
-    unit: str | None = None
+    unit: str | None = Field(default=None, max_length=16)
     at: AwareDatetime | None = None
     context: ContextIn = Field(default_factory=ContextIn)
-    device: str = ""
-    note: str = ""
+    device: str = Field(default="", max_length=100)
+    note: str = Field(default="", max_length=200)
     components: ComponentsIn | None = None
     pulse: int | None = None
 
@@ -695,31 +755,31 @@ class MeasurementPatch(Strict):
     posture: str | None = None
     side: str | None = None
     fasted: bool | None = None
-    device: str | None = None
-    note: str | None = None
+    device: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=200)
 
 
 class SymptomIn(Strict):
-    name: str
+    name: str = Field(max_length=200)
     severity: int | None = None
     interference: str = ""
     onset_at: AwareDatetime | None = None
     resolved_at: AwareDatetime | None = None
     body_area: str = ""
     side: str = "na"
-    trigger: str = ""
+    trigger: str = Field(default="", max_length=200)
     note: str = ""
 
 
 class SymptomPatch(Strict):
-    name: str | None = None
+    name: str | None = Field(default=None, max_length=200)
     severity: int | None = None
     interference: str | None = None
     onset_at: AwareDatetime | None = None
     resolved_at: AwareDatetime | None = None
     body_area: str | None = None
     side: str | None = None
-    trigger: str | None = None
+    trigger: str | None = Field(default=None, max_length=200)
     note: str | None = None
 
 
@@ -747,43 +807,49 @@ class CheckinPatch(Strict):
 
 class NoteIn(Strict):
     at: AwareDatetime | None = None
-    body: str
+    body: str = Field(max_length=5000)
     tags: list[str] = Field(default_factory=list)
 
 
 class NotePatch(Strict):
     at: AwareDatetime | None = None
-    body: str | None = None
+    body: str | None = Field(default=None, max_length=5000)
     tags: list[str] | None = None
 
 
 class AppointmentIn(Strict):
     at: AwareDatetime
     practitioner_id: int | None = None
-    practitioner_name: str = ""
-    specialty: str = ""
-    place: str = ""
-    reason: str = ""
+    practitioner_name: str = Field(default="", max_length=200)
+    specialty: str = Field(default="", max_length=100)
+    place: str = Field(default="", max_length=200)
+    reason: str = Field(default="", max_length=200)
     outcome_note: str = ""
 
 
 class AppointmentPatch(Strict):
     at: AwareDatetime | None = None
     practitioner_id: int | None = None
-    practitioner_name: str | None = None
-    specialty: str | None = None
-    place: str | None = None
-    reason: str | None = None
+    practitioner_name: str | None = Field(default=None, max_length=200)
+    specialty: str | None = Field(default=None, max_length=100)
+    place: str | None = Field(default=None, max_length=200)
+    reason: str | None = Field(default=None, max_length=200)
     outcome_note: str | None = None
 
 
 class MemoryIn(Strict):
-    kind: str
-    subject: str
-    statement: str
+    kind: str = Field(
+        default="",
+        description=(
+            "Required unless corrects_id is set: a correction is always kind correction, and a "
+            "create that omits this is a 422 naming it."
+        ),
+    )
+    subject: str = Field(max_length=64)
+    statement: str = Field(max_length=280)
     observed_at: AwareDatetime
     importance: int = 3
-    source_ref: str = ""
+    source_ref: str = Field(default="", max_length=200)
     tags: list[str] = Field(default_factory=list)
     pinned: bool = False
     due_at: AwareDatetime | None = None
@@ -791,16 +857,83 @@ class MemoryIn(Strict):
 
 
 class MemoryPatch(Strict):
-    statement: str | None = None
-    subject: str | None = None
+    statement: str | None = Field(default=None, max_length=280)
+    subject: str | None = Field(default=None, max_length=64)
     tags: list[str] | None = None
     pinned: bool | None = None
     due_at: AwareDatetime | None = None
 
 
+class AllergyIn(Strict):
+    corrects_id: int | None = None
+    substance: str = Field(max_length=200)
+    type: str = "allergy"
+    reaction: str = ""
+    severity: str = ""
+    criticality: str = ""
+    note: str = ""
+
+
+class AllergyPatch(Strict):
+    substance: str | None = Field(default=None, max_length=200)
+    type: str | None = None
+    reaction: str | None = None
+    severity: str | None = None
+    criticality: str | None = None
+    note: str | None = None
+
+
+class MedicationIn(Strict):
+    corrects_id: int | None = None
+    kind: str = "medication"
+    substance: str = Field(max_length=200)
+    strength: Decimal | None = None
+    unit: Unit = ""
+    route: str = ""
+    schedule: dict[str, Any] = Field(default_factory=dict)
+    started: date | None = None
+    stopped: date | None = None
+    indication: str = ""
+    practitioner_id: int | None = None
+    purpose_note: str = ""
+
+
+class MedicationPatch(Strict):
+    kind: str | None = None
+    substance: str | None = Field(default=None, max_length=200)
+    strength: Decimal | None = None
+    unit: Unit | None = None
+    route: str | None = None
+    schedule: dict[str, Any] | None = None
+    started: date | None = None
+    stopped: date | None = None
+    indication: str | None = None
+    practitioner_id: int | None = None
+    purpose_note: str | None = None
+
+
+class VaccinationIn(Strict):
+    corrects_id: int | None = None
+    vaccine: str = Field(max_length=200)
+    status: str = "completed"
+    dose_number: int | None = None
+    lot: str = Field(default="", max_length=100)
+    at: date | None = None
+    site: str = Field(default="", max_length=100)
+
+
+class VaccinationPatch(Strict):
+    vaccine: str | None = Field(default=None, max_length=200)
+    status: str | None = None
+    dose_number: int | None = None
+    lot: str | None = Field(default=None, max_length=100)
+    at: date | None = None
+    site: str | None = Field(default=None, max_length=100)
+
+
 class EnvironmentPatch(Strict):
-    country: str | None = None
-    region: str | None = None
+    country: str | None = Field(default=None, max_length=100)
+    region: str | None = Field(default=None, max_length=100)
     urban_rural: str | None = None
     gym_access: str | None = None
     equipment: list[str] | None = None
@@ -809,7 +942,7 @@ class EnvironmentPatch(Strict):
     cooks_for: int | None = None
     cooking_facilities: str | None = None
     tobacco: str | None = None
-    tobacco_amount: str | None = None
+    tobacco_amount: str | None = Field(default=None, max_length=100)
     alcohol: str | None = None
-    alcohol_units: str | None = None
-    notes: str | None = None
+    alcohol_units: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default=None, max_length=2000)

@@ -2,12 +2,15 @@
 
 import hashlib
 from datetime import date, datetime
+from unittest import mock
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from records import forms as F
 from records import models as M
+from records import views as V
 
 OBSERVED = "2026-11-20T09:00"
 
@@ -74,7 +77,7 @@ def test_a_back_dated_correction_is_a_field_error(user, logged_in):
 
 def test_a_second_correction_of_the_same_claim_goes_to_its_replacement(user, logged_in):
     original = entry(user)
-    first = M.supersede(
+    first = M.apply_correction(
         original,
         M.MemoryEntry(
             user=user,
@@ -227,7 +230,7 @@ def test_locked_blocks_a_correction_until_the_owner_unlocks(user, logged_in):
 
 def test_deleting_a_corrected_claim_is_refused(user, logged_in):
     old = entry(user)
-    correction = M.supersede(
+    correction = M.apply_correction(
         old,
         M.MemoryEntry(
             user=user,
@@ -444,3 +447,175 @@ def test_dashboard_lists_due_follow_ups(user, logged_in):
 )
 def test_screens_render(name, logged_in):
     assert logged_in.get(reverse(name)).status_code == 200
+
+
+def test_the_review_page_ignores_a_client_claim_a_correction_replaced(user, api, logged_in):
+    import json
+
+    claim = api.post(
+        "/api/v1/memory",
+        data=json.dumps(
+            {
+                "kind": "fact",
+                "subject": "training",
+                "statement": "Trains four mornings a week.",
+                "observed_at": "2026-11-20T09:00:00Z",
+            }
+        ),
+        content_type="application/json",
+    ).json()
+    api.post(
+        "/api/v1/memory",
+        data=json.dumps(
+            {
+                "kind": "fact",
+                "subject": "training",
+                "statement": "Trains three mornings a week.",
+                "observed_at": "2026-11-21T09:00:00Z",
+                "corrects_id": claim["id"],
+            }
+        ),
+        content_type="application/json",
+    )
+
+    page = logged_in.get(reverse("records:memory_review")).content.decode()
+
+    assert reverse("records:memory_detail", args=[claim["id"]]) not in page
+
+
+def test_a_correction_landing_mid_edit_does_not_write_the_old_claim_back(user, logged_in):
+    claim = entry(user)
+    original = F.MemoryEditForm.is_valid
+
+    def land_a_correction(form):
+        allowed = original(form)
+        M.MemoryEntry._default_manager.filter(pk=claim.pk).update(valid_until=timezone.now())
+        return allowed
+
+    with mock.patch.object(F.MemoryEditForm, "is_valid", land_a_correction):
+        response = logged_in.post(
+            reverse("records:memory_edit", args=[claim.pk]),
+            {"subject": "training", "statement": "Trains in the mornings.", "tags": "routine"},
+        )
+
+    claim.refresh_from_db()
+    assert response.status_code == 303
+    assert claim.statement == "Trains four mornings a week."
+
+
+def test_a_correction_landing_mid_a_pin_does_not_change_the_old_claim(user, logged_in):
+    claim = entry(user)
+
+    with mock.patch.object(
+        V,
+        "_memory_entry",
+        lambda request, pk: claim,
+    ):
+        M.MemoryEntry._default_manager.filter(pk=claim.pk).update(valid_until=timezone.now())
+        response = logged_in.post(reverse("records:memory_pin", args=[claim.pk]))
+
+    claim.refresh_from_db()
+    assert response.status_code == 303
+    assert claim.pinned is False
+
+
+def test_a_lock_landing_mid_edit_keeps_the_entry_locked_and_its_wording(user, logged_in):
+    claim = entry(user)
+    original = F.MemoryEditForm.is_valid
+
+    def lock_it(form):
+        allowed = original(form)
+        M.MemoryEntry._default_manager.filter(pk=claim.pk).update(locked=True, status="done")
+        return allowed
+
+    with mock.patch.object(F.MemoryEditForm, "is_valid", lock_it):
+        response = logged_in.post(
+            reverse("records:memory_edit", args=[claim.pk]),
+            {"subject": "training", "statement": "Trains in the mornings.", "tags": ""},
+        )
+
+    claim.refresh_from_db()
+    assert response.status_code == 303
+    assert claim.locked is True
+    assert claim.status == "done"
+    assert claim.statement == "Trains four mornings a week."
+
+
+def test_an_in_place_edit_stores_the_normalised_subject(user, logged_in):
+    original = entry(user, subject="training")
+
+    response = logged_in.post(
+        reverse("records:memory_edit", args=[original.pk]),
+        {"subject": "Sleep Quality", "statement": "Wakes at six.", "tags": ""},
+    )
+
+    assert response.status_code == 303
+    original.refresh_from_db()
+    assert original.subject == "sleep_quality"
+
+
+def test_a_stale_read_does_not_close_a_claim_a_correction_replaced(user, logged_in, monkeypatch):
+    old = entry(user, kind="follow_up", due_at=timezone.now())
+    stale = M.MemoryEntry._default_manager.get(pk=old.pk)
+    M.apply_correction(
+        old,
+        M.MemoryEntry(
+            user=user,
+            subject=old.subject,
+            statement="Trains three mornings a week.",
+            observed_at=timezone.now(),
+            kind="correction",
+        ),
+    )
+    monkeypatch.setattr(V, "_memory_entry", lambda request, pk: stale)
+
+    response = logged_in.post(reverse("records:memory_done", args=[stale.pk]))
+
+    assert response.status_code == 303
+    stale.refresh_from_db()
+    assert stale.status != "done"
+
+
+def test_a_memory_delete_rolls_back_when_its_audit_cannot_be_written(user, logged_in, monkeypatch):
+    old = entry(user)
+    correction = M.apply_correction(
+        old,
+        M.MemoryEntry(
+            user=user,
+            subject="training",
+            statement="Trains three mornings a week.",
+            observed_at=timezone.make_aware(datetime(2026, 11, 21, 9, 0)),
+        ),
+    )
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(RuntimeError):
+        logged_in.post(reverse("records:memory_delete", args=[correction.pk]))
+
+    assert M.MemoryEntry._default_manager.filter(pk=correction.pk).exists()
+    assert M.MemoryEntry._default_manager.get(pk=old.pk).status == "superseded"
+
+
+def test_deleting_a_memory_correction_audits_the_claim_it_brought_back(user, logged_in):
+    old = entry(user)
+    correction = M.apply_correction(
+        old,
+        M.MemoryEntry(
+            user=user,
+            subject="training",
+            statement="Trains three mornings a week.",
+            observed_at=timezone.make_aware(datetime(2026, 11, 21, 9, 0)),
+        ),
+    )
+
+    response = logged_in.post(reverse("records:memory_delete", args=[correction.pk]))
+
+    assert response.status_code == 303
+    assert M.MemoryEntry._default_manager.get(pk=old.pk).status == "active"
+    assert M.AuditEntry._default_manager.filter(
+        user=user, action="update", object_id=str(old.pk), detail__undone=True
+    ).exists()

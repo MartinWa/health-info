@@ -1,19 +1,18 @@
 """Goals: the only collection whose warnings depend on the other rows of its metric."""
 
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
 
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
 from ..queries import (
-    audit,
     collection,
-    commit,
+    commit_and_audit,
+    create_and_audit,
     created,
     fetch,
     goal_warnings,
-    new_record,
+    remove,
     render,
     resolve_metric_or_422,
     user_of,
@@ -55,8 +54,7 @@ def create_goal(request, payload: GoalIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     metric = resolve_metric_or_422(data.pop("metric"))
     data["metric"] = metric.code
-    obj = new_record(M.Goal, request, data)
-    audit(request, "create", "records.Goal", obj.pk)
+    obj = create_and_audit(M.Goal, request, data)
     return created(
         request,
         render(
@@ -80,8 +78,7 @@ def update_goal(request, id: int, payload: GoalPatch, query: NoQuery = NO_VALUE)
         data["metric"] = resolve_metric_or_422(data["metric"]).code
     for field, value in data.items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Goal", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Goal")
     return render(
         GoalOut, obj, goal_warnings(user_of(request), obj.metric, obj.direction, obj.status, obj.pk)
     )
@@ -89,6 +86,4 @@ def update_goal(request, id: int, payload: GoalPatch, query: NoQuery = NO_VALUE)
 
 @router.delete("/goals/{id}", response={204: None}, summary="Delete a goal")
 def delete_goal(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Goal, request, id).delete()
-    audit(request, "delete", "records.Goal", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Goal, request, id), request, "records.Goal")

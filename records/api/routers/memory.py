@@ -1,13 +1,11 @@
 """Memory: claims with corrections, pins, locks and the follow-ups they leave open."""
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import ProtectedError
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
 
-from ..contract import Problem, invalid
+from ..contract import Problem, invalid, invalid_field
 from ..params import (
     END_QUERY,
     LIMIT_QUERY,
@@ -19,7 +17,17 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render, user_of
+from ..queries import (
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    prepare,
+    remove,
+    render,
+    user_of,
+)
 from ..schemas import MemoryIn, MemoryItem, MemoryOut, MemoryPatch, Page
 
 SORT_KEYS = (
@@ -64,7 +72,7 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     corrects_id = data.pop("corrects_id")
     if corrects_id is None:
-        obj = new_record(M.MemoryEntry, request, data)
+        obj = create_and_audit(M.MemoryEntry, request, data)
     else:
         old = fetch(M.MemoryEntry, request, corrects_id, path="corrects_id")
         if old.locked:
@@ -76,17 +84,17 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
             corrects=old,
             kind="correction",
         )
+        data.pop("kind")
         for field, value in data.items():
             setattr(entry, field, value)
+        if data.get("due_at") is not None:
+            raise invalid_field("due_at", "A correction carries no due date of its own.")
+        prepare(entry)
         try:
             entry.full_clean()
         except DjangoValidationError as exc:
             raise invalid(exc) from exc
-        try:
-            obj = M.supersede(old, entry)
-        except DjangoValidationError as exc:
-            raise invalid(exc) from exc
-    audit(request, "create", "records.MemoryEntry", obj.pk)
+        obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
     return created(request, render(MemoryOut, obj))
 
 
@@ -98,23 +106,12 @@ def get_memory(request, id: int, query: NoQuery = NO_VALUE):
 @router.patch("/memory/{id}", response=MemoryItem, summary="Edit a memory entry")
 def update_memory(request, id: int, payload: MemoryPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.MemoryEntry, request, id)
-    if obj.locked:
-        raise Problem(422, "locked", "This entry is locked.", ["id"])
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.MemoryEntry", obj.pk)
+    commit_and_audit(request, obj, "update", "records.MemoryEntry")
     return render(MemoryOut, obj)
 
 
 @router.delete("/memory/{id}", response={204: None}, summary="Delete a memory entry")
 def delete_memory(request, id: int, query: NoQuery = NO_VALUE):
-    obj = fetch(M.MemoryEntry, request, id)
-    if obj.locked:
-        raise Problem(422, "locked", "This entry is locked.", ["id"])
-    try:
-        obj.delete()
-    except ProtectedError:
-        raise Problem(409, "has_corrections", "A newer entry corrects this one.", ["id"]) from None
-    audit(request, "delete", "records.MemoryEntry", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.MemoryEntry, request, id), request, "records.MemoryEntry")

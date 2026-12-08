@@ -1,10 +1,10 @@
 """Doses, the expected slots they answer, and the adherence those two imply."""
 
 from django.db import transaction
-from django.http import HttpResponse
 from ninja import Router
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 
 from ..contract import envelope, invalid_field
@@ -24,7 +24,16 @@ from ..params import (
     validate_pagination,
     validate_window,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, render, user_of
+from ..queries import (
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    remove,
+    render,
+    user_of,
+)
 from ..schemas import AdherenceOut, DoseIn, DoseItem, DoseOut, DosePatch, ExpectedDoseOut, Page
 
 SORT_KEYS = ("at", "created_at", "id", "scheduled_for", "status", "updated_at")
@@ -63,19 +72,25 @@ def list_doses(
 def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     medication = fetch(M.Medication, request, data.pop("medication_id"), path="medication_id")
+    if medication.valid_until is not None:
+        raise invalid_field("medication_id", "This course has already been corrected.")
+    if medication.verification_status not in R.TAKEN_AS_TRUE:
+        raise invalid_field("medication_id", "This course was refuted; it does not take doses.")
     scheduled_for = data.get("scheduled_for")
     schedule = medication.schedule or {}
     if scheduled_for is None and schedule and schedule.get("type") != "prn":
         raise invalid_field("scheduled_for", "A scheduled course requires the slot it answers.")
-    if scheduled_for is not None:
+    if scheduled_for is not None and data.get("corrects_id") is None:
         existing = M.Dose._default_manager.filter(
-            user=user_of(request), medication=medication, scheduled_for=scheduled_for
+            user=user_of(request),
+            medication=medication,
+            scheduled_for=scheduled_for,
+            valid_until__isnull=True,
         ).first()
         if existing is not None:
             # A retried tap is a no-op, not a second dose.
             return render(DoseOut, existing)
-    obj = new_record(M.Dose, request, data, medication=medication)
-    audit(request, "create", "records.Dose", obj.pk)
+    obj = create_and_audit(M.Dose, request, data, medication=medication)
     return created(request, render(DoseOut, obj))
 
 
@@ -89,16 +104,13 @@ def update_dose(request, id: int, payload: DosePatch, query: NoQuery = NO_VALUE)
     obj = fetch(M.Dose, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Dose", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Dose")
     return render(DoseOut, obj)
 
 
 @router.delete("/doses/{id}", response={204: None}, summary="Delete a dose")
 def delete_dose(request, id: int, query: NoQuery = NO_VALUE):
-    fetch(M.Dose, request, id).delete()
-    audit(request, "delete", "records.Dose", id)
-    return HttpResponse(status=204)
+    return remove(fetch(M.Dose, request, id), request, "records.Dose")
 
 
 @router.get("/expected-doses", response=Page[ExpectedDoseOut], summary="Expected dose slots")
