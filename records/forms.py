@@ -470,6 +470,7 @@ class MedicationForm(OwnerForm):
             user=self.user,
             substance__iexact=cleaned["substance"],
             valid_until__isnull=True,
+            verification_status__in=R.TAKEN_AS_TRUE,
         ).exclude(pk=self.instance.pk):
             if M.dates_overlap(new_started, stop, other.started, other.stopped):
                 raise ValidationError(

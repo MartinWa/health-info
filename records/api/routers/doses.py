@@ -4,6 +4,7 @@ from django.db import transaction
 from ninja import Router
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 
 from ..contract import envelope, invalid_field
@@ -64,6 +65,8 @@ def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
     medication = fetch(M.Medication, request, data.pop("medication_id"), path="medication_id")
     if medication.valid_until is not None:
         raise invalid_field("medication_id", "This course has already been corrected.")
+    if medication.verification_status not in R.TAKEN_AS_TRUE:
+        raise invalid_field("medication_id", "This course was refuted; it does not take doses.")
     scheduled_for = data.get("scheduled_for")
     schedule = medication.schedule or {}
     if scheduled_for is None and schedule and schedule.get("type") != "prn":

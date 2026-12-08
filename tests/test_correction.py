@@ -1044,3 +1044,20 @@ def test_the_ui_delete_messages_are_translated(user, logged_in):
 
     texts = [str(message) for message in get_messages(response.wsgi_request)]
     assert texts == ["En rättelse ersätter posten; ta bort den först."]
+
+
+def test_the_ui_in_use_delete_message_is_translated(user, logged_in):
+    medication = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+    slot = datetime(2026, 11, 2, 8, 0, tzinfo=UTC)
+    M.Dose._default_manager.create(user=user, medication=medication, at=slot, scheduled_for=slot)
+    logged_in.cookies["django_language"] = "sv"
+
+    response = logged_in.post(reverse("records:medications_delete", args=[medication.pk]))
+
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert texts == ["Posten refereras av andra rader; ta bort dem först."]

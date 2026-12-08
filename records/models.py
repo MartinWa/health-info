@@ -414,7 +414,10 @@ class Medication(Correctable):
             except ValidationError as exc:
                 raise ValidationError({"unit": exc.messages[0]}) from exc
         others = Medication.objects.filter(
-            user=self.user, substance__iexact=self.substance, valid_until__isnull=True
+            user=self.user,
+            substance__iexact=self.substance,
+            valid_until__isnull=True,
+            verification_status__in=R.TAKEN_AS_TRUE,
         ).exclude(pk=self.pk)
         for other in others:
             if courses_overlap(self, other):

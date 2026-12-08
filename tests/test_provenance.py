@@ -150,3 +150,64 @@ def test_a_confirmed_course_still_schedules(user):
     day = date(2026, 11, 2)
 
     assert len(S.planned_slots(user, day, day)) == 1
+
+
+def test_a_refuted_course_does_not_block_a_new_course_of_the_same_substance(
+    user, logged_in, course
+):
+    schedule = {"type": "daily", "times": ["08:00"]}
+    course(
+        substance="Ibuprofen",
+        schedule=schedule,
+        started=date(2026, 11, 2),
+        verification_status="refuted",
+    ).save()
+
+    fresh = course(substance="Ibuprofen", schedule=schedule, started=date(2026, 11, 5))
+    fresh.full_clean()
+
+    response = logged_in.post(
+        reverse("records:medications_new"),
+        {
+            "kind": "medication",
+            "substance": "Ibuprofen",
+            "strength": "400",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-05",
+        },
+    )
+
+    assert response.status_code == 303, response.content.decode()[:400]
+
+
+def test_a_refuted_course_takes_no_dose_from_a_token_or_the_quick_page(user, api, logged_in):
+    schedule = {"type": "daily", "times": ["08:00"]}
+    course = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule=schedule,
+        started=date(2026, 11, 2),
+        verification_status="refuted",
+    )
+
+    posted = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {
+            "medication_id": course.pk,
+            "at": "2026-11-02T08:00:00Z",
+            "scheduled_for": "2026-11-02T08:00:00Z",
+        },
+    )
+    tapped = logged_in.post(
+        reverse("records:quick_dose"), {"medication_id": course.pk, "status": "taken"}
+    )
+
+    assert posted.status_code == 422
+    assert posted.json()["error"]["details"] == ["medication_id"]
+    assert tapped.status_code == 404
+    assert M.Dose._default_manager.filter(user=user).count() == 0

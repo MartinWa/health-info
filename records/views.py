@@ -1246,7 +1246,11 @@ def quick_dose(request):
         if not medication_id.isdigit():
             raise Http404
         medication = get_object_or_404(
-            M.Medication._default_manager.filter(user=request.user, valid_until__isnull=True),
+            M.Medication._default_manager.filter(
+                user=request.user,
+                valid_until__isnull=True,
+                verification_status__in=R.TAKEN_AS_TRUE,
+            ),
             pk=int(medication_id),
         )
         status = request.POST.get("status")
@@ -1286,7 +1290,7 @@ def quick_dose(request):
                 schedule__type="prn",
                 stopped__isnull=True,
                 valid_until__isnull=True,
-                verification_status__in=S.TAKEN_AS_TRUE,
+                verification_status__in=R.TAKEN_AS_TRUE,
             ).order_by("substance"),
         },
     )

@@ -64,3 +64,14 @@ def test_an_entry_missing_its_blank_line_does_not_swallow_the_next_one(tmp_path)
     entries, _ = parse(source)
 
     assert [entry.msgid for entry in entries] == ["one", "two"]
+
+
+def test_a_fuzzy_mark_without_its_blank_line_stays_on_the_entry_it_marks(tmp_path):
+    source = tmp_path / "django.po"
+    source.write_text(
+        'msgid "one"\nmsgstr "ett"\n#, fuzzy\nmsgid "two"\nmsgstr "två"\n', encoding="utf-8"
+    )
+
+    entries, _ = parse(source)
+
+    assert [(entry.msgid, entry.fuzzy) for entry in entries] == [("one", False), ("two", True)]

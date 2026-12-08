@@ -86,12 +86,9 @@ def expected_doses(course, start, end):
     return slots
 
 
-TAKEN_AS_TRUE = tuple(code for code in R.VERIFICATION_STATUS if code != "refuted")
-
-
 def expected_doses_for_user(user, start, end, medication=None):
     courses = Medication._default_manager.filter(
-        user=user, started__lte=end, verification_status__in=TAKEN_AS_TRUE
+        user=user, started__lte=end, verification_status__in=R.TAKEN_AS_TRUE
     ).filter(Q(stopped__isnull=True) | Q(stopped__gte=start))
     if medication is not None:
         courses = courses.filter(pk=medication.pk)

@@ -7,6 +7,7 @@ from django.utils import formats, timezone
 from django.utils.translation import gettext
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 from records.templatetags.formatting import num as number
 
@@ -172,7 +173,7 @@ def domain_lines(user):
         user,
         stopped__isnull=True,
         valid_until__isnull=True,
-        verification_status__in=S.TAKEN_AS_TRUE,
+        verification_status__in=R.TAKEN_AS_TRUE,
     )
     last_symptom = M.Symptom._default_manager.filter(user=user).order_by("-onset_at").first()
     last_checkin = M.Checkin._default_manager.filter(user=user).order_by("-at").first()

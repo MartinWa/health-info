@@ -52,7 +52,7 @@ def build_summary(request):
             user=user,
             stopped__isnull=True,
             valid_until__isnull=True,
-            verification_status__in=S.TAKEN_AS_TRUE,
+            verification_status__in=R.TAKEN_AS_TRUE,
         )
     )
     last_measurement = (

@@ -172,7 +172,9 @@ and every total, and `GET /{id}` still answers for it, so the history stays read
 being counted. A refuted row is read as not true: a course whose `verification_status` is
 `refuted` stops filling dose slots and leaves the regimen counts, while `suspected` and
 `unconfirmed` still schedule until the owner settles them. The as-needed picker on the
-log-a-dose page reads the same rule. A `PATCH` on a dated-out row is a `422`, the same as a second correction of it:
+log-a-dose page reads the same rule, `POST /doses` naming a refuted course is a `422`, and a
+refuted course does not block a new course of the same substance. A `PATCH` on a dated-out
+row is a `422`, the same as a second correction of it:
 history is read, not rewritten, on the API and in the UI, which offers no edit link for a
 corrected row. A `POST /doses` naming a dated-out course is the same `422`, because the
 correction took the doses that course had: the replacement is the course to log against. A third correction names the second row, not the first. An id that belongs to

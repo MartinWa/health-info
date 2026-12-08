@@ -54,6 +54,7 @@ def parse(source: Path) -> tuple[list[Entry], dict[str, str]]:
     entry = Entry()
     field = None
     header_seen = False
+    pending_fuzzy = False
 
     def flush():
         nonlocal entry, header_seen
@@ -80,7 +81,7 @@ def parse(source: Path) -> tuple[list[Entry], dict[str, str]]:
             continue
         if line.startswith("#"):
             if line.startswith("#, fuzzy") or ", fuzzy" in line:
-                entry.fuzzy = True
+                pending_fuzzy = True
             continue
         if not entry.line:
             entry.line = number
@@ -91,6 +92,8 @@ def parse(source: Path) -> tuple[list[Entry], dict[str, str]]:
             if entry.msgid or entry.msgstr or entry.msgstr_plural:
                 flush()
                 entry.line = number
+            entry.fuzzy = pending_fuzzy
+            pending_fuzzy = False
             field = "id"
             entry.msgid = _unquote(line)
         elif line.startswith("msgstr["):
