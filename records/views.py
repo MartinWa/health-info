@@ -219,6 +219,9 @@ class RecordCreate(LoginRequiredMixin, CreateView):
             form.add_error(None, " ".join(exc.messages))
             return self.form_invalid(form)
         audit(self.request.user, "create", self.object._meta.label, self.object.pk)
+        if getattr(self.object, "verification_status", None) == "refuted":
+            # A row can be created already dismissed; the queue needs the moment it was.
+            audit(self.request.user, "review_dismiss", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)

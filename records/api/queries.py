@@ -62,11 +62,16 @@ def mark_unconfirmed(obj):
 
 
 def apply_client_edit(obj, data):
-    """Set the fields a client sent; True only when one of them differs from the row."""
+    """Set the fields a client sent; True only when one of them differs from the row.
+
+    A write that changes nothing is not an edit: it neither re-opens a confirmed row nor
+    re-lists a dismissed one.
+    """
     changed = any(getattr(obj, field) != value for field, value in data.items())
     for field, value in data.items():
         setattr(obj, field, value)
-    mark_unconfirmed(obj)
+    if changed:
+        mark_unconfirmed(obj)
     return changed
 
 
@@ -275,5 +280,10 @@ def practitioner_for(request, practitioner_id):
 
 
 def apply_practitioner(request, obj, data):
-    if "practitioner_id" in data:
-        obj.practitioner = practitioner_for(request, data.pop("practitioner_id"))
+    """Set the named practitioner; True when it differs from the one the row holds."""
+    if "practitioner_id" not in data:
+        return False
+    practitioner = practitioner_for(request, data.pop("practitioner_id"))
+    changed = obj.practitioner_id != getattr(practitioner, "pk", None)
+    obj.practitioner = practitioner
+    return changed

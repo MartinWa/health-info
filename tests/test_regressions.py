@@ -768,3 +768,27 @@ def test_the_purge_audit_is_written_inside_the_erasure(user, logged_in, monkeypa
         logged_in.post(reverse("records:purge"), {"confirm": "purge"})
 
     assert M.Goal._default_manager.filter(user=user).count() == 1
+
+
+def test_a_split_that_widens_the_old_course_into_another_one_is_refused(user, logged_in, course):
+    current = course(substance="Ramipril", started=date(2026, 6, 1))
+    current.save()
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 2, 1),
+        stopped=date(2026, 5, 31),
+    )
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[current.pk]),
+        medication_post(
+            substance="Ramipril", times="20:00", started="2026-03-01", change_date="2026-07-01"
+        ),
+    )
+
+    assert response.status_code == 303
+    current.refresh_from_db()
+    assert (current.started, current.stopped) == (date(2026, 6, 1), None)
+    assert M.Medication._default_manager.filter(user=user).count() == 2

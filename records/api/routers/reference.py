@@ -190,8 +190,8 @@ def create_medication(request, payload: MedicationIn, query: NoQuery = NO_VALUE)
 def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Medication, request, id)
     data = payload.model_dump(exclude_unset=True)
-    apply_practitioner(request, obj, data)
-    changed = apply_client_edit(obj, data)
+    moved = apply_practitioner(request, obj, data)
+    changed = apply_client_edit(obj, data) or moved
     commit(obj)
     audit(
         request,

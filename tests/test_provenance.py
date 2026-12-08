@@ -605,3 +605,52 @@ def test_a_dismissed_course_can_be_edited_while_a_later_course_covers_the_same_d
 
     assert edited.status_code == 200, edited.json()
     assert edited.json()["verification_status"] == "refuted"
+
+
+def test_a_client_patch_that_changes_nothing_leaves_a_confirmed_row_confirmed(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    M.Allergy._default_manager.filter(pk=created["id"]).update(verification_status="confirmed")
+
+    unchanged = call(api, "patch", f"/api/v1/allergies/{created['id']}", {})
+
+    assert unchanged.status_code == 200
+    assert unchanged.json()["verification_status"] == "confirmed"
+    assert review_rows(logged_in) == []
+
+
+def test_a_client_edit_that_only_moves_the_practitioner_reopens_a_dismissed_row(
+    user, api, logged_in
+):
+    practitioner = M.Practitioner._default_manager.create(user=user, name="Dr Who")
+    created = call(api, "post", "/api/v1/conditions", {"name": "Asthma"}).json()
+    dismiss(logged_in, "conditions", created["id"])
+    assert review_rows(logged_in) == []
+
+    edited = call(
+        api, "patch", f"/api/v1/conditions/{created['id']}", {"practitioner_id": practitioner.pk}
+    )
+
+    assert edited.status_code == 200, edited.json()
+    assert ("conditions", str(created["id"])) in review_rows(logged_in)
+
+
+def test_a_row_created_already_dismissed_still_watches_for_later_edits(user, api, logged_in):
+    saved = logged_in.post(
+        reverse("records:allergies_new"),
+        {
+            "substance": "Peanut",
+            "type": "allergy",
+            "reaction": "rash",
+            "severity": "mild",
+            "criticality": "low",
+            "note": "",
+            "verification_status": "refuted",
+        },
+    )
+    assert saved.status_code == 303
+    created = M.Allergy._default_manager.get()
+    assert created.verification_status == "refuted"
+
+    call(api, "patch", f"/api/v1/allergies/{created.pk}", {"reaction": "swelling"})
+
+    assert ("allergies", str(created.pk)) in review_rows(logged_in)

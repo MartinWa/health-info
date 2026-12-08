@@ -541,6 +541,9 @@ class MedicationForm(OwnerForm):
             raise ValidationError(R.COURSE_OVERLAP)
         old.started = getattr(self, "old_started", old.started)
         old.stopped = change_date - timedelta(days=1)
+        # Moving the start back widens the row the split leaves behind, so it is validated
+        # over the days it will actually cover.
+        old.full_clean()
         old.save()
         self.split_from = old.pk
         new.pk = None

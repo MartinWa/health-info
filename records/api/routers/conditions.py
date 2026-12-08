@@ -62,8 +62,8 @@ def get_condition(request, id: int, query: NoQuery = NO_VALUE):
 def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Condition, request, id)
     data = payload.model_dump(exclude_unset=True)
-    apply_practitioner(request, obj, data)
-    changed = apply_client_edit(obj, data)
+    moved = apply_practitioner(request, obj, data)
+    changed = apply_client_edit(obj, data) or moved
     commit(obj)
     audit(
         request, "update", "records.Condition", obj.pk, detail={"client": True} if changed else None
