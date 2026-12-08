@@ -47,12 +47,31 @@ def validate_fields(obj):
         raise invalid(exc) from exc
 
 
+def reloaded(obj, name):
+    """One column as the database holds it now, onto the copy this request read.
+
+    A row another writer dated out or locked since the read is not this write's to undo, and
+    the copy in memory would put it back the way it was.
+    """
+    if obj._state.adding or not hasattr(obj, name):
+        return None
+    fresh = type(obj)._default_manager.filter(pk=obj.pk).values_list(name, flat=True).first()
+    setattr(obj, name, fresh)
+    return fresh
+
+
 def reject_corrected(obj):
     """A dated-out row is history: an edit of it would rewrite what the correction replaced."""
-    if getattr(obj, "valid_until", None) is not None:
+    if reloaded(obj, "valid_until") is not None:
         raise Problem(
             422, "validation_error", "This row has already been corrected.", ["non_field_errors"]
         )
+
+
+def reject_locked(obj):
+    """A locked entry is read-only until the owner unlocks it, however late the lock lands."""
+    if reloaded(obj, "locked"):
+        raise Problem(422, "locked", "This entry is locked.", ["id"])
 
 
 def mark_unconfirmed(obj):
@@ -116,10 +135,11 @@ def prepare(obj):
 
 
 def commit(obj):
-    reject_corrected(obj)
-    prepare(obj)
     try:
         with transaction.atomic():
+            reject_corrected(obj)
+            reject_locked(obj)
+            prepare(obj)
             obj.full_clean()
             obj.save()
     except DjangoValidationError as exc:
@@ -160,6 +180,7 @@ def remove(obj, request, kind, path="id"):
     undo_conflict = False
     try:
         with transaction.atomic():
+            reject_locked(obj)
             try:
                 obj.delete()
             except IntegrityError, DjangoValidationError:

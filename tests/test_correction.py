@@ -1609,3 +1609,84 @@ def test_a_ui_create_rolls_back_when_its_audit_cannot_be_written(
         logged_in.post(reverse(url_name, args=args), body)
 
     assert not model._default_manager.exists()
+
+
+# Measurements are left out: its edit door reads inside its own transaction, so the refusal
+# rolls that read back as well and nothing of the simulated race survives to assert on.
+CORRECTABLE_EDITS = (
+    "allergies",
+    "conditions",
+    "doses",
+    "goals",
+    "injuries",
+    "medications",
+    "programs",
+    "vaccinations",
+)
+
+
+def land_after_the_read(monkeypatch, model, **column):
+    """A second writer sets one column on the row a door just read, before that door writes."""
+    landed = []
+
+    def wrap(module):
+        read = module.fetch
+
+        def fetch(*args, **kwargs):
+            obj = read(*args, **kwargs)
+            if not landed and isinstance(obj, model):
+                model._default_manager.filter(pk=obj.pk).update(**column)
+                landed.append(obj.pk)
+            return obj
+
+        monkeypatch.setattr(module, "fetch", fetch)
+
+    for name, module in list(sys.modules.items()):
+        if name.startswith("records.api.routers") and hasattr(module, "fetch"):
+            wrap(module)
+
+
+@pytest.mark.parametrize("name", CORRECTABLE_EDITS)
+def test_a_correction_that_lands_after_the_read_refuses_the_edit(name, user, api, monkeypatch):
+    row = API_WRITES[name]
+    made = row.get("make", lambda user: {})(user)
+    created = call(api, "post", row["create"][0], {**made, **row["create"][1]})
+    assert created.status_code == 201, created.json()
+    model, pk = row["model"], created.json()["id"]
+    url = row["edit"][0].format(id=pk)
+
+    land_after_the_read(monkeypatch, model, valid_until=timezone.now())
+
+    response = call(api, "patch", url, row["edit"][1])
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    fresh = model._default_manager.get(pk=pk)
+    assert fresh.valid_until is not None
+    field, value = next(iter(row["edit"][1].items()))
+    assert getattr(fresh, field) != value
+
+
+@pytest.mark.parametrize("verb", ["patch", "delete"])
+def test_a_lock_that_lands_after_the_read_refuses_the_memory_write(verb, user, api, monkeypatch):
+    created = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "training",
+            "statement": "Mornings.",
+            "observed_at": "2026-11-20T08:00:00Z",
+        },
+    ).json()
+
+    land_after_the_read(monkeypatch, M.MemoryEntry, locked=True)
+
+    body = {"statement": "Mornings only."} if verb == "patch" else None
+    response = call(api, verb, f"/api/v1/memory/{created['id']}", body)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "locked"
+    fresh = M.MemoryEntry._default_manager.get(pk=created["id"])
+    assert (fresh.statement, fresh.locked) == ("Mornings.", True)

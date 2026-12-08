@@ -408,18 +408,14 @@ class Medication(Correctable):
     def check_overlap(self):
         """Refuse a live course that shares a day with another live course of its substance."""
         # A dismissed course schedules nothing, so it collides with nothing: the edit that
-        # puts it back in the queue must stay reachable.
+        # puts it back in the queue must stay reachable. `MedicationForm` asks the same
+        # question of the row each window belongs to.
         if self.verification_status == "refuted":
             return
-        others = Medication.objects.filter(
-            user=self.user,
-            substance__iexact=self.substance,
-            valid_until__isnull=True,
-            verification_status__in=R.TAKEN_AS_TRUE,
-        ).exclude(pk=self.pk)
-        for other in others:
-            if courses_overlap(self, other):
-                raise ValidationError(R.COURSE_OVERLAP)
+        if live_courses_overlapping(
+            self.user, self.substance, self.started, self.stopped, exclude_pk=self.pk
+        ):
+            raise ValidationError(R.COURSE_OVERLAP)
 
     def clean(self):
         if self.schedule:
@@ -839,9 +835,17 @@ def dates_overlap(first_start, first_stop, second_start, second_stop):
     ) <= (first_stop or date.max)
 
 
-def courses_overlap(first, second):
-    """Two courses of one substance must not share a day."""
-    return dates_overlap(first.started, first.stopped, second.started, second.stopped)
+def live_courses_overlapping(user, substance, started, stopped, *, exclude_pk=None, lock=False):
+    """The owner's other live courses of one substance that share a day with these dates."""
+    rows = Medication.objects.filter(
+        user=user,
+        substance__iexact=substance,
+        valid_until__isnull=True,
+        verification_status__in=R.TAKEN_AS_TRUE,
+    ).exclude(pk=exclude_pk)
+    if lock:
+        rows = rows.select_for_update()
+    return [row for row in rows if dates_overlap(started, stopped, row.started, row.stopped)]
 
 
 DOMAIN_MODELS = {

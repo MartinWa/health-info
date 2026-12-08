@@ -809,3 +809,41 @@ def test_a_split_that_widens_the_old_course_into_another_one_is_refused(user, lo
     current.refresh_from_db()
     assert (current.started, current.stopped) == (date(2026, 6, 1), None)
     assert M.Medication._default_manager.filter(user=user).count() == 2
+
+
+@pytest.mark.parametrize("earlier", ["Ramipril", "Amlodipine"])
+@pytest.mark.parametrize("submitted", ["Ramipril", "Amlodipine"])
+@pytest.mark.parametrize("status", ["confirmed", "refuted"])
+def test_a_split_judges_the_old_window_by_its_own_row(
+    earlier, submitted, status, user, logged_in, course
+):
+    current = course(substance="Ramipril", started="2026-06-01")
+    current.save()
+    M.Medication._default_manager.create(
+        user=user,
+        substance=earlier,
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 2, 1),
+        stopped=date(2026, 5, 31),
+    )
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[current.pk]),
+        medication_post(
+            substance=submitted,
+            times="20:00",
+            started="2026-03-01",
+            change_date="2026-07-01",
+            verification_status=status,
+        ),
+    )
+
+    # The row the split leaves behind keeps its own substance and its own dismissal, so only
+    # the earlier course of that substance decides whether the wider window is refused.
+    refused = earlier == "Ramipril"
+    current.refresh_from_db()
+    assert response.status_code == 303
+    assert (current.started, current.stopped) == (
+        (date(2026, 6, 1), None) if refused else (date(2026, 3, 1), date(2026, 6, 30))
+    )
+    assert M.Medication._default_manager.filter(started=date(2026, 7, 1)).exists() is not refused

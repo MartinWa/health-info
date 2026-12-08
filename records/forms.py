@@ -498,35 +498,32 @@ class MedicationForm(OwnerForm):
         else:
             stop = stopped or self.instance.stopped
             new_started = started
-        if self._overlapping(cleaned["substance"], new_started, stop):
+        if self._overlapping(
+            cleaned["substance"], new_started, stop, cleaned.get("verification_status")
+        ):
             raise ValidationError(R.COURSE_OVERLAP)
         return cleaned
 
-    def _overlapping(self, substance, started, stopped, *, lock=False):
-        """The owner's other live courses of one substance that share a day with these dates."""
+    def _overlapping(self, substance, started, stopped, status, *, lock=False):
+        """The owner's other live courses of one substance that share a day with these dates.
+
+        `status` belongs to the row the window belongs to: an edit that splits writes two rows,
+        and each window is judged by its own substance and its own dismissal.
+        """
         # A dismissed course schedules nothing, so it collides with nothing: the edit that
         # puts it back in the queue must stay reachable. `Medication.clean` says the same.
-        if self.cleaned_data.get("verification_status") == "refuted":
+        if status == "refuted":
             return []
-        rows = M.Medication.objects.filter(
-            user=self.user,
-            substance__iexact=substance,
-            valid_until__isnull=True,
-            verification_status__in=R.TAKEN_AS_TRUE,
-        ).exclude(pk=self.instance.pk)
-        if lock:
-            rows = rows.select_for_update()
-        return [
-            other
-            for other in rows
-            if M.dates_overlap(started, stopped, other.started, other.stopped)
-        ]
+        return M.live_courses_overlapping(
+            self.user, substance, started, stopped, exclude_pk=self.instance.pk, lock=lock
+        )
 
     @transaction.atomic
     def save(self, commit=True):
+        status = self.cleaned_data.get("verification_status")
         if not self.instance.pk:
             new = super().save(commit=False)
-            if self._overlapping(new.substance, new.started, new.stopped, lock=True):
+            if self._overlapping(new.substance, new.started, new.stopped, status, lock=True):
                 raise ValidationError(R.COURSE_OVERLAP)
             return super().save(commit=commit)
         new = super().save(commit=False)
@@ -536,20 +533,22 @@ class MedicationForm(OwnerForm):
                 gettext("A correction replaced this course; edit its replacement.")
             )
         if not getattr(self, "split_course", False):
-            if self._overlapping(new.substance, new.started, new.stopped, lock=True):
+            if self._overlapping(new.substance, new.started, new.stopped, status, lock=True):
                 raise ValidationError(R.COURSE_OVERLAP)
             return super().save(commit=commit)
         change_date = self.cleaned_data["change_date"]
         stopped = self.cleaned_data.get("stopped")
-        if self._overlapping(new.substance, change_date, stopped, lock=True):
+        if self._overlapping(new.substance, change_date, stopped, status, lock=True):
             raise ValidationError(R.COURSE_OVERLAP)
         before = (old.started, old.stopped)
         old.started = getattr(self, "old_started", old.started)
         old.stopped = change_date - timedelta(days=1)
         # The row the split leaves behind may not widen into another course, but an overlap it
         # already had is not this edit's question: only the courses the new window adds count.
-        widened = self._overlapping(new.substance, old.started, old.stopped, lock=True)
-        if set(widened) - set(self._overlapping(new.substance, *before)):
+        widened = self._overlapping(
+            old.substance, old.started, old.stopped, old.verification_status, lock=True
+        )
+        if set(widened) - set(self._overlapping(old.substance, *before, old.verification_status)):
             raise ValidationError(R.COURSE_OVERLAP)
         old.save()
         self.split_from = old.pk

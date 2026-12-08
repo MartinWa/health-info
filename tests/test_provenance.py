@@ -904,3 +904,41 @@ def test_a_write_that_only_needs_normalising_is_not_an_edit(slug, body, edit, us
     assert edited.status_code == 200, edited.json()
     assert edited.json()["verification_status"] == "confirmed", edit
     assert (slug, str(pk)) not in review_rows(logged_in)
+
+
+def test_an_edit_that_reviews_a_dismissed_row_clears_the_flag(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    dismiss(logged_in, "allergies", created["id"])
+    call(api, "patch", f"/api/v1/allergies/{created['id']}", {"reaction": "swelling"})
+    assert ("allergies", str(created["id"])) in review_rows(logged_in)
+
+    saved = logged_in.post(
+        reverse("records:allergies_edit", args=[created["id"]]),
+        {
+            "substance": "Peanut",
+            "type": "allergy",
+            "reaction": "swelling",
+            "severity": "mild",
+            "criticality": "low",
+            "note": "",
+            "verification_status": "refuted",
+        },
+    )
+
+    assert saved.status_code == 303
+    assert M.Allergy._default_manager.get(pk=created["id"]).verification_status == "refuted"
+    assert review_rows(logged_in) == []
+
+
+@pytest.mark.parametrize(("slug", "body", "edit"), DISMISSED_EDITS)
+def test_a_row_dismissed_before_the_audit_existed_is_still_watched(
+    slug, body, edit, user, api, logged_in
+):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    model = V.REVIEW_KINDS[slug][0]
+    model._default_manager.filter(pk=created["id"]).update(verification_status="refuted")
+    assert review_rows(logged_in) == []
+
+    call(api, "patch", f"/api/v1/{slug}/{created['id']}", edit)
+
+    assert (slug, str(created["id"])) in review_rows(logged_in)

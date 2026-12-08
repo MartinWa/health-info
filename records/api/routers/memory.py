@@ -106,8 +106,6 @@ def get_memory(request, id: int, query: NoQuery = NO_VALUE):
 @router.patch("/memory/{id}", response=MemoryItem, summary="Edit a memory entry")
 def update_memory(request, id: int, payload: MemoryPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.MemoryEntry, request, id)
-    if obj.locked:
-        raise Problem(422, "locked", "This entry is locked.", ["id"])
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
     commit_and_audit(request, obj, "update", "records.MemoryEntry")
@@ -116,7 +114,4 @@ def update_memory(request, id: int, payload: MemoryPatch, query: NoQuery = NO_VA
 
 @router.delete("/memory/{id}", response={204: None}, summary="Delete a memory entry")
 def delete_memory(request, id: int, query: NoQuery = NO_VALUE):
-    obj = fetch(M.MemoryEntry, request, id)
-    if obj.locked:
-        raise Problem(422, "locked", "This entry is locked.", ["id"])
-    return remove(obj, request, "records.MemoryEntry")
+    return remove(fetch(M.MemoryEntry, request, id), request, "records.MemoryEntry")

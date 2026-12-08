@@ -214,17 +214,17 @@ Two collections are **read-only** in the API and writable only in the UI: `labs`
 something to invent.
 
 `allergies`, `medications` and `vaccinations` are written like the rest, and carry a
-`verification_status` no client can set: every row a token writes *or edits* lands
-`unconfirmed`, so a `PATCH` cannot preserve a confirmation it did not earn, and only the owner
-confirms it, in `/memory/review`. An edit that sends back the value the row already holds changes
-nothing, and leaves the confirmation where it was. The one mark an edit leaves alone is a
-dismissal: a row the owner set to `refuted` stays `refuted` through any number of client edits, so
-a typo fix cannot bring back a course the owner took off the checklist. That dismissal is not lost
-either: the queue lists the row again, marked as edited, so the owner answers the new wording
-rather than the old. The queue lists every unconfirmed row of that kind, whether a token created it
-or rewrote it, and `summary.constraints.allergies` shows the state per row, so a reader sees an
-unconfirmed allergy rather than a bare substance. `labs` and `practitioners` have no
-`verification_status` at all.
+`verification_status` no client can set: every row a token writes *or edits* lands `unconfirmed`, so
+a `PATCH` cannot preserve a confirmation it did not earn, and only the owner confirms it, in
+`/memory/review`. An edit that sends back the value the row already holds changes nothing, and
+leaves the confirmation where it was. The one mark an edit leaves alone is a dismissal: a row the
+owner set to `refuted` stays `refuted` through any number of client edits, so a typo fix cannot
+bring back a course the owner took off the checklist. That dismissal is not lost either: the queue
+lists the row again, marked as edited, so the owner answers the new wording rather than the old; the
+owner saving that row's own edit form answers it and clears that mark. The queue lists every
+unconfirmed row of that kind, whether a token created it or rewrote it, and
+`summary.constraints.allergies` shows the state per row, so a reader sees an unconfirmed allergy
+rather than a bare substance. `labs` and `practitioners` have no `verification_status` at all.
 
 Some fields exist only in a response, because they are derived: `person.age_years`,
 `environment.state` (the same `unknown`, `none` or `present` the dashboard shows),

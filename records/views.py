@@ -266,9 +266,6 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         if not request.user.is_authenticated:
             return self.handle_no_permission()
         self.object = self.get_object()
-        # Validation writes the submitted value onto the instance, so the stored mark is read
-        # here rather than in `form_valid`.
-        self.was_refuted = getattr(self.object, "verification_status", None) == "refuted"
         if getattr(self.object, "valid_until", None) is not None:
             messages.error(
                 self.request, gettext("A correction replaced this record; edit its replacement.")
@@ -284,7 +281,6 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
                 self.request, gettext("A correction replaced this record; edit its replacement.")
             )
             return see_other(self.get_success_url())
-        was_refuted = getattr(self, "was_refuted", False)
         try:
             self.object = form.save()
         except ValidationError as exc:
@@ -300,10 +296,10 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
             self.object.pk,
         )
         refuted = getattr(self.object, "verification_status", None) == "refuted"
-        if refuted and (not was_refuted or split_from is not None):
+        if refuted:
             # Recorded like the review page's own Dismiss button, so a later client edit is
-            # compared against the moment the owner said no. A split writes a new row, and
-            # `was_refuted` describes the one it was split from, so its dismissal is new too.
+            # compared against the moment the owner said no. Saving this form is that moment
+            # every time: a row already dismissed and edited since is being reviewed again.
             audit(self.request.user, "review_dismiss", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
@@ -1679,8 +1675,9 @@ def _needs_review(user, model):
         if obj.verification_status == "unconfirmed":
             yield obj, ""
             continue
-        touching = (dismissed.get(str(obj.pk)), edited.get(str(obj.pk)))
-        if None not in touching and touching[1] > touching[0]:
+        edited_at = edited.get(str(obj.pk))
+        dismissed_at = dismissed.get(str(obj.pk))
+        if edited_at is not None and (dismissed_at is None or edited_at > dismissed_at):
             yield obj, gettext("Edited after you dismissed it")
 
 
