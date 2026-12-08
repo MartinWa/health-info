@@ -274,9 +274,10 @@ def canonical_hash(database):
     with contextlib.closing(backup.connect(database)) as probe:
         for model in models:
             columns = [field.column for field in model._meta.concrete_fields]
+            selected = ", ".join(f'"{column}"' for column in columns)
             rows = probe.execute(
-                f"select {', '.join(columns)} from {model._meta.db_table}"
-                f" order by {model._meta.pk.column}"
+                f'select {selected} from "{model._meta.db_table}"'
+                f' order by "{model._meta.pk.column}"'
             ).fetchall()
             digest.update(f"{model._meta.label}{columns}{rows}".encode())
     return digest.hexdigest()

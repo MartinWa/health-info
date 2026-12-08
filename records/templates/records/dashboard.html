@@ -124,7 +124,7 @@
               {% if item.url %}<a href="{{ item.url }}">{{ item.text }}</a>{% else %}<span>{{ item.text }}</span>{% endif %}
               <span class="activity-kind">{{ item.kind }}</span>
             </span>
-            <time class="activity-time" datetime="{{ item.at|date:'c' }}">{{ item.at|date:"j M H:i" }}</time>
+            {% if item.on %}<time class="activity-time" datetime="{{ item.on|date:'Y-m-d' }}">{{ item.on|date:"j M" }}</time>{% else %}<time class="activity-time" datetime="{{ item.at|date:'c' }}">{{ item.at|date:"j M H:i" }}</time>{% endif %}
           </li>
         {% empty %}
           <li class="hint">{% translate "Nothing logged yet." %}</li>
@@ -194,7 +194,7 @@
                 </a>
                 <span class="activity-kind">{% translate "Appointment" %}</span>
               </span>
-              <time class="activity-time" datetime="{{ appointment.at|date:'c' }}">{{ appointment.at|date:"j M H:i" }}</time>
+              {% if appointment.on %}<time class="activity-time" datetime="{{ appointment.on|date:'Y-m-d' }}">{{ appointment.on|date:"j M" }}</time>{% else %}<time class="activity-time" datetime="{{ appointment.at|date:'c' }}">{{ appointment.at|date:"j M H:i" }}</time>{% endif %}
             </li>
           {% endfor %}
         </ul>

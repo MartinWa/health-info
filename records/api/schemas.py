@@ -51,6 +51,8 @@ class ErrorBody(Schema):
     message: str
     details: list[str] | None = None
     allowed: list[str] | None = None
+    required: list[str] | None = None
+    unknown: list[str] | None = None
 
 
 class ErrorOut(Envelope):
@@ -289,6 +291,7 @@ class NoteOut(RecordOut):
 
 class AppointmentOut(RecordOut):
     at: datetime
+    on: date | None = None
     practitioner_id: int | None = None
     practitioner_name: str
     specialty: str
@@ -818,7 +821,8 @@ class NotePatch(Strict):
 
 
 class AppointmentIn(Strict):
-    at: AwareDatetime
+    at: AwareDatetime | None = None
+    on: date | None = None
     practitioner_id: int | None = None
     practitioner_name: str = Field(default="", max_length=200)
     specialty: str = Field(default="", max_length=100)
@@ -829,6 +833,7 @@ class AppointmentIn(Strict):
 
 class AppointmentPatch(Strict):
     at: AwareDatetime | None = None
+    on: date | None = None
     practitioner_id: int | None = None
     practitioner_name: str | None = Field(default=None, max_length=200)
     specialty: str | None = Field(default=None, max_length=100)

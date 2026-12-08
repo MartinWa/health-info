@@ -2,7 +2,7 @@
 
 import hashlib
 import secrets
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -407,13 +407,13 @@ class Medication(Correctable):
 
     def check_overlap(self):
         """Refuse a live course that shares a day with another live course of its substance."""
-        # A dismissed course schedules nothing, so it collides with nothing: the edit that
-        # puts it back in the queue must stay reachable. `MedicationForm` asks the same
-        # question of the row each window belongs to.
-        if self.verification_status == "refuted":
-            return
         if live_courses_overlapping(
-            self.user, self.substance, self.started, self.stopped, exclude_pk=self.pk
+            self.user,
+            self.substance,
+            self.started,
+            self.stopped,
+            status=self.verification_status,
+            exclude_pk=self.pk,
         ):
             raise ValidationError(R.COURSE_OVERLAP)
 
@@ -806,8 +806,20 @@ def restore_replaced(replaced):
     replaced.save(update_fields=fields)
 
 
+def account_midnight(day):
+    """The day's first instant in the account's own zone, which the request activates.
+
+    A zone whose clocks jump over midnight starts that day at the moment they jump, so the
+    value is normalised through UTC instead of being taken as the midnight a wall clock shows.
+    """
+    zone = timezone.get_current_timezone()
+    start = datetime.combine(day, datetime.min.time(), tzinfo=zone)
+    return start.astimezone(UTC).astimezone(zone)
+
+
 class Appointment(OwnedRecord):
     at = models.DateTimeField()
+    on = models.DateField(null=True, blank=True)
     practitioner = models.ForeignKey(
         Practitioner, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -824,8 +836,23 @@ class Appointment(OwnedRecord):
         ordering = ["at"]
         indexes = [models.Index(fields=["user", "at"])]
 
+    def clean(self):
+        # A day on its own has one instant: the midnight that starts it in the account's zone.
+        if self.on is not None:
+            self.at = account_midnight(self.on)
+
     def __str__(self):
-        return f"{self.practitioner_name or self.place or 'Appointment'} {self.at:%Y-%m-%d}"
+        day = self.on or timezone.localtime(self.at).date()
+        return f"{self.practitioner_name or self.place or 'Appointment'} {day:%Y-%m-%d}"
+
+
+def upcoming_appointments(user):
+    """Planned appointments still to come: a day without a time counts for that whole day."""
+    return Appointment._default_manager.filter(
+        Q(on__gte=timezone.localdate()) | Q(on__isnull=True, at__gte=timezone.now()),
+        user=user,
+        status="planned",
+    )
 
 
 def dates_overlap(first_start, first_stop, second_start, second_stop):
@@ -835,8 +862,17 @@ def dates_overlap(first_start, first_stop, second_start, second_stop):
     ) <= (first_stop or date.max)
 
 
-def live_courses_overlapping(user, substance, started, stopped, *, exclude_pk=None, lock=False):
-    """The owner's other live courses of one substance that share a day with these dates."""
+def live_courses_overlapping(
+    user, substance, started, stopped, *, status, exclude_pk=None, lock=False
+):
+    """The owner's other live courses of one substance that share a day with these dates.
+
+    `status` is the status of the row the window belongs to, and a dismissed course schedules
+    nothing, so it collides with nothing: the edit that puts it back in the queue must stay
+    reachable.
+    """
+    if status == "refuted":
+        return []
     rows = Medication.objects.filter(
         user=user,
         substance__iexact=substance,

@@ -34,6 +34,7 @@ _DOCUMENTED_ERRORS = {status: message for status, (_, message) in STATUS_CODES.i
 _DELETE_CONFLICT_TEXT = "Conflict. A delete answers " + ", ".join(
     f"`{code}`" for code in DELETE_CONFLICTS
 )
+_SHAPE_TELLS = {"missing": "required", "extra_forbidden": "unknown"}
 
 
 def _document_error_responses(schema):
@@ -108,6 +109,7 @@ def _handle_problem(request, exc: Problem):
 
 def _handle_validation(request, exc: NinjaValidationError):
     details = []
+    tells = {"required": [], "unknown": []}
     for error in exc.errors:
         # Pydantic prefixes the source and the parameter name; the client needs the field.
         parts = [str(part) for part in error.get("loc", ())]
@@ -117,7 +119,19 @@ def _handle_validation(request, exc: NinjaValidationError):
         name = ".".join(parts) or "body"
         if name not in details:
             details.append(name)
-    return error_response(422, "validation_error", "Some fields are invalid.", details or None)
+        # The error type says whether the field was left out or never declared; the value it
+        # carried stays out either way.
+        tell = _SHAPE_TELLS.get(error.get("type"))
+        if tell is not None and name not in tells[tell]:
+            tells[tell].append(name)
+    return error_response(
+        422,
+        "validation_error",
+        "Some fields are invalid.",
+        details or None,
+        required=tells["required"] or None,
+        unknown=tells["unknown"] or None,
+    )
 
 
 def _handle_authentication(request, exc: AuthenticationError):

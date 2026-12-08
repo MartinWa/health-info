@@ -5,7 +5,7 @@ from ninja import Router
 
 from records import models as M
 
-from ..contract import Problem, invalid, invalid_field
+from ..contract import invalid, invalid_field
 from ..params import (
     END_QUERY,
     LIMIT_QUERY,
@@ -24,6 +24,7 @@ from ..queries import (
     created,
     fetch,
     prepare,
+    reject_locked,
     remove,
     render,
     user_of,
@@ -75,8 +76,7 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
         obj = create_and_audit(M.MemoryEntry, request, data)
     else:
         old = fetch(M.MemoryEntry, request, corrects_id, path="corrects_id")
-        if old.locked:
-            raise Problem(422, "locked", "This entry is locked.", ["corrects_id"])
+        reject_locked(old, "corrects_id")
         entry = M.MemoryEntry(
             user=user_of(request),
             source=M.Source.CLIENT,
@@ -93,7 +93,7 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
         try:
             entry.full_clean()
         except DjangoValidationError as exc:
-            raise invalid(exc) from exc
+            raise invalid(exc, instance=entry) from exc
         obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
     return created(request, render(MemoryOut, obj))
 

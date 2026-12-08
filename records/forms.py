@@ -504,18 +504,21 @@ class MedicationForm(OwnerForm):
             raise ValidationError(R.COURSE_OVERLAP)
         return cleaned
 
-    def _overlapping(self, substance, started, stopped, status, *, lock=False):
+    def _overlapping(self, substance, started, stopped, status=None, *, lock=False):
         """The owner's other live courses of one substance that share a day with these dates.
 
         `status` belongs to the row the window belongs to: an edit that splits writes two rows,
-        and each window is judged by its own substance and its own dismissal.
+        and each window is judged by its own substance and its own dismissal. A window the
+        cleaned data says nothing about is judged by the row being edited.
         """
-        # A dismissed course schedules nothing, so it collides with nothing: the edit that
-        # puts it back in the queue must stay reachable. `Medication.clean` says the same.
-        if status == "refuted":
-            return []
         return M.live_courses_overlapping(
-            self.user, substance, started, stopped, exclude_pk=self.instance.pk, lock=lock
+            self.user,
+            substance,
+            started,
+            stopped,
+            status=self.instance.verification_status if status is None else status,
+            exclude_pk=self.instance.pk,
+            lock=lock,
         )
 
     @transaction.atomic
@@ -586,10 +589,18 @@ class VaccinationForm(OwnerForm):
 
 
 class AppointmentForm(OwnerForm):
+    at = forms.DateTimeField(
+        required=False, help_text="The day and time; leave it empty when only the day is known."
+    )
+    on = forms.DateField(
+        required=False, help_text="The day alone, when the time is not known. Fill in one only."
+    )
+
     class Meta:
         model = M.Appointment
         fields = [
             "at",
+            "on",
             "practitioner",
             "practitioner_name",
             "specialty",
@@ -598,6 +609,17 @@ class AppointmentForm(OwnerForm):
             "status",
             "outcome_note",
         ]
+
+    def clean(self):
+        cleaned = super().clean()
+        at, on = cleaned.get("at"), cleaned.get("on")
+        if at is not None and on is not None:
+            self.add_error("on", "Give a time or a day without one, not both.")
+        elif at is None and on is None:
+            self.add_error("at", "Give a time, or a day when the time is unknown.")
+        elif at is None:
+            cleaned["at"] = M.account_midnight(on)
+        return cleaned
 
 
 class EventForm(OwnerForm):

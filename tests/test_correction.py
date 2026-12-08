@@ -472,6 +472,8 @@ def test_a_constraint_violation_does_not_name_the_constraint(user, api):
         "message": R.SAFE_MESSAGES["invalid"],
         "details": ["non_field_errors"],
         "allowed": None,
+        "required": None,
+        "unknown": None,
     }
 
 
@@ -1690,3 +1692,38 @@ def test_a_lock_that_lands_after_the_read_refuses_the_memory_write(verb, user, a
     assert response.json()["error"]["code"] == "locked"
     fresh = M.MemoryEntry._default_manager.get(pk=created["id"])
     assert (fresh.statement, fresh.locked) == ("Mornings.", True)
+
+
+def test_a_lock_that_lands_after_the_read_refuses_a_correction(user, api, monkeypatch):
+    created = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "training",
+            "statement": "Mornings.",
+            "observed_at": "2026-11-20T08:00:00Z",
+        },
+    ).json()
+
+    land_after_the_read(monkeypatch, M.MemoryEntry, locked=True)
+
+    response = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "correction",
+            "subject": "training",
+            "statement": "Mornings only.",
+            "observed_at": "2026-11-21T08:00:00Z",
+            "corrects_id": created["id"],
+        },
+    )
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "locked"
+    assert error["details"] == ["corrects_id"]
+    assert not M.MemoryEntry._default_manager.filter(corrects_id=created["id"]).exists()

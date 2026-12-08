@@ -12,7 +12,7 @@
       <ul class="timeline">
         {% for item in items %}
           <li>
-            <time datetime="{{ item.at|date:'c' }}">{{ item.at|isodate }}</time>
+            {% if item.on %}<time datetime="{{ item.on|date:'Y-m-d' }}">{{ item.on|isodate }}</time>{% else %}<time datetime="{{ item.at|date:'c' }}">{{ item.at|isodate }}</time>{% endif %}
             <span>{% if item.url %}<a href="{{ item.url }}">{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}</span>
             <span class="kind">{{ item.kind }}</span>
           </li>

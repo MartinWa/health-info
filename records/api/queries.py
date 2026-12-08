@@ -44,7 +44,7 @@ def validate_fields(obj):
     try:
         obj.clean_fields()
     except DjangoValidationError as exc:
-        raise invalid(exc) from exc
+        raise invalid(exc, instance=obj) from exc
 
 
 def reloaded(obj, name):
@@ -68,10 +68,10 @@ def reject_corrected(obj):
         )
 
 
-def reject_locked(obj):
+def reject_locked(obj, path="id"):
     """A locked entry is read-only until the owner unlocks it, however late the lock lands."""
     if reloaded(obj, "locked"):
-        raise Problem(422, "locked", "This entry is locked.", ["id"])
+        raise Problem(422, "locked", "This entry is locked.", [path])
 
 
 def mark_unconfirmed(obj):
@@ -143,7 +143,7 @@ def commit(obj):
             obj.full_clean()
             obj.save()
     except DjangoValidationError as exc:
-        raise invalid(exc) from exc
+        raise invalid(exc, instance=obj) from exc
     return obj
 
 
@@ -292,7 +292,7 @@ def save_record(obj, old=None):
     try:
         return M.apply_correction(old, obj)
     except DjangoValidationError as exc:
-        raise invalid(exc) from exc
+        raise invalid(exc, instance=obj) from exc
 
 
 def resolve_metric_or_422(code: str) -> R.Metric:
@@ -326,6 +326,21 @@ def practitioner_for(request, practitioner_id):
     if practitioner_id is None:
         return None
     return fetch(M.Practitioner, request, practitioner_id, path="practitioner_id")
+
+
+def appointment_start(data):
+    """Fill in the instant an appointment starts from the one of `at` and `on` a body names.
+
+    A day without a time is kept as that day's midnight in the account's own zone, with `on`
+    left in place so a reader knows the time was never given.
+    """
+    at, on = data.get("at"), data.get("on")
+    if at is not None and on is not None:
+        raise invalid_field("at", "Give a time or a day without one, not both.")
+    if at is None and on is None:
+        raise invalid_field("at", "Give a time, or a day when the time is unknown.")
+    data["at"] = at or M.account_midnight(on)
+    data["on"] = on
 
 
 def apply_practitioner(request, obj, data):

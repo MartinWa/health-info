@@ -77,6 +77,7 @@ def recent_activity(user, limit=6):
             items.append(
                 {
                     "at": getattr(obj, when_field),
+                    "on": getattr(obj, "on", None),
                     "kind": kind,
                     "text": text(obj),
                     "url": reverse(url_name, args=[obj.pk]) if url_name else None,
@@ -158,11 +159,7 @@ def domain_lines(user):
     goals = list(
         M.Goal._default_manager.filter(user=user, status="active", valid_until__isnull=True)
     )
-    next_appointment = (
-        M.Appointment._default_manager.filter(user=user, at__gte=timezone.now(), status="planned")
-        .order_by("at")
-        .first()
-    )
+    next_appointment = M.upcoming_appointments(user).order_by("at").first()
     last_measurement = (
         M.Measurement._default_manager.filter(
             user=user, parent__isnull=True, valid_until__isnull=True
