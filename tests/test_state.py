@@ -86,3 +86,11 @@ def test_none_survives_a_later_delete_of_the_row_it_outlived(user, api, old_inju
     call(api, "delete", f"/api/v1/injuries/{old_injury.pk}")
 
     assert M.domain_state(user, "injuries") == "none"
+
+
+def test_the_programme_has_no_state_of_its_own(api):
+    response = put_state(api, "program", "none")
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["domain"]
+    assert "program" not in R.NONE_ELIGIBLE

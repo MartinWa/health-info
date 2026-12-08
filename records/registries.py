@@ -98,8 +98,9 @@ DOMAINS = (
     "memory",
 )
 
-# The two singletons always have a row, so neither can be answered with "none".
-NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment"}
+# The two singletons always have a row, and no page offers a state control for the programme,
+# so none of the three can be answered with "none".
+NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment", "program"}
 
 ROUTES = (
     "oral",

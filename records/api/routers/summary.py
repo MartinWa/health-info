@@ -33,7 +33,9 @@ def build_summary(request):
     person = M.Person._default_manager.filter(user=user).first()
     environment = M.Environment._default_manager.filter(user=user).first()
     program = (
-        M.Program._default_manager.filter(user=user).order_by("-started", "-created_at").first()
+        M.Program._default_manager.filter(user=user, valid_until__isnull=True)
+        .order_by("-started", "-created_at")
+        .first()
     )
     goals = M.Goal._default_manager.filter(
         user=user, status="active", valid_until__isnull=True
@@ -116,9 +118,11 @@ def build_summary(request):
         },
         "missing": [domain for domain in R.DOMAINS if M.domain_state(user, domain) == "unknown"],
         "memory": {
-            "pinned": M.MemoryEntry._default_manager.filter(user=user, pinned=True).count(),
+            "pinned": M.MemoryEntry._default_manager.filter(
+                user=user, pinned=True, valid_until__isnull=True
+            ).count(),
             "open_follow_ups": M.MemoryEntry._default_manager.filter(
-                user=user, kind="follow_up", status="active"
+                user=user, kind="follow_up", status="active", valid_until__isnull=True
             ).count(),
         },
     }

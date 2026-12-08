@@ -111,7 +111,9 @@ def recent_activity(user, limit=6):
         "records:notes_detail",
     )
     add(
-        M.Dose._default_manager.filter(user=user).select_related("medication"),
+        M.Dose._default_manager.filter(user=user, valid_until__isnull=True).select_related(
+            "medication"
+        ),
         "Dose",
         lambda obj: f"{obj.medication} {obj.status}",
         None,
@@ -146,7 +148,9 @@ def domain_lines(user):
     person = M.Person._default_manager.filter(user=user).first()
     environment = M.Environment._default_manager.filter(user=user).first()
     program = (
-        M.Program._default_manager.filter(user=user).order_by("-started", "-created_at").first()
+        M.Program._default_manager.filter(user=user, valid_until__isnull=True)
+        .order_by("-started", "-created_at")
+        .first()
     )
     goals = list(
         M.Goal._default_manager.filter(user=user, status="active", valid_until__isnull=True)
@@ -204,17 +208,22 @@ def domain_lines(user):
         ),
         (
             "conditions",
-            f"{_count(M.Condition, user, status='active')} active",
+            f"{_count(M.Condition, user, status='active', valid_until__isnull=True)} active",
             "records:conditions_list",
             "View",
         ),
         (
             "injuries",
-            f"{_count(M.Injury, user, status='active')} active",
+            f"{_count(M.Injury, user, status='active', valid_until__isnull=True)} active",
             "records:injuries_list",
             "View",
         ),
-        ("allergies", f"{_count(M.Allergy, user)} recorded", "records:allergies_list", "View"),
+        (
+            "allergies",
+            f"{_count(M.Allergy, user, valid_until__isnull=True)} recorded",
+            "records:allergies_list",
+            "View",
+        ),
         (
             "medications",
             f"{_count(M.Medication, user, stopped__isnull=True, valid_until__isnull=True)} "
@@ -245,10 +254,15 @@ def domain_lines(user):
             "records:checkins_list",
             "View",
         ),
-        ("labs", f"{_count(M.Lab, user)} results", "records:labs_list", "View"),
+        (
+            "labs",
+            f"{_count(M.Lab, user)} results",
+            "records:labs_list",
+            "View",
+        ),
         (
             "vaccinations",
-            f"{_count(M.Vaccination, user)} recorded",
+            f"{_count(M.Vaccination, user, valid_until__isnull=True)} recorded",
             "records:vaccinations_list",
             "View",
         ),

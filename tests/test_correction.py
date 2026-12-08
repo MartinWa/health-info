@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
+from records import schedule as S
 
 
 def call(client, method, url, payload=None):
@@ -246,3 +247,63 @@ def test_the_owner_can_still_edit_a_course_a_correction_replaced(user, api, logg
     )
 
     assert response.status_code == 303, response.content.decode()[:400]
+
+
+def test_a_corrected_allergy_is_counted_once_on_the_dashboard(user, api):
+    from records import summary
+
+    original = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    call(
+        api, "post", "/api/v1/allergies", {"substance": "Penicillin", "corrects_id": original["id"]}
+    )
+
+    line = next(row for row in summary.domain_lines(user) if row["domain"] == "allergies")
+
+    assert line["summary"] == "1 recorded"
+
+
+def test_health_counts_a_corrected_row_once_where_the_collection_corrects(user, api):
+    original = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    call(
+        api, "post", "/api/v1/allergies", {"substance": "Penicillin", "corrects_id": original["id"]}
+    )
+    call(api, "post", "/api/v1/notes", {"body": "note"})
+
+    counts = api.get("/api/v1/health").json()["counts"]
+
+    assert counts["allergies"] == 1
+    assert counts["notes"] == 1
+
+
+def test_the_current_programme_is_the_one_a_correction_created(user, api):
+    from records import summary
+
+    original = call(api, "post", "/api/v1/programs", {"name": "Old", "phase": "base"}).json()
+    call(
+        api,
+        "post",
+        "/api/v1/programs",
+        {"name": "New", "phase": "build", "corrects_id": original["id"]},
+    )
+
+    line = next(row for row in summary.domain_lines(user) if row["domain"] == "program")
+    api_line = api.get("/api/v1/summary").json()["summary"]["program"]
+
+    assert line["summary"].startswith("New")
+    assert api_line["name"] == "New"
+
+
+def test_the_checklist_counts_only_current_doses_of_a_corrected_course(user, api, course):
+    from records import summary
+
+    prescription = course()
+    prescription.save()
+    slot = (timezone.now() + timedelta(hours=1)).isoformat()
+    body = {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1}
+    first = call(api, "post", "/api/v1/doses", body).json()
+    call(api, "post", "/api/v1/doses", {**body, "dose": 2, "corrects_id": first["id"]})
+
+    today = timezone.localdate()
+    groups = summary.dose_groups(S.planned_slots(user, today, today))
+
+    assert sum(group["total"] for group in groups) == 1

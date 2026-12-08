@@ -13,16 +13,12 @@
   </div>
 
   {% if domain %}
-    {% if state != "present" or new_url %}
-      <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
-        {% csrf_token %}
-        {% if state != "present" %}
-          <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>
-          <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
-        {% endif %}
-        {% if new_url %}<a class="tap" href="{{ new_url }}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>{% endif %}
-      </form>
-    {% endif %}
+    <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
+      {% csrf_token %}
+      <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>
+      <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
+      {% if new_url %}<a class="tap" href="{{ new_url }}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>{% endif %}
+    </form>
   {% endif %}
 
   <form class="filters" method="get" action="{{ request.path }}" role="search" aria-label="{% translate "Filter records" %}" data-filter-form>
@@ -53,6 +49,7 @@
               {% for cell in row.cells %}<td data-label="{{ column_labels|slice:forloop.counter|last }}">{{ cell }}</td>{% endfor %}
               <td class="row-actions">
                 {% if row.source != "owner" %}<span class="badge">{% if row.reported_by %}{{ row.reported_by }}{% else %}{{ row.source }}{% endif %}</span>{% endif %}
+                {% if row.corrected %}<span class="badge">{% translate "Corrected" %}</span>{% endif %}
                 {% if row.detail_url %}<a href="{{ row.detail_url }}">{% translate "Open" %}</a>{% endif %}
               </td>
             </tr>

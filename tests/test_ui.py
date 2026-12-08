@@ -1,5 +1,6 @@
 """UI smoke: the survival surfaces, the segmented state control, no echoed values."""
 
+import json
 import logging
 import re
 from datetime import date, datetime, timedelta
@@ -608,7 +609,7 @@ def test_the_medication_form_carries_the_whole_schedule_builder(user, logged_in)
     }
 
 
-def test_a_present_domain_drops_the_two_state_buttons_and_keeps_yes(user, logged_in):
+def test_a_present_domain_offers_none_and_keeps_yes(user, logged_in):
     M.Allergy._default_manager.create(user=user, substance="Pollen", source="owner")
 
     response = logged_in.get(reverse("records:allergies_list") + "?source=client")
@@ -616,10 +617,11 @@ def test_a_present_domain_drops_the_two_state_buttons_and_keeps_yes(user, logged
     body = response.content.decode()
     assert M.domain_state(user, "allergies") == "present"
     assert response.context["rows"] == []  # the filter empties the table
-    assert "Not asked yet" not in body
-    assert 'value="none"' not in body
+    assert "Not asked yet" in body
+    assert 'value="none"' in body
     assert re.search(
-        rf'<a class="tap" href="{re.escape(reverse("records:allergies_new"))}"', body
+        rf'<a class="tap" href="{re.escape(reverse("records:allergies_new"))}" aria-current="true"',
+        body,
     ), body
 
 
@@ -661,7 +663,9 @@ def test_the_plain_measurement_form_keeps_its_own_order(logged_in):
 
 
 @pytest.mark.parametrize("state", ["unknown", "none"])
-def test_a_record_written_after_the_page_load_wins_over_the_state(state, user, logged_in):
+def test_the_owner_answer_is_stored_even_beside_a_row_and_a_later_row_takes_it_back(
+    state, user, logged_in
+):
     url = reverse("records:state", args=["allergies"])
     page = logged_in.get(reverse("records:allergies_list"))
     assert "Not asked yet" in page.content.decode()  # the page said the domain was unasked
@@ -670,9 +674,13 @@ def test_a_record_written_after_the_page_load_wins_over_the_state(state, user, l
     response = logged_in.post(url, {"state": state})
 
     assert response.status_code == 303
+    assert M.DomainState._default_manager.get(user=user, domain="allergies").state == state
+    assert M.domain_state(user, "allergies") == ("none" if state == "none" else "present")
+    assert M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
+
+    M.Allergy._default_manager.create(user=user, substance="Birch")
+
     assert M.domain_state(user, "allergies") == "present"
-    assert not M.DomainState._default_manager.filter(user=user, domain="allergies").exists()
-    assert not M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
 
 
 @pytest.mark.parametrize("state", ["unknown", "none"])
@@ -696,7 +704,7 @@ def test_the_labs_list_states_its_own_domain_and_points_at_the_new_panel(user, l
         user=user, panel="Lipids", analyte="LDL", value=2.5, collected_at=timezone.now()
     )
     present = logged_in.get(reverse("records:labs_list")).content.decode()
-    assert "Not asked yet" not in present
+    assert "Not asked yet" in present
     assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', present)
 
 
@@ -830,3 +838,74 @@ def test_a_schedule_shape_refusal_lands_on_its_own_field(case, user, logged_in, 
 
     assert retry.status_code == 303
     assert M.Medication._default_manager.get(user=user).schedule == case["schedule"]
+
+
+def test_a_dose_tap_lands_on_the_current_row_after_a_correction(user, logged_in, api, course):
+    medication = course(started=date(2026, 11, 2))
+    medication.save()
+    slot = (timezone.now() + timedelta(hours=1)).isoformat()
+    body = {
+        "medication_id": medication.pk,
+        "at": slot,
+        "scheduled_for": slot,
+        "dose": 1,
+        "status": "skipped",
+    }
+    first = api.post("/api/v1/doses", data=json.dumps(body), content_type="application/json")
+    assert first.status_code == 201, first.json()
+    current = api.post(
+        "/api/v1/doses",
+        data=json.dumps({**body, "corrects_id": first.json()["id"]}),
+        content_type="application/json",
+    )
+    assert current.status_code == 201, current.json()
+
+    response = logged_in.post(
+        reverse("records:quick_dose"),
+        {"medication_id": medication.pk, "scheduled_for": slot, "status": "taken"},
+    )
+
+    rows = M.Dose._default_manager.filter(medication=medication)
+    assert response.status_code == 303
+    assert rows.count() == 2
+    assert rows.get(pk=current.json()["id"]).status == "skipped"
+    assert rows.get(pk=first.json()["id"]).status == "skipped"
+
+
+def test_the_review_queue_forgets_a_row_a_correction_replaced(user, logged_in, api):
+    original = api.post(
+        "/api/v1/allergies",
+        data=json.dumps({"substance": "Penicillin"}),
+        content_type="application/json",
+    ).json()
+    api.post(
+        "/api/v1/allergies",
+        data=json.dumps({"substance": "Penicillin", "corrects_id": original["id"]}),
+        content_type="application/json",
+    )
+
+    response = logged_in.get(reverse("records:dashboard"))
+
+    assert len(response.context["review_rows"]) == 1
+    assert response.context["review_rows"][0]["text"] == "Penicillin"
+
+
+def test_a_corrected_row_is_marked_in_the_list_and_dated_in_the_detail(user, logged_in, api):
+    original = api.post(
+        "/api/v1/allergies",
+        data=json.dumps({"substance": "Penicillin"}),
+        content_type="application/json",
+    ).json()
+    api.post(
+        "/api/v1/allergies",
+        data=json.dumps({"substance": "Penicillin", "corrects_id": original["id"]}),
+        content_type="application/json",
+    )
+
+    listing = logged_in.get(reverse("records:allergies_list")).content.decode()
+    detail = logged_in.get(
+        reverse("records:allergies_detail", args=[original["id"]])
+    ).content.decode()
+
+    assert listing.count("Corrected") == 1
+    assert "Valid until" in detail

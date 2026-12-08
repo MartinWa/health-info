@@ -141,6 +141,7 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
                     "cells": [display(obj, name) for _, name in self.columns],
                     "source": obj.source,
                     "reported_by": obj.reported_by,
+                    "corrected": getattr(obj, "valid_until", None) is not None,
                     "detail_url": reverse(self.detail_url_name, args=[obj.pk])
                     if self.detail_url_name
                     else None,
@@ -165,12 +166,15 @@ class RecordDetail(LoginRequiredMixin, OwnedMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        rows = [
+            (name.replace("_", " ").capitalize(), display(self.object, name))
+            for name in self.detail_fields
+        ]
+        if getattr(self.object, "valid_until", None):
+            rows.append((gettext_lazy("Valid until"), display(self.object, "valid_until")))
         context.update(
             title=self.title,
-            rows=[
-                (name.replace("_", " ").capitalize(), display(self.object, name))
-                for name in self.detail_fields
-            ],
+            rows=rows,
             edit_url=self._edit_url(),
             delete_url=reverse(self.delete_url_name, args=[self.object.pk])
             if self.delete_url_name
@@ -951,7 +955,10 @@ def dashboard(request):
         (obj, slug)
         for slug, (model, _, _) in REVIEW_KINDS.items()
         for obj in model._default_manager.filter(
-            user=user, source="client", verification_status="unconfirmed"
+            user=user,
+            source="client",
+            verification_status="unconfirmed",
+            valid_until__isnull=True,
         )
     ]
     slots = S.planned_slots(user, today, today)
@@ -1100,9 +1107,9 @@ def program(request):
             M.Program._default_manager.filter(user=request.user), pk=int(wanted)
         )
     else:
-        instance = M.Program._default_manager.filter(user=request.user).order_by(
-            "-started", "-created_at"
-        ).first() or M.Program(user=request.user)
+        instance = M.Program._default_manager.filter(
+            user=request.user, valid_until__isnull=True
+        ).order_by("-started", "-created_at").first() or M.Program(user=request.user)
     return _singleton_form(
         request, F.ProgramForm, instance, "Programme", "records:program", "records.Program"
     )
@@ -1119,10 +1126,6 @@ def set_domain_state(request, domain):
     if state not in ("unknown", "none"):
         raise Http404
     with transaction.atomic():
-        # A row written since the page loaded wins: an explicit state beside a record is a lie
-        # that only surfaces when the last row is deleted.
-        if M.domain_state(request.user, domain) == "present":
-            return see_other(reverse(url_name))
         M.DomainState._default_manager.update_or_create(
             user=request.user, domain=domain, defaults={"state": state}
         )
@@ -1223,6 +1226,7 @@ def quick_dose(request):
                 user=request.user,
                 medication=medication,
                 scheduled_for=scheduled_for,
+                valid_until__isnull=True,
                 defaults={"status": status, "at": timezone.now()},
             )
         audit(request.user, "dose", "records.Dose")
@@ -1255,7 +1259,7 @@ def regimen(request):
         {
             "course": course,
             "schedule": S.describe_schedule(course.schedule),
-            "doses": course.doses.count(),
+            "doses": course.doses.filter(valid_until__isnull=True).count(),
             "detail_url": reverse("records:medications_detail", args=[course.pk]),
         }
         for course in courses
@@ -1528,7 +1532,10 @@ def memory_review(request):
         }
         for slug, (model, url_name, edit_url) in REVIEW_KINDS.items()
         for obj in model._default_manager.filter(
-            user=user, source="client", verification_status="unconfirmed"
+            user=user,
+            source="client",
+            verification_status="unconfirmed",
+            valid_until__isnull=True,
         )
     ]
     spot = sorted(

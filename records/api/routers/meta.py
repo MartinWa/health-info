@@ -20,6 +20,13 @@ logger = logging.getLogger("django")
 router = Router()
 
 
+def _current(queryset):
+    """A corrected row is history: no total counts it."""
+    if "valid_until" in {field.name for field in queryset.model._meta.fields}:
+        return queryset.filter(valid_until__isnull=True)
+    return queryset
+
+
 @router.get("/healthz", auth=None, response=LivenessOut, summary="Liveness probe")
 def healthz(request, query: NoQuery = NO_VALUE):
     """Anonymous, and it reads a table: a process that cannot reach the database is not alive."""
@@ -35,10 +42,10 @@ def healthz(request, query: NoQuery = NO_VALUE):
 def health(request, query: NoQuery = NO_VALUE):
     user = user_of(request)
     counts = {
-        domain: model._default_manager.filter(user=user).count()
+        domain: _current(model._default_manager.filter(user=user)).count()
         for domain, model in M.DOMAIN_MODELS.items()
     }
-    counts["doses"] = M.Dose._default_manager.filter(user=user).count()
+    counts["doses"] = M.Dose._default_manager.filter(user=user, valid_until__isnull=True).count()
     return {
         **envelope(),
         "status": "ok",

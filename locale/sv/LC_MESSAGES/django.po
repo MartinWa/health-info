@@ -815,6 +815,9 @@ msgstr "Korrigera påståendet"
 msgid "Corrected by"
 msgstr "Rättat av"
 
+msgid "Corrected"
+msgstr "Rättad"
+
 msgid "Dismiss"
 msgstr "Avvisa"
 

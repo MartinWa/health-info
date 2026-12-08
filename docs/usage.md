@@ -86,6 +86,10 @@ Two rules show up on all of them. A row that belongs to another account is a `40
 orphan something is refused with a message and the row survives: a course that still has
 doses, or a claim a later entry corrects, stays until what points at it is dealt with first.
 
+A row a later row replaced wears a **Corrected** badge in its list, and its own page adds the
+moment it stopped being current under **Valid until**. It keeps its values and stays readable;
+it just stops being counted anywhere, since only the current row is the record.
+
 ## The context pages
 
 `/context/person` is the account itself: name, birth date and how precise it is, sex at

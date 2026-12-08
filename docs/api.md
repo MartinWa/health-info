@@ -162,14 +162,15 @@ row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measur
 names the second row, not the first: correcting a row that is already dated out is a `422`. An
 id that belongs to another account is a `404` naming `corrects_id`.
 
-Every row carries `corrects_id` and `valid_until`, `null` when the collection does not correct
-and always `null` on a current row. `valid_until` is what "current" means: a corrected row is
-counted in no total, no goal list, no adherence figure and no trend, which is why correcting a
-goal cannot fire the opposite-direction warning against the row it replaced. Two refusals are
-deliberate: a `blood_pressure` panel is not corrected through `measurements`, because its
-components are rows of their own, and deleting a row that a correction names is the `409`
-above. A correction carries no audit kind of its own — it is a create, and the pairing is
-visible in the two rows.
+Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
+current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
+`practitioners` carry neither key, because nothing replaces them. `valid_until` is what
+"current" means: a corrected row is counted in no total, no goal list, no adherence figure, no
+trend and no `/health` count, which is why correcting a goal cannot fire the opposite-direction
+warning against the row it replaced. Two refusals are deliberate: a `blood_pressure` panel is
+not corrected through `measurements`, because its components are rows of their own, and deleting
+a row that a correction names is the `409` above. A correction carries no audit kind of its own
+— it is a create, and the pairing is visible in the two rows.
 
 Two collections are **read-only** in the API and writable only in the UI: `labs` and
 `practitioners`. They answer `GET` on the collection and `GET` on `/{id}`, and nothing else: no
@@ -196,8 +197,8 @@ says the question was never put, `none` says it was and the answer is "no curren
 older than the answer does not erase it — that is how "no current injuries" survives a 2023
 injury that stays readable in `/injuries`. A row written *after* the answer takes the domain
 back to `present`, so a state can never hide data recorded later. `identity` and `environment`
-always have a row, so they are refused. The answer is audited as `domain_state` with the
-domain and the state, and no value.
+always have a row, and no page offers a state for the programme, so all three are refused. The
+answer is audited as `domain_state` with the domain and the state, and no value.
 
 ### The metric vocabulary
 
