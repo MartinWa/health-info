@@ -88,6 +88,9 @@ def parse(source: Path) -> tuple[list[Entry], dict[str, str]]:
             field = "plural"
             entry.msgid_plural = _unquote(line)
         elif line.startswith("msgid"):
+            if entry.msgid or entry.msgstr or entry.msgstr_plural:
+                flush()
+                entry.line = number
             field = "id"
             entry.msgid = _unquote(line)
         elif line.startswith("msgstr["):

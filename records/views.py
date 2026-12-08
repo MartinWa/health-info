@@ -298,9 +298,9 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
             )
             messages.error(
                 self.request,
-                "A correction replaces this record; delete that first."
+                gettext("A correction replaces this record; delete that first.")
                 if blocked_by_correction
-                else "This record is referenced by other rows; remove those first.",
+                else gettext("This record is referenced by other rows; remove those first."),
             )
             return HttpResponseRedirect(self.get_success_url())
         except IntegrityError, ValidationError:
@@ -1286,6 +1286,7 @@ def quick_dose(request):
                 schedule__type="prn",
                 stopped__isnull=True,
                 valid_until__isnull=True,
+                verification_status__in=S.TAKEN_AS_TRUE,
             ).order_by("substance"),
         },
     )

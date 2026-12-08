@@ -965,3 +965,82 @@ def test_the_ui_delete_does_not_call_a_logged_dose_a_correction(user, logged_in)
     texts = [str(message) for message in get_messages(response.wsgi_request)]
     assert texts == ["This record is referenced by other rows; remove those first."]
     assert M.Medication._default_manager.filter(pk=medication.pk).exists()
+
+
+def test_splitting_a_corrected_course_starts_an_owner_course_with_no_lineage(
+    user, logged_in, course, api
+):
+    original = course(substance="Ramipril", started=date(2026, 11, 2))
+    original.save()
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": "Ramipril",
+            "strength": 10,
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": "2026-11-02",
+            "corrects_id": original.pk,
+        },
+    )
+    assert corrected.status_code == 201, corrected.json()
+    current = M.Medication._default_manager.get(user=user, valid_until__isnull=True)
+    assert current.corrects_id == original.pk
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[current.pk]),
+        {
+            "kind": current.kind,
+            "substance": current.substance,
+            "strength": "20",
+            "unit": "mg",
+            "route": "",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-02",
+            "change_date": str(timezone.localdate()),
+            "indication": "",
+            "practitioner": "",
+            "purpose_note": "",
+        },
+    )
+    assert response.status_code == 303, response.content.decode()[:400]
+
+    split = M.Medication._default_manager.get(
+        user=user, valid_until__isnull=True, stopped__isnull=True
+    )
+    assert split.corrects_id is None
+    assert split.source == M.Source.OWNER
+    assert split.reported_by == ""
+    assert M.Medication._default_manager.filter(corrects=original).count() == 1
+
+
+def test_a_refuted_prn_course_is_not_offered_on_the_quick_dose_page(user, logged_in, course):
+    course(substance="Ibuprofen", schedule={"type": "prn"}, verification_status="refuted").save()
+    course(
+        substance="Paracetamol", schedule={"type": "prn"}, verification_status="suspected"
+    ).save()
+
+    page = logged_in.get(reverse("records:quick_dose")).content.decode()
+
+    assert "Ibuprofen" not in page
+    assert "Paracetamol" in page
+
+
+def test_the_ui_delete_messages_are_translated(user, logged_in):
+    original = M.Goal._default_manager.create(
+        user=user, metric="weight", direction="decrease", target=80
+    )
+    replacement = M.Goal._default_manager.create(
+        user=user, metric="weight", direction="decrease", target=75
+    )
+    M.apply_correction(original, replacement)
+
+    logged_in.cookies["django_language"] = "sv"
+
+    response = logged_in.post(reverse("records:goals_delete", args=[original.pk]))
+
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert texts == ["En rättelse ersätter posten; ta bort den först."]

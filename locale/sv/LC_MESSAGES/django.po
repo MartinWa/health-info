@@ -811,11 +811,19 @@ msgstr "Klientposter"
 
 msgid "Unconfirmed client writes"
 msgstr "Obekräftade klientposter"
+
 msgid "Undoing this correction would clash with a later record."
 msgstr "Att ångra rättelsen skulle krocka med en senare post."
 
+msgid "A correction replaces this record; delete that first."
+msgstr "En rättelse ersätter posten; ta bort den först."
+
+msgid "This record is referenced by other rows; remove those first."
+msgstr "Posten refereras av andra rader; ta bort dem först."
+
 msgid "A correction replaced this claim; change its replacement."
 msgstr "En rättelse ersatte påståendet; ändra dess ersättare."
+
 msgid "A correction replaced this claim; open its replacement to change it."
 msgstr "En rättelse ersatte påståendet; öppna dess ersättare för att ändra det."
 

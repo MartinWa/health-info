@@ -488,6 +488,9 @@ class MedicationForm(OwnerForm):
             old.save()
             new.pk = None
             new._state.adding = True
+            new.corrects = None
+            new.source = M.Source.OWNER
+            new.reported_by = ""
             new.started = change_date
             new.stopped = self.cleaned_data.get("stopped")
             new.save()

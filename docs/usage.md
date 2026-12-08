@@ -176,8 +176,9 @@ Rows a token wrote arrive `unconfirmed`, and so does a row a token edited: a con
 owner gave does not survive a rewrite it did not see. `/memory/review` lists the ones that need a
 person — unconfirmed allergies, conditions, injuries, courses and vaccinations, whether a client
 created them or changed them — each with confirm and dismiss. Dismissing marks the row refuted
-and keeps it. Under that, the newest few rows of the other kinds are listed read-only, so a
-glance is enough to notice something odd without turning the page into a queue.
+and keeps it; a refuted course stops filling checklist slots and comes off the as-needed picker
+on the log-a-dose page. Under that, the newest few rows of the other kinds are listed
+read-only, so a glance is enough to notice something odd without turning the page into a queue.
 
 ### Promoting a symptom
 
