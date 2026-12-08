@@ -164,7 +164,8 @@ Two actions look similar and are not:
 
 Deleting a claim that a later entry corrects is refused: the page says a newer entry corrects
 it, and the API answers `409` with `error.code: "has_corrections"`. Deal with the correction
-first.
+first: deleting the correction brings the claim back, active and current again, which is how a
+correction made by mistake is undone.
 
 ### Reviewing client writes
 

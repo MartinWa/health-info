@@ -538,3 +538,64 @@ def test_the_edit_form_of_a_dated_out_row_writes_nothing(user, api, logged_in):
 
     assert response.status_code == 302
     assert M.Goal._default_manager.get(pk=original["id"]).target == 80
+
+
+def test_deleting_a_correction_moves_the_doses_back_with_it(user, api, course):
+    prescription = course()
+    prescription.save()
+    today = timezone.localdate()
+    slot = datetime.combine(today, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": prescription.substance, "strength": 10, "corrects_id": prescription.pk},
+    ).json()
+
+    response = call(api, "delete", f"/api/v1/medications/{corrected['id']}")
+
+    assert response.status_code == 204
+    assert M.Dose._default_manager.get(user=user).medication_id == prescription.pk
+    adherence = api.get(f"/api/v1/adherence?start={today}&end={today}").json()
+    assert adherence["expected"] == 1
+    assert adherence["taken"] == 1
+
+
+def test_deleting_a_memory_correction_restores_the_claim_it_superseded(user, api):
+    original = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "sleep",
+            "statement": "Six hours",
+            "observed_at": "2026-11-01T08:00:00Z",
+        },
+    ).json()
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "correction",
+            "subject": "sleep",
+            "statement": "Seven hours",
+            "observed_at": "2026-11-02T08:00:00Z",
+            "corrects_id": original["id"],
+        },
+    ).json()
+
+    assert call(api, "delete", f"/api/v1/memory/{corrected['id']}").status_code == 204
+
+    restored = M.MemoryEntry._default_manager.get(pk=original["id"])
+    assert restored.valid_until is None
+    assert restored.status == "active"
+    listed = call(api, "get", "/api/v1/memory?start=2026-11-01&end=2026-11-30").json()["items"]
+    assert [row["id"] for row in listed] == [original["id"]]

@@ -55,10 +55,11 @@ class Correctable(OwnedRecord):
     def delete(self, *args, **kwargs):
         """Removing a correction undoes it: the row it replaced is current again."""
         replaced = self.corrects
-        deleted = super().delete(*args, **kwargs)
-        if replaced is not None and replaced.valid_until is not None:
-            replaced.valid_until = None
-            replaced.save(update_fields=["valid_until"])
+        with transaction.atomic():
+            if replaced is not None and isinstance(self, Medication):
+                Dose._default_manager.filter(medication=self).update(medication=replaced)
+            deleted = super().delete(*args, **kwargs)
+            restore_replaced(replaced)
         return deleted
 
     class Meta(OwnedRecord.Meta):
@@ -726,6 +727,14 @@ class MemoryEntry(OwnedRecord):
     def __str__(self):
         return self.statement
 
+    def delete(self, *args, **kwargs):
+        """Removing a correction restores the claim it superseded, wording and status alike."""
+        replaced = self.corrects
+        with transaction.atomic():
+            deleted = super().delete(*args, **kwargs)
+            restore_replaced(replaced)
+        return deleted
+
 
 def apply_correction(old, correction):
     """One transaction: the old row stops being current before the replacement is checked."""
@@ -765,6 +774,18 @@ def current_rows(queryset):
     if any(field.name == "valid_until" for field in queryset.model._meta.fields):
         return queryset.filter(valid_until__isnull=True)
     return queryset
+
+
+def restore_replaced(replaced):
+    """Deleting a correction undoes it: the row it replaced is current again."""
+    if replaced is None or replaced.valid_until is None:
+        return
+    replaced.valid_until = None
+    fields = ["valid_until", "updated_at"]
+    if getattr(replaced, "status", None) == "superseded":
+        replaced.status = "active"
+        fields.append("status")
+    replaced.save(update_fields=fields)
 
 
 class Appointment(OwnedRecord):
