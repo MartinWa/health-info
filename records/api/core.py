@@ -19,6 +19,7 @@ from records import models as M
 from records import schedule as S
 
 from .contract import (
+    CONFLICT_CODES,
     CONTRACT_VERSION,
     STATUS_CODES,
     Problem,
@@ -30,6 +31,11 @@ from .schemas import ErrorOut
 logger = logging.getLogger("django")
 
 _DOCUMENTED_ERRORS = {status: message for status, (_, message) in STATUS_CODES.items()}
+_DOCUMENTED_ERRORS[409] = (
+    "Conflict. A delete answers "
+    f"`{CONFLICT_CODES[1]}`, when a correction replaces the row, or "
+    f"`{CONFLICT_CODES[2]}`, when another record still names it."
+)
 
 
 def _document_error_responses(schema):

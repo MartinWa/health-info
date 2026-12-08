@@ -104,7 +104,7 @@ the state route names the domains that accept a state, or the states it takes.
 | 403 | `permission_denied` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed`; the `Allow` header still says which verbs exist |
-| 409 | `conflict` |
+| 409 | `conflict`; a delete answers `has_corrections` or `in_use` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `validation_error` |
@@ -116,8 +116,14 @@ this page cannot disagree about the statuses. Three routes narrow it with a code
 because the client has to act differently: `unit_mismatch` and `locked` are `422`s from the
 measurement and memory routes, and a delete answers one of two `409`s: `has_corrections` when
 a correction replaces the row, `in_use` when a row of another collection still names it, such
-as a dose logged against a course. `500` is what an unexpected failure returns, with the traceback in the server log and
-not in the body. `503` is a database locked by another writer; the request may be retried.
+as a dose logged against a course. Both are in `CONFLICT_CODES`, and the generated document
+names them in its `409` response, so a client reading the schema alone sees them too. `500` is
+what an unexpected failure returns, with the traceback in the server log and not in the body.
+`503` is a database locked by another writer; the request may be retried.
+
+A single-line field is stored without its surrounding spaces, and a field of nothing but
+spaces is stored empty, which a required one refuses. A long text field keeps the whitespace
+it was sent with, so indentation in a note body survives the round trip.
 
 A text field over its cap is refused before the model's own checks run, so it answers the one
 message every invalid body gets, `Some fields are invalid.`, with `details` naming the field.

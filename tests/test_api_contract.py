@@ -579,3 +579,11 @@ def test_the_statement_cap_is_the_one_the_document_publishes(api):
     assert (
         SCHEMA["components"]["schemas"]["MemoryIn"]["properties"]["statement"]["maxLength"] == 280
     )
+
+
+def test_the_documented_409_names_every_code_a_delete_answers():
+    delete = SCHEMA["paths"]["/api/v1/goals/{id}"]["delete"]
+    description = delete["responses"][409]["description"]
+
+    for code in A.CONFLICT_CODES[1:]:
+        assert code in description, code

@@ -55,13 +55,20 @@ def reject_corrected(obj):
 
 
 def strip_text(obj):
-    """A required name of nothing but spaces is no name; the column check rejects it once it is."""
+    """A name loses its padding and a field of only spaces becomes empty.
+
+    A long text field keeps the whitespace it was sent with: indentation is content there.
+    """
     for field in obj._meta.concrete_fields:
-        if field.get_internal_type() not in ("CharField", "TextField"):
+        kind = field.get_internal_type()
+        if kind not in ("CharField", "TextField"):
             continue
         value = getattr(obj, field.attname)
-        if isinstance(value, str) and value != value.strip():
-            setattr(obj, field.attname, value.strip())
+        if not isinstance(value, str):
+            continue
+        stripped = value.strip()
+        if kind == "CharField" or not stripped:
+            setattr(obj, field.attname, stripped)
 
 
 def commit(obj):

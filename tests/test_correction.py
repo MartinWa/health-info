@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 
@@ -599,3 +600,53 @@ def test_deleting_a_memory_correction_restores_the_claim_it_superseded(user, api
     assert restored.status == "active"
     listed = call(api, "get", "/api/v1/memory?start=2026-11-01&end=2026-11-30").json()["items"]
     assert [row["id"] for row in listed] == [original["id"]]
+
+
+def test_adherence_for_a_course_a_correction_dated_out_counts_its_doses(user, api, course):
+    prescription = course()
+    prescription.save()
+    day = prescription.started
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": prescription.substance,
+            "strength": 10,
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": str(day),
+            "corrects_id": prescription.pk,
+        },
+    )
+    assert corrected.status_code == 201, corrected.json()
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    logged = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+    assert logged.status_code == 201, logged.json()
+
+    counts = call(
+        api, "get", f"/api/v1/adherence?start={day}&end={day}&medication_id={prescription.pk}"
+    ).json()
+
+    assert (counts["expected"], counts["taken"]) == (1, 1)
+
+
+def test_the_ui_names_a_correction_when_one_blocks_a_delete(user, logged_in):
+    original = M.Goal._default_manager.create(
+        user=user, metric="weight", direction="decrease", target=80
+    )
+    replacement = M.Goal._default_manager.create(
+        user=user, metric="weight", direction="decrease", target=75
+    )
+    M.apply_correction(original, replacement)
+
+    response = logged_in.post(reverse("records:goals_delete", args=[original.pk]))
+
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert "A correction replaces this record; delete that first." in texts
+    assert M.Goal._default_manager.filter(pk=original.pk).exists()

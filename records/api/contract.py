@@ -30,6 +30,8 @@ STATUS_CODES = {
     503: ("service_unavailable", "Service temporarily unavailable."),
 }
 
+CONFLICT_CODES = ("conflict", "has_corrections", "in_use")
+
 _TRANSIENT_SQLITE_ERRORS = frozenset({"SQLITE_BUSY", "SQLITE_LOCKED"})
 _TRANSIENT_DB_MESSAGES = (
     "database is locked",

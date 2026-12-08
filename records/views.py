@@ -277,9 +277,16 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
     def form_valid(self, form):
         try:
             self.object.delete()
-        except ProtectedError:
+        except ProtectedError as exc:
+            blocked_by_correction = any(
+                getattr(other, "corrects_id", None) == self.object.pk
+                for other in exc.protected_objects
+            )
             messages.error(
-                self.request, "This record is referenced by other rows; remove those first."
+                self.request,
+                "A correction replaces this record; delete that first."
+                if blocked_by_correction
+                else "This record is referenced by other rows; remove those first.",
             )
             return HttpResponseRedirect(self.get_success_url())
         audit(self.request.user, "delete", self.object._meta.label, self.object.pk)

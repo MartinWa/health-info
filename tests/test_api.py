@@ -920,3 +920,18 @@ def test_a_redirect_inside_the_api_is_answered_in_the_envelope():
 
     assert response.status_code == 404
     assert json.loads(response.content)["error"]["code"] == "not_found"
+
+
+def test_a_long_text_field_keeps_the_whitespace_it_was_sent_with(user, api):
+    text = "    indented line\nsecond"
+    response = post(api, "/api/v1/notes", {"body": text})
+
+    assert response.status_code == 201
+    assert body(response)["body"] == text
+
+
+def test_a_single_line_field_loses_its_padding(user, api):
+    response = post(api, "/api/v1/allergies", {"substance": "  Peanut  "})
+
+    assert response.status_code == 201
+    assert body(response)["substance"] == "Peanut"

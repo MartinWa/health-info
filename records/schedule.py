@@ -86,11 +86,13 @@ def expected_doses(course, start, end):
 
 
 def expected_doses_for_user(user, start, end, medication=None):
-    courses = Medication._default_manager.filter(
-        user=user, started__lte=end, valid_until__isnull=True
-    ).filter(Q(stopped__isnull=True) | Q(stopped__gte=start))
+    courses = Medication._default_manager.filter(user=user, started__lte=end).filter(
+        Q(stopped__isnull=True) | Q(stopped__gte=start)
+    )
     if medication is not None:
         courses = courses.filter(pk=medication.pk)
+    else:
+        courses = courses.filter(valid_until__isnull=True)
     slots = []
     for course in courses:
         slots.extend(expected_doses(course, start, end))

@@ -30,6 +30,13 @@ def summary(request, query: NoQuery = NO_VALUE):
 
 def build_summary(request):
     user = user_of(request)
+    states = {}
+
+    def state_of(domain):
+        if domain not in states:
+            states[domain] = M.domain_state(user, domain)
+        return states[domain]
+
     person = M.Person._default_manager.filter(user=user).first()
     environment = M.Environment._default_manager.filter(user=user).first()
     program = (
@@ -60,7 +67,7 @@ def build_summary(request):
 
     def block(domain, model, items, schema):
         return {
-            "state": M.domain_state(user, domain),
+            "state": state_of(domain),
             "items": [schema.model_validate(item).model_dump() for item in items],
         }
 
@@ -104,12 +111,12 @@ def build_summary(request):
         },
         "availability": {
             "labs": {
-                "state": M.domain_state(user, "labs"),
+                "state": state_of("labs"),
                 "count": M.Lab._default_manager.filter(user=user).count(),
                 "last_at": local_date(last_lab.collected_at) if last_lab else None,
             },
             "measurements": {
-                "state": M.domain_state(user, "measurements"),
+                "state": state_of("measurements"),
                 "count": M.Measurement._default_manager.filter(
                     user=user, parent__isnull=True, valid_until__isnull=True
                 ).count(),
@@ -119,7 +126,7 @@ def build_summary(request):
         "missing": [
             domain
             for domain in R.DOMAINS
-            if domain in R.NONE_ELIGIBLE and M.domain_state(user, domain) == "unknown"
+            if domain in R.NONE_ELIGIBLE and state_of(domain) == "unknown"
         ],
         "memory": {
             "pinned": M.MemoryEntry._default_manager.filter(

@@ -6,6 +6,7 @@ own key, and a write returns the resource bare. Errors never echo a value.
 """
 
 from .contract import (
+    CONFLICT_CODES,
     CONTRACT_VERSION,
     DEFAULT_LIMIT,
     DEFAULT_RANGE_DAYS,
@@ -73,6 +74,7 @@ api.add_router("", summary.router, tags=["summary"])
 api.add_router("", reference.router, tags=["reference"])
 
 __all__ = [
+    "CONFLICT_CODES",
     "CONTRACT_VERSION",
     "DEFAULT_LIMIT",
     "DEFAULT_RANGE_DAYS",
