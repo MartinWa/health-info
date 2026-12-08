@@ -818,6 +818,12 @@ msgstr "Klientposter"
 msgid "Unconfirmed client writes"
 msgstr "Obekräftade klientposter"
 
+msgid "Edited after you dismissed it"
+msgstr "Redigerad efter att du avvisade den"
+
+msgid "Another course of this substance overlaps; close the current course the day before the new one starts."
+msgstr "En annan kur med samma substans överlappar; avsluta den pågående kuren dagen innan den nya börjar."
+
 msgid "Undoing this correction would clash with a later record."
 msgstr "Att ångra rättelsen skulle krocka med en senare post."
 

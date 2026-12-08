@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from django.conf import settings
 from django.contrib.messages import get_messages
+from django.db import IntegrityError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1172,12 +1173,9 @@ def test_a_delete_rolls_back_when_its_audit_cannot_be_written(user, api, monkeyp
 
     monkeypatch.setattr(Q, "audit", explode)
 
-    try:
-        response = call(api, "delete", f"/api/v1/goals/{replacement['id']}")
-    except RuntimeError:
-        pass
-    else:
-        assert response.status_code == 500
+    response = call(api, "delete", f"/api/v1/goals/{replacement['id']}")
+
+    assert response.status_code == 500
 
     assert M.Goal._default_manager.filter(pk=replacement["id"]).exists()
     assert M.Goal._default_manager.get(pk=original["id"]).valid_until is not None
@@ -1207,3 +1205,35 @@ def test_a_ui_delete_rolls_back_when_its_audit_cannot_be_written(
         logged_in.post(reverse("records:medications_delete", args=[correction.pk]))
 
     assert M.Medication._default_manager.filter(pk=correction.pk).exists()
+
+
+def test_a_failed_audit_on_a_plain_delete_is_not_a_correction_clash(user, api, monkeypatch):
+    target = goal(api, target=80).json()
+
+    def explode(*args, **kwargs):
+        raise IntegrityError("audit unavailable")
+
+    monkeypatch.setattr(Q, "audit", explode)
+
+    response = call(api, "delete", f"/api/v1/goals/{target['id']}")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert M.Goal._default_manager.filter(pk=target["id"]).exists()
+
+
+def test_a_failed_audit_on_a_plain_ui_delete_is_not_a_correction_clash(
+    user, logged_in, course, monkeypatch
+):
+    target = course(substance="Ramipril")
+    target.save()
+
+    def explode(*args, **kwargs):
+        raise IntegrityError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(IntegrityError):
+        logged_in.post(reverse("records:medications_delete", args=[target.pk]))
+
+    assert M.Medication._default_manager.filter(pk=target.pk).exists()

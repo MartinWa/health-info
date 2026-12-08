@@ -79,11 +79,13 @@ class SafeErrors:
     def _drop_repeats(self):
         """One answer is said once, even when a form check and the model's refuse the same thing."""
         for items in self._errors.values():
-            seen = []
-            for item in items:
-                if str(item) not in {str(kept) for kept in seen}:
-                    seen.append(item)
-            items[:] = seen
+            seen = set()
+            kept = []
+            for item in items.as_data():
+                if str(item) not in seen:
+                    seen.add(str(item))
+                    kept.append(item)
+            items[:] = kept
 
     def _forget(self, field):
         """A refused value goes too: the widget reads this copy, so it renders empty.
@@ -372,12 +374,6 @@ class AllergyForm(OwnerForm):
         ]
 
 
-OVERLAP = (
-    "Another course of this substance overlaps; close the current course the day before the new "
-    "one starts."
-)
-
-
 class MedicationForm(OwnerForm):
     schedule_type = forms.ChoiceField(choices=R.choices(R.SCHEDULE_TYPE))
     times = forms.CharField(
@@ -489,11 +485,13 @@ class MedicationForm(OwnerForm):
         if self.split_course:
             stop = cleaned["change_date"] - timedelta(days=1)
             new_started = cleaned["change_date"]
+            # _post_clean validates the instance, which still carries the pre-split start.
+            cleaned["started"] = new_started
         else:
             stop = stopped or self.instance.stopped
             new_started = started
         if self._overlapping(cleaned["substance"], new_started, stop):
-            raise ValidationError(OVERLAP)
+            raise ValidationError(R.COURSE_OVERLAP)
         return cleaned
 
     def _overlapping(self, substance, started, stopped, *, lock=False):
@@ -514,30 +512,34 @@ class MedicationForm(OwnerForm):
 
     @transaction.atomic
     def save(self, commit=True):
-        if getattr(self, "split_course", False):
-            change_date = self.cleaned_data["change_date"]
-            new = super().save(commit=False)
-            old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
-            if old.valid_until is not None:
-                raise ValidationError(
-                    gettext("A correction replaced this course; edit its replacement.")
-                )
-            stopped = self.cleaned_data.get("stopped")
-            if self._overlapping(new.substance, change_date, stopped, lock=True):
-                raise ValidationError(OVERLAP)
-            old.stopped = change_date - timedelta(days=1)
-            old.save()
-            self.split_from = old.pk
-            new.pk = None
-            new._state.adding = True
-            new.corrects = None
-            new.source = M.Source.OWNER
-            new.reported_by = ""
-            new.started = change_date
-            new.stopped = stopped
-            new.save()
-            return new
-        return super().save(commit=commit)
+        if not self.instance.pk:
+            return super().save(commit=commit)
+        new = super().save(commit=False)
+        old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
+        if old.valid_until is not None:
+            raise ValidationError(
+                gettext("A correction replaced this course; edit its replacement.")
+            )
+        if not getattr(self, "split_course", False):
+            if self._overlapping(new.substance, new.started, new.stopped, lock=True):
+                raise ValidationError(R.COURSE_OVERLAP)
+            return super().save(commit=commit)
+        change_date = self.cleaned_data["change_date"]
+        stopped = self.cleaned_data.get("stopped")
+        if self._overlapping(new.substance, change_date, stopped, lock=True):
+            raise ValidationError(R.COURSE_OVERLAP)
+        old.stopped = change_date - timedelta(days=1)
+        old.save()
+        self.split_from = old.pk
+        new.pk = None
+        new._state.adding = True
+        new.corrects = None
+        new.source = M.Source.OWNER
+        new.reported_by = ""
+        new.started = change_date
+        new.stopped = stopped
+        new.save()
+        return new
 
 
 class VaccinationForm(OwnerForm):

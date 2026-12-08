@@ -421,10 +421,7 @@ class Medication(Correctable):
         ).exclude(pk=self.pk)
         for other in others:
             if courses_overlap(self, other):
-                raise ValidationError(
-                    "Another course of this substance overlaps; close the current course the day "
-                    "before the new one starts."
-                )
+                raise ValidationError(R.COURSE_OVERLAP)
 
     def __str__(self):
         return self.substance
@@ -750,6 +747,8 @@ def apply_correction(old, correction):
         )
         if old.valid_until is not None:
             raise ValidationError("This row has already been corrected.")
+        if getattr(old, "verification_status", None) == "refuted":
+            raise ValidationError("This row was dismissed; add a new one instead of correcting it.")
         correction.corrects = old
         if isinstance(old, MemoryEntry):
             if old.locked:

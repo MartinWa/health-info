@@ -176,7 +176,9 @@ correction made by mistake is undone.
 
 Rows a token wrote arrive `unconfirmed`, and so does a row a token edited: a confirmation the
 owner gave does not survive a rewrite it did not see. A dismissal does survive one, so fixing a
-typo on a refuted row leaves it refuted. `/memory/review` lists the ones that need a
+typo on a refuted row leaves it refuted. The edit is not silent either: an edited dismissal comes
+back to that list marked as edited after the dismissal, so the owner sees the new wording beside
+the answer they gave the old one. `/memory/review` lists the ones that need a
 person — unconfirmed allergies, conditions, injuries, courses and vaccinations, whether a client
 created them or changed them — each with confirm and dismiss. Dismissing marks the row refuted
 and keeps it. The `Verified` field on any of those five edit forms sets the same value, so a wrong

@@ -174,6 +174,8 @@ being counted. A refuted row is read as not true: a course whose `verification_s
 `unconfirmed` still schedule until the owner settles them. The same holds outside courses: a
 refuted allergy, condition, injury or vaccination leaves its domain's count, and a domain whose
 only rows are refuted stops answering `present`, so it is `unknown` until the owner answers it.
+A refuted row is not corrected either: a `POST` whose `corrects_id` names it is a `422`, because
+the replacement would date out the dismissal; add a new row instead.
 `summary.constraints` still lists the row with its `verification_status`, because a reader who
 would act on a refuted allergy had better be able to see that the owner dismissed it. The as-needed picker on the
 log-a-dose page reads the same rule, `POST /doses` naming a refuted course is a `422`, and a
@@ -216,7 +218,9 @@ something to invent.
 `unconfirmed`, so a `PATCH` cannot preserve a confirmation it did not earn, and only the owner
 confirms it, in `/memory/review`. The one mark an edit leaves alone is a dismissal: a row the
 owner set to `refuted` stays `refuted` through any number of client edits, so a typo fix cannot
-bring back a course the owner took off the checklist. The queue lists every unconfirmed row of
+bring back a course the owner took off the checklist. That dismissal is not lost either: the
+queue lists the row again, marked as edited, so the owner answers the new wording rather than the
+old. The queue lists every unconfirmed row of
 that kind, whether a
 token created it or rewrote it, and `summary.constraints.allergies` shows the state per row, so
 a reader sees an unconfirmed allergy rather than a bare substance. `labs` and `practitioners`

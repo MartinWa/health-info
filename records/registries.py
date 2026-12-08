@@ -11,8 +11,14 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
+from django.utils.translation import gettext_lazy
 
 REGISTRY_VERSION = 1
+
+COURSE_OVERLAP = gettext_lazy(
+    "Another course of this substance overlaps; close the current course the day before the new "
+    "one starts."
+)
 
 # Codes whose Django message interpolates the refused value; the API and the UI swap in the
 # text instead, so a value never comes back in an error.

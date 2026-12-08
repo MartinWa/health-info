@@ -390,3 +390,96 @@ def test_the_verified_field_undoes_a_dismissal(user, logged_in, course):
     prescription.refresh_from_db()
     assert prescription.verification_status == "confirmed"
     assert S.planned_slots(user, prescription.started, prescription.started)
+
+
+DISMISSED_EDITS = [
+    ("allergies", {"substance": "Peanut"}, {"note": "rash"}),
+    ("conditions", {"name": "Asthma"}, {"note": "worse in winter"}),
+    ("injuries", {"area": "knee"}, {"rehab": "physio"}),
+    ("medications", {"substance": "Ramipril", "started": "2026-11-02"}, {"indication": "BP"}),
+    ("vaccinations", {"vaccine": "Influenza"}, {"lot": "AB123"}),
+]
+
+
+def dismiss(client, slug, pk):
+    return client.post(
+        reverse("records:memory_review"), {"kind": slug, "action": "dismiss", "id": pk}
+    )
+
+
+def review_rows(client):
+    page = client.get(reverse("records:memory_review")).content.decode()
+    return [
+        (chunk.split('"')[0], chunk.split('name="id" value="')[1].split('"')[0])
+        for chunk in page.split('name="kind" value="')[1:]
+    ]
+
+
+@pytest.mark.parametrize(("slug", "body", "edit"), DISMISSED_EDITS)
+def test_a_client_edit_never_undoes_a_dismissal(slug, body, edit, user, api, logged_in):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    dismiss(logged_in, slug, created["id"])
+
+    edited = call(api, "patch", f"/api/v1/{slug}/{created['id']}", edit)
+
+    assert edited.status_code == 200, edited.json()
+    assert edited.json()["verification_status"] == "refuted"
+    assert api.get("/api/v1/health").json()["counts"][slug] == 0
+
+
+@pytest.mark.parametrize(("slug", "body", "edit"), DISMISSED_EDITS)
+def test_an_edit_to_a_dismissed_row_comes_back_to_the_review(
+    slug, body, edit, user, api, logged_in
+):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    dismiss(logged_in, slug, created["id"])
+    assert (slug, str(created["id"])) not in review_rows(logged_in)
+
+    call(api, "patch", f"/api/v1/{slug}/{created['id']}", edit)
+
+    assert (slug, str(created["id"])) in review_rows(logged_in)
+
+
+def test_a_dismissed_row_a_client_edited_says_so(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    dismiss(logged_in, "allergies", created["id"])
+
+    call(api, "patch", f"/api/v1/allergies/{created['id']}", {"reaction": "swelling"})
+
+    page = logged_in.get(reverse("records:memory_review")).content.decode()
+    assert "Edited after you dismissed it" in page
+
+
+def test_a_dismissed_row_nobody_edited_stays_out_of_the_review(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    dismiss(logged_in, "allergies", created["id"])
+
+    assert review_rows(logged_in) == []
+
+
+def test_the_review_can_still_confirm_a_dismissed_row_a_client_edited(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    dismiss(logged_in, "allergies", created["id"])
+    call(api, "patch", f"/api/v1/allergies/{created['id']}", {"reaction": "swelling"})
+
+    confirmed = logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "action": "confirm", "id": created["id"]},
+    )
+
+    assert confirmed.status_code == 303
+    assert M.Allergy._default_manager.get(pk=created["id"]).verification_status == "confirmed"
+
+
+def test_a_correction_of_a_dismissed_row_is_refused(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    dismiss(logged_in, "allergies", created["id"])
+
+    refused = call(
+        api, "post", "/api/v1/allergies", {"substance": "Shellfish", "corrects_id": created["id"]}
+    )
+
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "validation_error"
+    row = M.Allergy._default_manager.get(pk=created["id"])
+    assert (row.verification_status, row.valid_until) == ("refuted", None)

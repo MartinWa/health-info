@@ -593,3 +593,9 @@ def test_an_operation_that_is_not_a_delete_documents_no_delete_code():
     description = SCHEMA["paths"]["/api/v1/goals/{id}"]["get"]["responses"][409]["description"]
 
     assert description == A.STATUS_CODES[409][1]
+
+
+def test_a_memory_create_says_kind_is_needed_only_without_a_correction():
+    kind = SCHEMA["components"]["schemas"]["MemoryIn"]["properties"]["kind"]
+
+    assert "corrects_id" in kind["description"]

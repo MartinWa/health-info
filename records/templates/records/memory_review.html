@@ -22,6 +22,7 @@
             <li>
               <a href="{{ row.url }}">{{ row.text }}</a>
               <span class="badge">{{ row.reported_by }}</span>
+              {% if row.note %}<span class="badge">{{ row.note }}</span>{% endif %}
               <form method="post" class="inline">
                 {% csrf_token %}
                 <input type="hidden" name="kind" value="{{ row.kind }}">

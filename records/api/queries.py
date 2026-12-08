@@ -122,6 +122,8 @@ def remove(obj, request, kind, path="id"):
         code = "has_corrections" if corrected else "in_use"
         raise Problem(409, code, DELETE_CONFLICTS[code], [path]) from None
     except IntegrityError, DjangoValidationError:
+        if restored is None:
+            raise
         raise Problem(409, "undo_conflict", DELETE_CONFLICTS["undo_conflict"], [path]) from None
     return HttpResponse(status=204)
 

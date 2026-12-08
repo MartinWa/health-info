@@ -574,3 +574,48 @@ def test_a_stale_read_does_not_close_a_claim_a_correction_replaced(user, logged_
     assert response.status_code == 303
     stale.refresh_from_db()
     assert stale.status != "done"
+
+
+def test_a_memory_delete_rolls_back_when_its_audit_cannot_be_written(user, logged_in, monkeypatch):
+    old = entry(user)
+    correction = M.apply_correction(
+        old,
+        M.MemoryEntry(
+            user=user,
+            subject="training",
+            statement="Trains three mornings a week.",
+            observed_at=timezone.make_aware(datetime(2026, 11, 21, 9, 0)),
+        ),
+    )
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(RuntimeError):
+        logged_in.post(reverse("records:memory_delete", args=[correction.pk]))
+
+    assert M.MemoryEntry._default_manager.filter(pk=correction.pk).exists()
+    assert M.MemoryEntry._default_manager.get(pk=old.pk).status == "superseded"
+
+
+def test_deleting_a_memory_correction_audits_the_claim_it_brought_back(user, logged_in):
+    old = entry(user)
+    correction = M.apply_correction(
+        old,
+        M.MemoryEntry(
+            user=user,
+            subject="training",
+            statement="Trains three mornings a week.",
+            observed_at=timezone.make_aware(datetime(2026, 11, 21, 9, 0)),
+        ),
+    )
+
+    response = logged_in.post(reverse("records:memory_delete", args=[correction.pk]))
+
+    assert response.status_code == 303
+    assert M.MemoryEntry._default_manager.get(pk=old.pk).status == "active"
+    assert M.AuditEntry._default_manager.filter(
+        user=user, action="update", object_id=str(old.pk), detail__undone=True
+    ).exists()

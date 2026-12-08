@@ -325,6 +325,8 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
             )
             return HttpResponseRedirect(self.get_success_url())
         except IntegrityError, ValidationError:
+            if restored is None:
+                raise
             messages.error(
                 self.request,
                 gettext("Undoing this correction would clash with a later record."),
@@ -1466,7 +1468,8 @@ def memory_edit(request, pk):
                 )
                 return see_other(reverse("records:memory_detail", args=[entry.pk]))
             for name in form.changed_data:
-                setattr(fresh, name, getattr(form.instance, name))
+                if name in form.cleaned_data:
+                    setattr(fresh, name, getattr(form.instance, name))
             fresh.save()
             audit(request.user, "update", "records.MemoryEntry", fresh.pk)
         messages.success(request, gettext("Saved."))
@@ -1620,6 +1623,29 @@ SPOT_MODELS = (
 )
 
 
+def _needs_review(user, model):
+    """Unconfirmed client writes, and a dismissed row a client has edited since the dismissal."""
+    dismissed = dict(
+        M.AuditEntry._default_manager.filter(
+            user=user, action="review_dismiss", object_kind=model._meta.label
+        )
+        .order_by("created_at")
+        .values_list("object_id", "created_at")
+    )
+    rows = model._default_manager.filter(
+        user=user,
+        valid_until__isnull=True,
+        verification_status__in=("unconfirmed", "refuted"),
+    )
+    for obj in rows:
+        if obj.verification_status == "unconfirmed":
+            yield obj, ""
+            continue
+        dismissed_at = dismissed.get(str(obj.pk))
+        if dismissed_at is not None and obj.updated_at > dismissed_at:
+            yield obj, gettext("Edited after you dismissed it")
+
+
 @login_required
 def memory_review(request):
     user = request.user
@@ -1633,7 +1659,9 @@ def memory_review(request):
         with transaction.atomic():
             obj = get_object_or_404(
                 model._default_manager.filter(
-                    user=user, verification_status="unconfirmed", valid_until__isnull=True
+                    user=user,
+                    verification_status__in=("unconfirmed", "refuted"),
+                    valid_until__isnull=True,
                 ),
                 pk=int(request.POST["id"]),
             )
@@ -1650,11 +1678,10 @@ def memory_review(request):
             "url": reverse(url_name, args=[obj.pk]),
             "edit_url": reverse(edit_url, args=[obj.pk]),
             "reported_by": obj.reported_by or obj.source,
+            "note": note,
         }
         for slug, (model, url_name, edit_url) in REVIEW_KINDS.items()
-        for obj in model._default_manager.filter(
-            user=user, verification_status="unconfirmed", valid_until__isnull=True
-        )
+        for obj, note in _needs_review(user, model)
     ]
     spot = sorted(
         (
