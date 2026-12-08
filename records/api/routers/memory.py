@@ -96,7 +96,6 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
             raise invalid(exc) from exc
         obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
     return created(request, render(MemoryOut, obj))
-    return created(request, render(MemoryOut, obj))
 
 
 @router.get("/memory/{id}", response=MemoryItem, summary="Memory entry detail")

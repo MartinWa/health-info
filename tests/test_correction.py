@@ -1405,6 +1405,11 @@ API_WRITES = {
         "model": M.Environment,
         "edit": ("/api/v1/environment", {"gym_access": "full"}),
     },
+    "state": {
+        "model": M.DomainState,
+        "edit": ("/api/v1/state/goals", {"state": "none"}),
+        "verb": "put",
+    },
 }
 
 
@@ -1438,7 +1443,7 @@ def test_an_api_edit_rolls_back_when_its_audit_cannot_be_written(name, user, api
 
     unplug_audit(monkeypatch)
 
-    response = call(api, "patch", url, row["edit"][1])
+    response = call(api, row.get("verb", "patch"), url, row["edit"][1])
 
     assert response.status_code == 500
     assert snapshot(row["model"], user) == before
