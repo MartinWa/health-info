@@ -8,12 +8,11 @@ from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sor
 from ..queries import (
     apply_client_edit,
     apply_practitioner,
-    audit,
     collection,
     commit_and_audit,
+    create_and_audit,
     created,
     fetch,
-    new_record,
     practitioner_for,
     remove,
     render,
@@ -150,8 +149,9 @@ def get_practitioner(request, id: int, query: NoQuery = NO_VALUE):
 
 @router.post("/allergies", response={201: AllergyItem}, summary="Create an allergy")
 def create_allergy(request, payload: AllergyIn, query: NoQuery = NO_VALUE):
-    obj = new_record(M.Allergy, request, payload.model_dump(), verification_status="unconfirmed")
-    audit(request, "create", "records.Allergy", obj.pk)
+    obj = create_and_audit(
+        M.Allergy, request, payload.model_dump(), verification_status="unconfirmed"
+    )
     return created(request, render(AllergyOut, obj))
 
 
@@ -174,14 +174,13 @@ def delete_allergy(request, id: int, query: NoQuery = NO_VALUE):
 def create_medication(request, payload: MedicationIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
-    obj = new_record(
+    obj = create_and_audit(
         M.Medication,
         request,
         data,
         verification_status="unconfirmed",
         practitioner=practitioner,
     )
-    audit(request, "create", "records.Medication", obj.pk)
     return created(request, render(MedicationOut, obj))
 
 
@@ -204,10 +203,9 @@ def delete_medication(request, id: int, query: NoQuery = NO_VALUE):
 
 @router.post("/vaccinations", response={201: VaccinationItem}, summary="Create a vaccination")
 def create_vaccination(request, payload: VaccinationIn, query: NoQuery = NO_VALUE):
-    obj = new_record(
+    obj = create_and_audit(
         M.Vaccination, request, payload.model_dump(), verification_status="unconfirmed"
     )
-    audit(request, "create", "records.Vaccination", obj.pk)
     return created(request, render(VaccinationOut, obj))
 
 

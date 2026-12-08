@@ -565,6 +565,7 @@ DROPPED_VALUES = [
     ("allergies", {"substance": "Penicillin"}, "criticality", "unknown"),
     ("injuries", {"area": "knee"}, "status", "healing"),
     ("vaccinations", {"vaccine": "Influenza"}, "status", "partial"),
+    ("medications", {"substance": "Ramipril", "started": "2026-11-01"}, "unit", "bogus"),
 ]
 
 

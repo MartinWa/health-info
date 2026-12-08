@@ -7,7 +7,7 @@ from records import registries as R
 
 from ..contract import envelope, invalid_field
 from ..params import NO_VALUE, NoQuery
-from ..queries import audit, commit, user_of
+from ..queries import commit_and_audit, user_of
 from ..schemas import (
     EnvironmentEnvelope,
     EnvironmentOut,
@@ -45,8 +45,7 @@ def patch_environment(request, payload: EnvironmentPatch, query: NoQuery = NO_VA
         setattr(environment, field, value)
     if environment.equipment is None:
         environment.equipment = []
-    commit(environment)
-    audit(request, "update", "records.Environment", environment.pk)
+    commit_and_audit(request, environment, "update", "records.Environment")
     return _environment(request)
 
 

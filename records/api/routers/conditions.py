@@ -8,12 +8,11 @@ from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sor
 from ..queries import (
     apply_client_edit,
     apply_practitioner,
-    audit,
     collection,
     commit_and_audit,
+    create_and_audit,
     created,
     fetch,
-    new_record,
     practitioner_for,
     remove,
     render,
@@ -42,14 +41,13 @@ def list_conditions(
 def create_condition(request, payload: ConditionIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
-    obj = new_record(
+    obj = create_and_audit(
         M.Condition,
         request,
         data,
         verification_status="unconfirmed",
         practitioner=practitioner,
     )
-    audit(request, "create", "records.Condition", obj.pk)
     return created(request, render(ConditionOut, obj))
 
 

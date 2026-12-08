@@ -16,7 +16,15 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
+from ..queries import (
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    remove,
+    render,
+)
 from ..schemas import CheckinIn, CheckinItem, CheckinOut, CheckinPatch, Page
 
 SORT_KEYS = ("at", "created_at", "id")
@@ -52,8 +60,7 @@ def list_checkins(
 def create_checkin(request, payload: CheckinIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     data["at"] = data["at"] or timezone.now()
-    obj = new_record(M.Checkin, request, data)
-    audit(request, "create", "records.Checkin", obj.pk)
+    obj = create_and_audit(M.Checkin, request, data)
     return created(request, render(CheckinOut, obj))
 
 
@@ -67,8 +74,7 @@ def update_checkin(request, id: int, payload: CheckinPatch, query: NoQuery = NO_
     obj = fetch(M.Checkin, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Checkin", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Checkin")
     return render(CheckinOut, obj)
 
 

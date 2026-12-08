@@ -1,6 +1,7 @@
 """Correction as a create: a row that names the row it replaces."""
 
 import json
+import sys
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -1171,7 +1172,7 @@ def test_a_delete_rolls_back_when_its_audit_cannot_be_written(user, api, monkeyp
             raise RuntimeError("audit unavailable")
         return write(request, action, kind, object_id, detail)
 
-    monkeypatch.setattr(Q, "audit", explode)
+    unplug_audit(monkeypatch)
 
     response = call(api, "delete", f"/api/v1/goals/{replacement['id']}")
 
@@ -1213,7 +1214,7 @@ def test_a_failed_audit_on_a_plain_delete_is_not_a_correction_clash(user, api, m
     def explode(*args, **kwargs):
         raise IntegrityError("audit unavailable")
 
-    monkeypatch.setattr(Q, "audit", explode)
+    unplug_audit(monkeypatch)
 
     response = call(api, "delete", f"/api/v1/goals/{target['id']}")
 
@@ -1249,7 +1250,7 @@ def test_a_failed_audit_on_an_undo_is_not_reported_as_a_clash(user, api, monkeyp
             raise IntegrityError("audit unavailable")
         return write(request, action, kind, object_id, detail)
 
-    monkeypatch.setattr(Q, "audit", explode)
+    unplug_audit(monkeypatch)
 
     response = call(api, "delete", f"/api/v1/goals/{replacement['id']}")
 
@@ -1289,33 +1290,158 @@ def test_a_failed_audit_on_a_ui_undo_is_not_reported_as_a_clash(
     assert M.Medication._default_manager.get(pk=original.pk).valid_until is not None
 
 
-CLIENT_EDITS = [
-    ("allergies", {"substance": "Penicillin"}, {"note": "carries an epipen"}),
-    ("conditions", {"name": "Asthma"}, {"note": "worse in winter"}),
-    ("injuries", {"area": "knee"}, {"rehab": "physio"}),
-    ("medications", {"substance": "Ramipril", "started": "2026-11-01"}, {"indication": "BP"}),
-    ("vaccinations", {"vaccine": "Influenza"}, {"lot": "AB123"}),
-]
+def explode(*args, **kwargs):
+    raise IntegrityError("audit unavailable")
 
 
-@pytest.mark.parametrize(("slug", "body", "edit"), CLIENT_EDITS)
-def test_a_client_edit_rolls_back_when_its_audit_cannot_be_written(
-    slug, body, edit, user, api, monkeypatch
-):
-    created = call(api, "post", f"/api/v1/{slug}", body).json()
-    model = V.REVIEW_KINDS[slug][0]
-    before = {field: getattr(model._default_manager.get(pk=created["id"]), field) for field in edit}
-
-    def explode(*args, **kwargs):
-        raise IntegrityError("audit unavailable")
-
+def unplug_audit(monkeypatch):
     monkeypatch.setattr(Q, "audit", explode)
+    for name, module in list(sys.modules.items()):
+        if name.startswith("records.api") and hasattr(module, "audit"):
+            monkeypatch.setattr(module, "audit", explode, raising=False)
 
-    response = call(api, "patch", f"/api/v1/{slug}/{created['id']}", edit)
+
+def snapshot(model, user):
+    """Every row of one model, as it stands, so a write that lands is visible."""
+    return [
+        (obj.pk, {field.name: getattr(obj, field.attname) for field in obj._meta.concrete_fields})
+        for obj in model._default_manager.filter(user=user)
+    ]
+
+
+def course_id(user):
+    return {"medication_id": M.Medication._default_manager.create(user=user).pk}
+
+
+API_WRITES = {
+    "allergies": {
+        "model": M.Allergy,
+        "create": ("/api/v1/allergies", {"substance": "Peanut"}),
+        "edit": ("/api/v1/allergies/{id}", {"note": "rash"}),
+    },
+    "appointments": {
+        "model": M.Appointment,
+        "create": ("/api/v1/appointments", {"at": "2026-11-20T08:00:00Z"}),
+        "edit": ("/api/v1/appointments/{id}", {"outcome_note": "fine"}),
+    },
+    "checkins": {
+        "model": M.Checkin,
+        "create": ("/api/v1/checkins", {"energy": 3}),
+        "edit": ("/api/v1/checkins/{id}", {"mood": 4}),
+    },
+    "conditions": {
+        "model": M.Condition,
+        "create": ("/api/v1/conditions", {"name": "Asthma"}),
+        "edit": ("/api/v1/conditions/{id}", {"note": "worse in winter"}),
+    },
+    "doses": {
+        "model": M.Dose,
+        "make": course_id,
+        "create": ("/api/v1/doses", {"at": "2026-11-20T08:00:00Z", "status": "taken"}),
+        "edit": ("/api/v1/doses/{id}", {"reason": "with breakfast"}),
+    },
+    "events": {
+        "model": M.Event,
+        "create": ("/api/v1/events", {"kind": "travel", "start": "2026-11-02"}),
+        "edit": ("/api/v1/events/{id}", {"note": "late"}),
+    },
+    "goals": {
+        "model": M.Goal,
+        "create": (
+            "/api/v1/goals",
+            {"metric": "body_weight", "direction": "decrease", "target": 90},
+        ),
+        "edit": ("/api/v1/goals/{id}", {"target": 89.5}),
+    },
+    "injuries": {
+        "model": M.Injury,
+        "create": ("/api/v1/injuries", {"area": "knee"}),
+        "edit": ("/api/v1/injuries/{id}", {"rehab": "physio"}),
+    },
+    "measurements": {
+        "model": M.Measurement,
+        "create": ("/api/v1/measurements", {"metric": "body_weight", "value": 90}),
+        "edit": ("/api/v1/measurements/{id}", {"note": "retaken"}),
+    },
+    "medications": {
+        "model": M.Medication,
+        "create": ("/api/v1/medications", {"substance": "Ramipril", "started": "2026-11-01"}),
+        "edit": ("/api/v1/medications/{id}", {"indication": "BP"}),
+    },
+    "memory": {
+        "model": M.MemoryEntry,
+        "create": (
+            "/api/v1/memory",
+            {
+                "kind": "fact",
+                "subject": "training",
+                "statement": "Mornings.",
+                "observed_at": "2026-11-20T08:00:00Z",
+            },
+        ),
+        "edit": ("/api/v1/memory/{id}", {"statement": "Mornings only."}),
+    },
+    "notes": {
+        "model": M.Note,
+        "create": ("/api/v1/notes", {"body": "sentinel"}),
+        "edit": ("/api/v1/notes/{id}", {"body": "changed"}),
+    },
+    "programs": {
+        "model": M.Program,
+        "create": ("/api/v1/programs", {"name": "Base block"}),
+        "edit": ("/api/v1/programs/{id}", {"phase": "peak"}),
+    },
+    "symptoms": {
+        "model": M.Symptom,
+        "create": ("/api/v1/symptoms", {"name": "Headache"}),
+        "edit": ("/api/v1/symptoms/{id}", {"severity": 4}),
+    },
+    "vaccinations": {
+        "model": M.Vaccination,
+        "create": ("/api/v1/vaccinations", {"vaccine": "Influenza"}),
+        "edit": ("/api/v1/vaccinations/{id}", {"lot": "AB123"}),
+    },
+    "environment": {
+        "model": M.Environment,
+        "edit": ("/api/v1/environment", {"gym_access": "full"}),
+    },
+}
+
+
+@pytest.mark.parametrize("name", list(API_WRITES), ids=list(API_WRITES))
+def test_an_api_create_rolls_back_when_its_audit_cannot_be_written(name, user, api, monkeypatch):
+    row = API_WRITES[name]
+    if "create" not in row:
+        pytest.skip("this collection has no create door")
+    body = {**row.get("make", lambda user: {})(user), **row["create"][1]}
+    before = snapshot(row["model"], user)
+
+    unplug_audit(monkeypatch)
+
+    response = call(api, "post", row["create"][0], body)
 
     assert response.status_code == 500
-    row = model._default_manager.get(pk=created["id"])
-    assert {field: getattr(row, field) for field in edit} == before
+    assert snapshot(row["model"], user) == before
+
+
+@pytest.mark.parametrize("name", list(API_WRITES), ids=list(API_WRITES))
+def test_an_api_edit_rolls_back_when_its_audit_cannot_be_written(name, user, api, monkeypatch):
+    row = API_WRITES[name]
+    made = row.get("make", lambda user: {})(user)
+    if "create" in row:
+        created = call(api, "post", row["create"][0], {**made, **row["create"][1]})
+        assert created.status_code == 201, created.json()
+        url = row["edit"][0].format(id=created.json()["id"])
+    else:
+        url = row["edit"][0]
+    before = snapshot(row["model"], user)
+
+    unplug_audit(monkeypatch)
+
+    response = call(api, "patch", url, row["edit"][1])
+
+    assert response.status_code == 500
+    assert snapshot(row["model"], user) == before
 
 
 UI_CREATES = [
@@ -1391,6 +1517,74 @@ UI_CREATES = [
         },
     ),
 ]
+
+
+def _dose_form(user, logged_in):
+    course = M.Medication._default_manager.create(user=user)
+    return (
+        reverse("records:quick_dose"),
+        {"medication_id": course.pk, "status": "taken"},
+        M.Dose,
+    )
+
+
+def _correction_form(user, logged_in):
+    entry = M.MemoryEntry._default_manager.create(
+        user=user,
+        kind="fact",
+        subject="training",
+        statement="Mornings.",
+        observed_at=timezone.now(),
+    )
+    return (
+        reverse("records:memory_correct", args=[entry.pk]),
+        {
+            "subject": "training",
+            "statement": "Trains three mornings a week.",
+            "observed_at": "2026-12-20T08:00",
+            "importance": "3",
+            "source_ref": "",
+            "tags": "",
+        },
+        M.MemoryEntry,
+    )
+
+
+def _revoke_form(user, logged_in):
+    token, _ = M.ApiToken.issue(user, "health-mcp")
+    return reverse("records:token_revoke", args=[token.pk]), {}, M.ApiToken
+
+
+def _delete_token_form(user, logged_in):
+    token, _ = M.ApiToken.issue(user, "health-mcp")
+    token.revoke()
+    return reverse("records:token_delete", args=[token.pk]), {}, M.ApiToken
+
+
+def _state_form(user, logged_in):
+    return reverse("records:state", args=["goals"]), {"state": "none"}, M.DomainState
+
+
+UI_WRITES = {
+    "dose": _dose_form,
+    "domain state": _state_form,
+    "correction": _correction_form,
+    "token revoke": _revoke_form,
+    "token delete": _delete_token_form,
+}
+
+
+@pytest.mark.parametrize("name", list(UI_WRITES), ids=list(UI_WRITES))
+def test_a_ui_write_rolls_back_when_its_audit_cannot_be_written(name, user, logged_in, monkeypatch):
+    url, body, model = UI_WRITES[name](user, logged_in)
+    before = snapshot(model, user)
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(IntegrityError):
+        logged_in.post(url, body)
+
+    assert snapshot(model, user) == before
 
 
 @pytest.mark.parametrize(("url_name", "model", "made", "body"), UI_CREATES)

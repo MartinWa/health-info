@@ -1221,7 +1221,7 @@ def set_domain_state(request, domain):
         M.DomainState._default_manager.update_or_create(
             user=request.user, domain=domain, defaults={"state": state}
         )
-    audit(request.user, "domain_state", "records.DomainState", domain, {"state": state})
+        audit(request.user, "domain_state", "records.DomainState", domain, {"state": state})
     return see_other(reverse(url_name))
 
 
@@ -1315,19 +1315,20 @@ def quick_dose(request):
             return HttpResponse("Invalid scheduled_for.", status=400, content_type="text/plain")
         if scheduled_for and timezone.is_naive(scheduled_for):
             scheduled_for = timezone.make_aware(scheduled_for)
-        if scheduled_for is None:
-            M.Dose._default_manager.create(
-                user=request.user, medication=medication, status=status, at=timezone.now()
-            )
-        else:
-            M.Dose._default_manager.get_or_create(
-                user=request.user,
-                medication=medication,
-                scheduled_for=scheduled_for,
-                valid_until__isnull=True,
-                defaults={"status": status, "at": timezone.now()},
-            )
-        audit(request.user, "dose", "records.Dose")
+        with transaction.atomic():
+            if scheduled_for is None:
+                M.Dose._default_manager.create(
+                    user=request.user, medication=medication, status=status, at=timezone.now()
+                )
+            else:
+                M.Dose._default_manager.get_or_create(
+                    user=request.user,
+                    medication=medication,
+                    scheduled_for=scheduled_for,
+                    valid_until__isnull=True,
+                    defaults={"status": status, "at": timezone.now()},
+                )
+            audit(request.user, "dose", "records.Dose")
         messages.success(request, gettext("Dose logged."))
         return see_other(reverse("records:dashboard"))
     today = timezone.localdate()
@@ -1540,13 +1541,14 @@ def memory_correct(request, pk):
         )
     if request.method == "POST" and form.is_valid():
         try:
-            entry = form.save()
+            with transaction.atomic():
+                entry = form.save()
+                audit(request.user, "correct", "records.MemoryEntry", entry.pk)
         except ValidationError:
             messages.error(
                 request, gettext("This claim changed; open it again before correcting it.")
             )
             return see_other(reverse("records:memory_detail", args=[old.pk]))
-        audit(request.user, "correct", "records.MemoryEntry", entry.pk)
         messages.success(request, gettext("Saved as a correction; the old claim is superseded."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
@@ -1704,10 +1706,10 @@ def memory_review(request):
             obj.verification_status = "confirmed" if action == "confirm" else "refuted"
             if action == "confirm" and isinstance(obj, M.Medication):
                 # A dismissed course comes back into the schedule only if it still passes the
-                # overlap rule. The rest of the row is not re-validated: a value the registries
+                # overlap rule. Nothing else about the row is re-validated: a value the registries
                 # no longer know is no reason to keep a row out of the queue for good.
                 try:
-                    obj.clean()
+                    obj.check_overlap()
                 except ValidationError as exc:
                     messages.error(request, " ".join(exc.messages))
                     return see_other(reverse("records:memory_review"))
@@ -1832,8 +1834,9 @@ def token_revoke(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     token = get_object_or_404(M.ApiToken._default_manager.filter(user=request.user), pk=pk)
-    token.revoke()
-    audit(request.user, "token_revoke", "records.ApiToken", token.pk)
+    with transaction.atomic():
+        token.revoke()
+        audit(request.user, "token_revoke", "records.ApiToken", token.pk)
     messages.success(request, gettext("Token revoked."))
     return see_other(reverse("records:tokens"))
 
@@ -1850,8 +1853,9 @@ def token_delete(request, pk):
         )
         return see_other(reverse("records:tokens"))
     name = token.name
-    token.delete()
-    audit(request.user, "token_delete", "records.ApiToken", pk)
+    with transaction.atomic():
+        token.delete()
+        audit(request.user, "token_delete", "records.ApiToken", pk)
     messages.success(
         request, gettext("Deleted %(name)s. That name can be used again.") % {"name": name}
     )

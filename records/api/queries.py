@@ -137,12 +137,20 @@ def audit(request, action, kind, object_id="", detail=None):
     )
 
 
-def commit_and_audit(request, obj, action, kind, detail=None):
+def commit_and_audit(request, obj, action, kind, detail=None, old=None):
     """The row and the audit row that names it land together, or neither does."""
     with transaction.atomic():
-        commit(obj)
+        save_record(obj, old)
         audit(request, action, kind, obj.pk, detail)
     return obj
+
+
+def create_and_audit(model, request, data, **forced):
+    """A client row and the audit row that names it land together, or neither does."""
+    old = corrects_target(model, request, data)
+    return commit_and_audit(
+        request, new_object(model, request, data, **forced), "create", model._meta.label, old=old
+    )
 
 
 def remove(obj, request, kind, path="id"):
@@ -264,11 +272,6 @@ def save_record(obj, old=None):
         return M.apply_correction(old, obj)
     except DjangoValidationError as exc:
         raise invalid(exc) from exc
-
-
-def new_record(model, request, data, **forced):
-    old = corrects_target(model, request, data)
-    return save_record(new_object(model, request, data, **forced), old)
 
 
 def resolve_metric_or_422(code: str) -> R.Metric:

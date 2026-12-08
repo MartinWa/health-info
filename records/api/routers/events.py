@@ -15,7 +15,15 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
+from ..queries import (
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    remove,
+    render,
+)
 from ..schemas import EventIn, EventItem, EventOut, EventPatch, Page
 
 SORT_KEYS = ("created_at", "end", "id", "kind", "start", "updated_at")
@@ -50,8 +58,7 @@ def list_events(
 
 @router.post("/events", response={201: EventItem}, summary="Create an event")
 def create_event(request, payload: EventIn, query: NoQuery = NO_VALUE):
-    obj = new_record(M.Event, request, payload.model_dump())
-    audit(request, "create", "records.Event", obj.pk)
+    obj = create_and_audit(M.Event, request, payload.model_dump())
     return created(request, render(EventOut, obj))
 
 
@@ -65,8 +72,7 @@ def update_event(request, id: int, payload: EventPatch, query: NoQuery = NO_VALU
     obj = fetch(M.Event, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Event", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Event")
     return render(EventOut, obj)
 
 

@@ -24,7 +24,16 @@ from ..params import (
     validate_pagination,
     validate_window,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, remove, render, user_of
+from ..queries import (
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    remove,
+    render,
+    user_of,
+)
 from ..schemas import AdherenceOut, DoseIn, DoseItem, DoseOut, DosePatch, ExpectedDoseOut, Page
 
 SORT_KEYS = ("at", "created_at", "id", "scheduled_for", "status", "updated_at")
@@ -81,8 +90,7 @@ def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
         if existing is not None:
             # A retried tap is a no-op, not a second dose.
             return render(DoseOut, existing)
-    obj = new_record(M.Dose, request, data, medication=medication)
-    audit(request, "create", "records.Dose", obj.pk)
+    obj = create_and_audit(M.Dose, request, data, medication=medication)
     return created(request, render(DoseOut, obj))
 
 
@@ -96,8 +104,7 @@ def update_dose(request, id: int, payload: DosePatch, query: NoQuery = NO_VALUE)
     obj = fetch(M.Dose, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Dose", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Dose")
     return render(DoseOut, obj)
 
 

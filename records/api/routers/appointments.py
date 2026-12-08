@@ -17,9 +17,8 @@ from ..params import (
 )
 from ..queries import (
     apply_practitioner,
-    audit,
     collection,
-    commit,
+    commit_and_audit,
     created,
     fetch,
     new_object,
@@ -64,8 +63,7 @@ def create_appointment(request, payload: AppointmentIn, query: NoQuery = NO_VALU
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = new_object(M.Appointment, request, data, status="planned")
     obj.practitioner = practitioner
-    commit(obj)
-    audit(request, "create", "records.Appointment", obj.pk)
+    commit_and_audit(request, obj, "create", "records.Appointment")
     return created(request, render(AppointmentOut, obj))
 
 
@@ -81,8 +79,7 @@ def update_appointment(request, id: int, payload: AppointmentPatch, query: NoQue
     apply_practitioner(request, obj, data)
     for field, value in data.items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Appointment", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Appointment")
     return render(AppointmentOut, obj)
 
 

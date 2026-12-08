@@ -9,12 +9,11 @@ from ..contract import invalid_field
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
 from ..queries import (
     apply_client_edit,
-    audit,
     collection,
     commit_and_audit,
+    create_and_audit,
     created,
     fetch,
-    new_record,
     remove,
     render,
 )
@@ -43,8 +42,7 @@ def create_injury(request, payload: InjuryIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     data["limits"] = _limits(payload.limits)
     _check_limits(data["limits"])
-    obj = new_record(M.Injury, request, data, verification_status="unconfirmed")
-    audit(request, "create", "records.Injury", obj.pk)
+    obj = create_and_audit(M.Injury, request, data, verification_status="unconfirmed")
     return created(request, render(InjuryOut, obj))
 
 

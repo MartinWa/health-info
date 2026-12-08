@@ -18,12 +18,11 @@ from ..params import (
     sort_query,
 )
 from ..queries import (
-    audit,
     collection,
-    commit,
+    commit_and_audit,
+    create_and_audit,
     created,
     fetch,
-    new_record,
     prepare,
     remove,
     render,
@@ -73,7 +72,7 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     corrects_id = data.pop("corrects_id")
     if corrects_id is None:
-        obj = new_record(M.MemoryEntry, request, data)
+        obj = create_and_audit(M.MemoryEntry, request, data)
     else:
         old = fetch(M.MemoryEntry, request, corrects_id, path="corrects_id")
         if old.locked:
@@ -95,11 +94,8 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
             entry.full_clean()
         except DjangoValidationError as exc:
             raise invalid(exc) from exc
-        try:
-            obj = M.apply_correction(old, entry)
-        except DjangoValidationError as exc:
-            raise invalid(exc) from exc
-    audit(request, "create", "records.MemoryEntry", obj.pk)
+        obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
+    return created(request, render(MemoryOut, obj))
     return created(request, render(MemoryOut, obj))
 
 
@@ -115,8 +111,7 @@ def update_memory(request, id: int, payload: MemoryPatch, query: NoQuery = NO_VA
         raise Problem(422, "locked", "This entry is locked.", ["id"])
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.MemoryEntry", obj.pk)
+    commit_and_audit(request, obj, "update", "records.MemoryEntry")
     return render(MemoryOut, obj)
 
 

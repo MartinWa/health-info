@@ -405,15 +405,8 @@ class Medication(Correctable):
             )
         ]
 
-    def clean(self):
-        if self.schedule:
-            self.schedule = R.validate_schedule(self.schedule)
-        self.substance = self.substance.strip()
-        if self.unit:
-            try:
-                self.unit = R.canonical_unit(self.unit)
-            except ValidationError as exc:
-                raise ValidationError({"unit": exc.messages[0]}) from exc
+    def check_overlap(self):
+        """Refuse a live course that shares a day with another live course of its substance."""
         # A dismissed course schedules nothing, so it collides with nothing: the edit that
         # puts it back in the queue must stay reachable.
         if self.verification_status == "refuted":
@@ -427,6 +420,17 @@ class Medication(Correctable):
         for other in others:
             if courses_overlap(self, other):
                 raise ValidationError(R.COURSE_OVERLAP)
+
+    def clean(self):
+        if self.schedule:
+            self.schedule = R.validate_schedule(self.schedule)
+        self.substance = self.substance.strip()
+        if self.unit:
+            try:
+                self.unit = R.canonical_unit(self.unit)
+            except ValidationError as exc:
+                raise ValidationError({"unit": exc.messages[0]}) from exc
+        self.check_overlap()
 
     def __str__(self):
         return self.substance

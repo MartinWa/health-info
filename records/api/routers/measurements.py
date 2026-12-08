@@ -23,6 +23,7 @@ from ..params import (
 from ..queries import (
     audit,
     commit,
+    commit_and_audit,
     corrects_target,
     created,
     fetch,
@@ -32,7 +33,6 @@ from ..queries import (
     remove,
     render,
     resolve_metric_or_422,
-    save_record,
     user_of,
     validate_fields,
     warnings_for,
@@ -106,8 +106,7 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
         note=payload.note,
         **{key: value for key, value in context.items() if value is not None},
     )
-    obj = save_record(obj, old)
-    audit(request, "create", "records.Measurement", obj.pk)
+    commit_and_audit(request, obj, "create", "records.Measurement", old=old)
     return created(request, render(MeasurementOut, obj, warnings))
 
 
@@ -238,7 +237,7 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
         # The answer is built here too: a components list read after the commit can already
         # describe a newer version of the row than the one this response reports.
         answer = render(MeasurementOut, obj, warnings)
-    audit(request, "update", "records.Measurement", obj.pk)
+        audit(request, "update", "records.Measurement", obj.pk)
     return answer
 
 

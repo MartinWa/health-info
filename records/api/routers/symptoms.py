@@ -16,7 +16,15 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
+from ..queries import (
+    collection,
+    commit_and_audit,
+    create_and_audit,
+    created,
+    fetch,
+    remove,
+    render,
+)
 from ..schemas import Page, SymptomIn, SymptomItem, SymptomOut, SymptomPatch
 
 SORT_KEYS = ("created_at", "id", "name", "onset_at", "resolved_at", "severity", "updated_at")
@@ -52,8 +60,7 @@ def list_symptoms(
 def create_symptom(request, payload: SymptomIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     data["onset_at"] = data["onset_at"] or timezone.now()
-    obj = new_record(M.Symptom, request, data)
-    audit(request, "create", "records.Symptom", obj.pk)
+    obj = create_and_audit(M.Symptom, request, data)
     return created(request, render(SymptomOut, obj))
 
 
@@ -67,8 +74,7 @@ def update_symptom(request, id: int, payload: SymptomPatch, query: NoQuery = NO_
     obj = fetch(M.Symptom, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    commit(obj)
-    audit(request, "update", "records.Symptom", obj.pk)
+    commit_and_audit(request, obj, "update", "records.Symptom")
     return render(SymptomOut, obj)
 
 
