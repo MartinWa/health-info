@@ -1035,3 +1035,13 @@ msgstr "%(count)s mätvärden"
 
 msgid "%(taken)s of %(expected)s expected doses logged"
 msgstr "%(taken)s av %(expected)s förväntade doser loggade"
+
+msgid "Confirmed."
+msgstr "Bekräftat."
+
+msgid "Dismissed."
+msgstr "Avfärdat."
+
+msgid "This row was dismissed; add a new one instead of correcting it."
+msgstr "Raden har avfärdats; lägg till en ny i stället för att rätta den."
+

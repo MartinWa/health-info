@@ -6,13 +6,13 @@ from records import models as M
 
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
 from ..queries import (
+    apply_client_edit,
     apply_practitioner,
     audit,
     collection,
     commit,
     created,
     fetch,
-    mark_unconfirmed,
     new_record,
     practitioner_for,
     remove,
@@ -63,11 +63,11 @@ def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery =
     obj = fetch(M.Condition, request, id)
     data = payload.model_dump(exclude_unset=True)
     apply_practitioner(request, obj, data)
-    for field, value in data.items():
-        setattr(obj, field, value)
-    mark_unconfirmed(obj)
+    changed = apply_client_edit(obj, data)
     commit(obj)
-    audit(request, "update", "records.Condition", obj.pk, detail={"client": True})
+    audit(
+        request, "update", "records.Condition", obj.pk, detail={"client": True} if changed else None
+    )
     return render(ConditionOut, obj)
 
 

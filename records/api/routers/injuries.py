@@ -8,12 +8,12 @@ from records import registries as R
 from ..contract import invalid_field
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
 from ..queries import (
+    apply_client_edit,
     audit,
     collection,
     commit,
     created,
     fetch,
-    mark_unconfirmed,
     new_record,
     remove,
     render,
@@ -60,11 +60,9 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
     if data.get("limits") is not None:
         data["limits"] = _limits(payload.limits)
         _check_limits(data["limits"])
-    for field, value in data.items():
-        setattr(obj, field, value)
-    mark_unconfirmed(obj)
+    changed = apply_client_edit(obj, data)
     commit(obj)
-    audit(request, "update", "records.Injury", obj.pk, detail={"client": True})
+    audit(request, "update", "records.Injury", obj.pk, detail={"client": True} if changed else None)
     return render(InjuryOut, obj)
 
 

@@ -182,7 +182,9 @@ the answer they gave the old one. `/memory/review` lists the ones that need a
 person — unconfirmed allergies, conditions, injuries, courses and vaccinations, whether a client
 created them or changed them — each with confirm and dismiss. Dismissing marks the row refuted
 and keeps it. The `Verified` field on any of those five edit forms sets the same value, so a wrong
-dismissal is undone by editing the row back to `confirmed`. A refuted course stops filling
+dismissal is undone by editing the row back to `confirmed`; confirming in the queue runs the same
+checks a save runs, so a course that would then overlap another course of the same substance stays
+dismissed and says why. A refuted course stops filling
 checklist slots and comes off the as-needed picker on the log-a-dose page, and its logged doses
 leave `/health` and the dashboard's recent activity; a refuted row of any of
 the five leaves its domain's count, and a domain that was never answered whose every row is

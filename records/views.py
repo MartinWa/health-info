@@ -213,7 +213,11 @@ class RecordCreate(LoginRequiredMixin, CreateView):
         return reverse(self.success_url_name, args=[self.object.pk])
 
     def form_valid(self, form):
-        self.object = form.save()
+        try:
+            self.object = form.save()
+        except ValidationError as exc:
+            form.add_error(None, " ".join(exc.messages))
+            return self.form_invalid(form)
         audit(self.request.user, "create", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
@@ -254,6 +258,9 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         if not request.user.is_authenticated:
             return self.handle_no_permission()
         self.object = self.get_object()
+        # Validation writes the submitted value onto the instance, so the stored mark is read
+        # here rather than in `form_valid`.
+        self.was_refuted = getattr(self.object, "verification_status", None) == "refuted"
         if getattr(self.object, "valid_until", None) is not None:
             messages.error(
                 self.request, gettext("A correction replaced this record; edit its replacement.")
@@ -269,6 +276,7 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
                 self.request, gettext("A correction replaced this record; edit its replacement.")
             )
             return see_other(self.get_success_url())
+        was_refuted = getattr(self, "was_refuted", False)
         try:
             self.object = form.save()
         except ValidationError as exc:
@@ -283,6 +291,10 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
             self.object._meta.label,
             self.object.pk,
         )
+        if not was_refuted and getattr(self.object, "verification_status", None) == "refuted":
+            # Recorded like the review page's own Dismiss button, so a later client edit is
+            # compared against the moment the owner said no.
+            audit(self.request.user, "review_dismiss", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
@@ -1677,9 +1689,19 @@ def memory_review(request):
                 pk=int(request.POST["id"]),
             )
             obj.verification_status = "confirmed" if action == "confirm" else "refuted"
+            if action == "confirm":
+                # A row comes back into the schedule only if it still passes every rule a
+                # write passes; `save(update_fields=...)` on its own skips them.
+                try:
+                    obj.full_clean()
+                except ValidationError as exc:
+                    messages.error(request, " ".join(exc.messages))
+                    return see_other(reverse("records:memory_review"))
             obj.save(update_fields=["verification_status", "updated_at"])
             audit(user, f"review_{action}", model._meta.label, obj.pk)
-        messages.success(request, "Confirmed." if action == "confirm" else "Dismissed.")
+        messages.success(
+            request, gettext("Confirmed.") if action == "confirm" else gettext("Dismissed.")
+        )
         return see_other(reverse("records:memory_review"))
     rows = [
         {
@@ -1920,7 +1942,7 @@ def purge(request):
             deleted, _ = model._default_manager.filter(user=user).delete()
             if deleted:
                 counts[model._meta.label] = deleted
-    audit(user, "purge", "records", detail={"counts": counts})
+        audit(user, "purge", "records", detail={"counts": counts})
     messages.success(request, gettext("All health records deleted."))
     return see_other(reverse("records:dashboard"))
 

@@ -676,3 +676,95 @@ def test_a_course_that_lands_after_validation_refuses_the_create(user):
         form.save()
 
     assert M.Medication._default_manager.filter(substance="Metformin").count() == 1
+
+
+def test_a_create_that_loses_the_race_answers_with_the_form(user, logged_in, monkeypatch):
+    def refuse(self, commit=True):
+        raise ValidationError(R.COURSE_OVERLAP)
+
+    monkeypatch.setattr(F.MedicationForm, "save", refuse)
+
+    response = logged_in.post(reverse("records:medications_new"), medication_post())
+
+    assert response.status_code == 200
+    assert str(R.COURSE_OVERLAP) in response.content.decode()
+    assert not M.Medication._default_manager.filter(user=user).exists()
+
+
+def test_a_split_that_moves_the_start_writes_the_posted_start(user, logged_in, course):
+    medication = course(substance="Ramipril", started=date(2026, 11, 10))
+    medication.save()
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[medication.pk]),
+        medication_post(
+            substance="Ramipril", times="20:00", started="2026-11-01", change_date="2026-11-05"
+        ),
+    )
+
+    assert response.status_code == 303
+    medication.refresh_from_db()
+    assert (medication.started, medication.stopped) == (date(2026, 11, 1), date(2026, 11, 4))
+    started = M.Medication._default_manager.exclude(pk=medication.pk).get()
+    assert (started.started, started.stopped) == (date(2026, 11, 5), None)
+
+
+def test_a_course_the_api_stored_with_no_times_is_still_editable(user, logged_in):
+    medication = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": []},
+        started=date(2026, 11, 1),
+    )
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[medication.pk]),
+        medication_post(substance="Ramipril", strength="", unit="", route="", times=""),
+    )
+
+    assert response.status_code == 303
+    assert M.Medication._default_manager.filter(user=user).count() == 1
+
+
+def test_a_delete_whose_model_refuses_is_not_reported_as_a_correction_clash(user, api, monkeypatch):
+    def refuse(self, *args, **kwargs):
+        raise ValidationError("refused")
+
+    monkeypatch.setattr(M.Goal, "delete", refuse)
+    target = M.Goal._default_manager.create(
+        user=user, metric="weight", direction="decrease", target=80
+    )
+
+    response = api.delete(f"/api/v1/goals/{target.pk}")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+
+
+def test_a_ui_delete_whose_model_refuses_is_not_reported_as_a_correction_clash(
+    user, logged_in, course, monkeypatch
+):
+    target = course()
+    target.save()
+
+    def refuse(self, *args, **kwargs):
+        raise ValidationError("refused")
+
+    monkeypatch.setattr(M.Medication, "delete", refuse)
+
+    with pytest.raises(ValidationError):
+        logged_in.post(reverse("records:medications_delete", args=[target.pk]))
+
+
+def test_the_purge_audit_is_written_inside_the_erasure(user, logged_in, monkeypatch):
+    M.Goal._default_manager.create(user=user, metric="weight", direction="decrease", target=80)
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(RuntimeError):
+        logged_in.post(reverse("records:purge"), {"confirm": "purge"})
+
+    assert M.Goal._default_manager.filter(user=user).count() == 1

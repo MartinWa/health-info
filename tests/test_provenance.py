@@ -518,3 +518,90 @@ def test_the_owners_own_edit_does_not_put_a_dismissed_row_back_in_the_review(
 
     assert edited.status_code == 303
     assert review_rows(logged_in) == []
+
+
+DAILY = {"type": "daily", "times": ["08:00"]}
+
+
+def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_in):
+    first = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-01", "schedule": DAILY},
+    ).json()
+    dismiss(logged_in, "medications", first["id"])
+    call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-02", "schedule": DAILY},
+    )
+
+    confirmed = logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "medications", "action": "confirm", "id": first["id"]},
+    )
+
+    assert confirmed.status_code == 303
+    assert M.Medication._default_manager.get(pk=first["id"]).verification_status == "refuted"
+    assert len(S.expected_doses_for_user(user, date(2026, 11, 3), date(2026, 11, 3))) == 1
+
+
+def test_a_dismissal_entered_on_the_edit_form_still_watches_for_later_edits(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+
+    saved = logged_in.post(
+        reverse("records:allergies_edit", args=[created["id"]]),
+        {
+            "substance": "Peanut",
+            "type": "allergy",
+            "reaction": "rash",
+            "severity": "mild",
+            "criticality": "low",
+            "note": "",
+            "verification_status": "refuted",
+        },
+    )
+
+    assert saved.status_code == 303
+    assert M.Allergy._default_manager.get(pk=created["id"]).verification_status == "refuted"
+    assert review_rows(logged_in) == []
+
+    call(api, "patch", f"/api/v1/allergies/{created['id']}", {"reaction": "swelling"})
+
+    assert ("allergies", str(created["id"])) in review_rows(logged_in)
+
+
+def test_a_client_patch_that_changes_nothing_does_not_reopen_a_dismissed_row(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    dismiss(logged_in, "allergies", created["id"])
+
+    assert call(api, "patch", f"/api/v1/allergies/{created['id']}", {}).status_code == 200
+    unchanged = call(api, "patch", f"/api/v1/allergies/{created['id']}", {"note": ""})
+
+    assert unchanged.status_code == 200
+    assert review_rows(logged_in) == []
+
+
+def test_a_dismissed_course_can_be_edited_while_a_later_course_covers_the_same_days(
+    user, api, logged_in
+):
+    first = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-01", "schedule": DAILY},
+    ).json()
+    dismiss(logged_in, "medications", first["id"])
+    call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-02", "schedule": DAILY},
+    )
+
+    edited = call(api, "patch", f"/api/v1/medications/{first['id']}", {"indication": "BP"})
+
+    assert edited.status_code == 200, edited.json()
+    assert edited.json()["verification_status"] == "refuted"

@@ -61,6 +61,15 @@ def mark_unconfirmed(obj):
         obj.verification_status = "unconfirmed"
 
 
+def apply_client_edit(obj, data):
+    """Set the fields a client sent; True only when one of them differs from the row."""
+    changed = any(getattr(obj, field) != value for field, value in data.items())
+    for field, value in data.items():
+        setattr(obj, field, value)
+    mark_unconfirmed(obj)
+    return changed
+
+
 def strip_text(obj):
     """A name loses its padding and a field of only spaces becomes empty.
 

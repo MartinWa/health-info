@@ -6,13 +6,13 @@ from records import models as M
 
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
 from ..queries import (
+    apply_client_edit,
     apply_practitioner,
     audit,
     collection,
     commit,
     created,
     fetch,
-    mark_unconfirmed,
     new_record,
     practitioner_for,
     remove,
@@ -158,11 +158,11 @@ def create_allergy(request, payload: AllergyIn, query: NoQuery = NO_VALUE):
 @router.patch("/allergies/{id}", response=AllergyItem, summary="Edit an allergy")
 def update_allergy(request, id: int, payload: AllergyPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Allergy, request, id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(obj, field, value)
-    mark_unconfirmed(obj)
+    changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
     commit(obj)
-    audit(request, "update", "records.Allergy", obj.pk, detail={"client": True})
+    audit(
+        request, "update", "records.Allergy", obj.pk, detail={"client": True} if changed else None
+    )
     return render(AllergyOut, obj)
 
 
@@ -191,11 +191,15 @@ def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery
     obj = fetch(M.Medication, request, id)
     data = payload.model_dump(exclude_unset=True)
     apply_practitioner(request, obj, data)
-    for field, value in data.items():
-        setattr(obj, field, value)
-    mark_unconfirmed(obj)
+    changed = apply_client_edit(obj, data)
     commit(obj)
-    audit(request, "update", "records.Medication", obj.pk, detail={"client": True})
+    audit(
+        request,
+        "update",
+        "records.Medication",
+        obj.pk,
+        detail={"client": True} if changed else None,
+    )
     return render(MedicationOut, obj)
 
 
@@ -216,11 +220,15 @@ def create_vaccination(request, payload: VaccinationIn, query: NoQuery = NO_VALU
 @router.patch("/vaccinations/{id}", response=VaccinationItem, summary="Edit a vaccination")
 def update_vaccination(request, id: int, payload: VaccinationPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Vaccination, request, id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(obj, field, value)
-    mark_unconfirmed(obj)
+    changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
     commit(obj)
-    audit(request, "update", "records.Vaccination", obj.pk, detail={"client": True})
+    audit(
+        request,
+        "update",
+        "records.Vaccination",
+        obj.pk,
+        detail={"client": True} if changed else None,
+    )
     return render(VaccinationOut, obj)
 
 

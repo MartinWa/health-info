@@ -11,6 +11,7 @@ from django.core.validators import MaxLengthValidator
 from django.db import models, transaction
 from django.db.models import F, Q
 from django.utils import timezone
+from django.utils.translation import gettext_lazy
 
 from records import registries as R
 
@@ -413,6 +414,10 @@ class Medication(Correctable):
                 self.unit = R.canonical_unit(self.unit)
             except ValidationError as exc:
                 raise ValidationError({"unit": exc.messages[0]}) from exc
+        # A dismissed course schedules nothing, so it collides with nothing: the edit that
+        # puts it back in the queue must stay reachable.
+        if self.verification_status == "refuted":
+            return
         others = Medication.objects.filter(
             user=self.user,
             substance__iexact=self.substance,
@@ -748,7 +753,9 @@ def apply_correction(old, correction):
         if old.valid_until is not None:
             raise ValidationError("This row has already been corrected.")
         if getattr(old, "verification_status", None) == "refuted":
-            raise ValidationError("This row was dismissed; add a new one instead of correcting it.")
+            raise ValidationError(
+                gettext_lazy("This row was dismissed; add a new one instead of correcting it.")
+            )
         correction.corrects = old
         if isinstance(old, MemoryEntry):
             if old.locked:

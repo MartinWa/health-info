@@ -13,6 +13,11 @@ from records import models as M
 from records import registries as R
 
 
+def _canonical_schedule(schedule):
+    """An empty list and a missing key are the same schedule; either can be stored."""
+    return {key: value for key, value in (schedule or {}).items() if value not in ([], None, "")}
+
+
 class LocalDateTimeField(forms.DateTimeField):
     input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M"]
 
@@ -459,7 +464,7 @@ class MedicationForm(OwnerForm):
             code = exc.error_list[0].code if exc.error_list else ""
             self.add_error(code if code in self.fields else "schedule_type", exc.messages[0])
             return cleaned
-        previous_schedule = self.instance.schedule if self.instance.pk else {}
+        previous_schedule = _canonical_schedule(self.instance.schedule) if self.instance.pk else {}
         previous_strength = self.instance.strength if self.instance.pk else None
         # `schedule` is not a form field, so _post_clean leaves this value in place.
         self.instance.schedule = schedule
@@ -485,6 +490,9 @@ class MedicationForm(OwnerForm):
         if self.split_course:
             stop = stopped
             new_started = cleaned["change_date"]
+            # The pre-change row keeps the start the owner posted, so the window validated
+            # against the new course and the one written to the old one are the same.
+            self.old_started = started
             # _post_clean validates the instance, which still carries the pre-split start.
             cleaned["started"] = new_started
         else:
@@ -531,6 +539,7 @@ class MedicationForm(OwnerForm):
         stopped = self.cleaned_data.get("stopped")
         if self._overlapping(new.substance, change_date, stopped, lock=True):
             raise ValidationError(R.COURSE_OVERLAP)
+        old.started = getattr(self, "old_started", old.started)
         old.stopped = change_date - timedelta(days=1)
         old.save()
         self.split_from = old.pk
