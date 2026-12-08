@@ -10,6 +10,7 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
 
+from records import forms as F
 from records import models as M
 from records import schedule as S
 from records import views as V
@@ -342,3 +343,11 @@ def test_a_retired_permission_hands_its_grants_to_the_replacement(user):
     assert not Permission.objects.filter(pk=retired.pk).exists()
     assert user.user_permissions.filter(codename="add_event").exists()
     assert group.permissions.filter(codename="add_event").exists()
+
+
+def test_the_ui_form_keeps_the_indentation_of_a_note_body(user):
+    text = "    indented line\nsecond"
+    form = F.NoteForm(data={"at": "2026-11-02T08:00", "body": text, "tags": ""}, user=user)
+
+    assert form.is_valid(), form.errors
+    assert form.save().body == text

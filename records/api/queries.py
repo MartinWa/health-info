@@ -10,7 +10,7 @@ from records import models as M
 from records import registries as R
 from records import schedule as S
 
-from .contract import Problem, envelope, from_status, invalid, invalid_field
+from .contract import DELETE_CONFLICTS, Problem, envelope, from_status, invalid, invalid_field
 from .core import api
 from .params import build_page, sorted_queryset, validate_pagination, validate_window
 
@@ -102,11 +102,8 @@ def remove(obj, request, kind, path="id"):
         corrected = any(
             type(other) is type(obj) and other.corrects_id == pk for other in exc.protected_objects
         )
-        if corrected:
-            raise Problem(
-                409, "has_corrections", "A correction replaces this row.", [path]
-            ) from None
-        raise Problem(409, "in_use", "Another record refers to this one.", [path]) from None
+        code = "has_corrections" if corrected else "in_use"
+        raise Problem(409, code, DELETE_CONFLICTS[code], [path]) from None
     audit(request, "delete", kind, pk)
     return HttpResponse(status=204)
 

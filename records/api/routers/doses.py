@@ -62,6 +62,8 @@ def list_doses(
 def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
     data = payload.model_dump()
     medication = fetch(M.Medication, request, data.pop("medication_id"), path="medication_id")
+    if medication.valid_until is not None:
+        raise invalid_field("medication_id", "This course has already been corrected.")
     scheduled_for = data.get("scheduled_for")
     schedule = medication.schedule or {}
     if scheduled_for is None and schedule and schedule.get("type") != "prn":

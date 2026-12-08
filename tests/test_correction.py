@@ -602,7 +602,47 @@ def test_deleting_a_memory_correction_restores_the_claim_it_superseded(user, api
     assert [row["id"] for row in listed] == [original["id"]]
 
 
-def test_adherence_for_a_course_a_correction_dated_out_counts_its_doses(user, api, course):
+def test_a_course_a_correction_dated_out_keeps_the_doses_it_was_logged(user, api, course):
+    prescription = course()
+    prescription.save()
+    day = prescription.started
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    logged = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+    assert logged.status_code == 201, logged.json()
+
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": prescription.substance,
+            "strength": 10,
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": str(day),
+            "corrects_id": prescription.pk,
+        },
+    )
+    assert corrected.status_code == 201, corrected.json()
+
+    def counts(course_id):
+        return call(
+            api, "get", f"/api/v1/adherence?start={day}&end={day}&medication_id={course_id}"
+        ).json()
+
+    dated_out = counts(prescription.pk)
+    replacement = counts(corrected.json()["id"])
+
+    assert (dated_out["expected"], dated_out["taken"]) == (1, 0)
+    assert (replacement["expected"], replacement["taken"]) == (1, 1)
+
+
+def test_a_dose_cannot_name_a_course_a_correction_dated_out(user, api, course):
     prescription = course()
     prescription.save()
     day = prescription.started
@@ -621,19 +661,17 @@ def test_adherence_for_a_course_a_correction_dated_out_counts_its_doses(user, ap
     )
     assert corrected.status_code == 201, corrected.json()
     slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
-    logged = call(
+
+    response = call(
         api,
         "post",
         "/api/v1/doses",
         {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
     )
-    assert logged.status_code == 201, logged.json()
 
-    counts = call(
-        api, "get", f"/api/v1/adherence?start={day}&end={day}&medication_id={prescription.pk}"
-    ).json()
-
-    assert (counts["expected"], counts["taken"]) == (1, 1)
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["medication_id"]
+    assert M.Dose._default_manager.filter(user=user).count() == 0
 
 
 def test_the_ui_names_a_correction_when_one_blocks_a_delete(user, logged_in):

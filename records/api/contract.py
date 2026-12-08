@@ -30,7 +30,10 @@ STATUS_CODES = {
     503: ("service_unavailable", "Service temporarily unavailable."),
 }
 
-CONFLICT_CODES = ("conflict", "has_corrections", "in_use")
+DELETE_CONFLICTS = {
+    "has_corrections": "A correction replaces this row.",
+    "in_use": "Another record refers to this one.",
+}
 
 _TRANSIENT_SQLITE_ERRORS = frozenset({"SQLITE_BUSY", "SQLITE_LOCKED"})
 _TRANSIENT_DB_MESSAGES = (

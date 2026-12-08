@@ -581,9 +581,15 @@ def test_the_statement_cap_is_the_one_the_document_publishes(api):
     )
 
 
-def test_the_documented_409_names_every_code_a_delete_answers():
-    delete = SCHEMA["paths"]["/api/v1/goals/{id}"]["delete"]
-    description = delete["responses"][409]["description"]
+def test_a_delete_documents_every_conflict_code_it_can_answer():
+    description = SCHEMA["paths"]["/api/v1/goals/{id}"]["delete"]["responses"][409]["description"]
 
-    for code in A.CONFLICT_CODES[1:]:
+    assert set(A.DELETE_CONFLICTS) == {"has_corrections", "in_use"}
+    for code in A.DELETE_CONFLICTS:
         assert code in description, code
+
+
+def test_an_operation_that_is_not_a_delete_documents_no_delete_code():
+    description = SCHEMA["paths"]["/api/v1/goals/{id}"]["get"]["responses"][409]["description"]
+
+    assert description == A.STATUS_CODES[409][1]

@@ -114,6 +114,13 @@ class OwnerForm(SafeErrors, forms.ModelForm):
                 widget.attrs.setdefault("class", "checkbox")
         if "practitioner" in self.fields:
             self.fields["practitioner"].queryset = M.Practitioner.objects.filter(user=user)
+        prose = {
+            field.name
+            for field in self.instance._meta.concrete_fields
+            if field.get_internal_type() == "TextField"
+        }
+        for name in prose & self.fields.keys():
+            self.fields[name].strip = False
         if "at" in self.fields and not self.is_bound and not self.instance.pk:
             self.initial["at"] = timezone.localtime().replace(second=0, microsecond=0)
         for name in ("start", "at"):

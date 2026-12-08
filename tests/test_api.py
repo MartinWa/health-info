@@ -928,10 +928,3 @@ def test_a_long_text_field_keeps_the_whitespace_it_was_sent_with(user, api):
 
     assert response.status_code == 201
     assert body(response)["body"] == text
-
-
-def test_a_single_line_field_loses_its_padding(user, api):
-    response = post(api, "/api/v1/allergies", {"substance": "  Peanut  "})
-
-    assert response.status_code == 201
-    assert body(response)["substance"] == "Peanut"

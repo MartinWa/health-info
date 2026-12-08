@@ -116,7 +116,7 @@ this page cannot disagree about the statuses. Three routes narrow it with a code
 because the client has to act differently: `unit_mismatch` and `locked` are `422`s from the
 measurement and memory routes, and a delete answers one of two `409`s: `has_corrections` when
 a correction replaces the row, `in_use` when a row of another collection still names it, such
-as a dose logged against a course. Both are in `CONFLICT_CODES`, and the generated document
+as a dose logged against a course. Both are in `DELETE_CONFLICTS`, and the generated document
 names them in its `409` response, so a client reading the schema alone sees them too. `500` is
 what an unexpected failure returns, with the traceback in the server log and not in the body.
 `503` is a database locked by another writer; the request may be retried.
@@ -169,7 +169,8 @@ stored and the old one keeps its values and gains a `valid_until`: it leaves eve
 and every total, and `GET /{id}` still answers for it, so the history stays readable without
 being counted. A `PATCH` on a dated-out row is a `422`, the same as a second correction of it:
 history is read, not rewritten, on the API and in the UI, which offers no edit link for a
-corrected row. A third correction names the second row, not the first. An id that belongs to
+corrected row. A `POST /doses` naming a dated-out course is the same `422`, because the
+correction took the doses that course had: the replacement is the course to log against. A third correction names the second row, not the first. An id that belongs to
 another account is a `404` naming `corrects_id`. Deleting the row a correction created undoes
 the correction: the row it replaced is current again, with `valid_until` back to `null`.
 

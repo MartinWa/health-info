@@ -19,8 +19,8 @@ from records import models as M
 from records import schedule as S
 
 from .contract import (
-    CONFLICT_CODES,
     CONTRACT_VERSION,
+    DELETE_CONFLICTS,
     STATUS_CODES,
     Problem,
     error_response,
@@ -31,10 +31,8 @@ from .schemas import ErrorOut
 logger = logging.getLogger("django")
 
 _DOCUMENTED_ERRORS = {status: message for status, (_, message) in STATUS_CODES.items()}
-_DOCUMENTED_ERRORS[409] = (
-    "Conflict. A delete answers "
-    f"`{CONFLICT_CODES[1]}`, when a correction replaces the row, or "
-    f"`{CONFLICT_CODES[2]}`, when another record still names it."
+_DELETE_CONFLICT_TEXT = "Conflict. A delete answers " + ", ".join(
+    f"`{code}`" for code in DELETE_CONFLICTS
 )
 
 
@@ -48,8 +46,10 @@ def _document_error_responses(schema):
     schema["components"]["schemas"].update(definitions.get("$defs", {}))
     content = {"application/json": {"schema": refs[(ErrorOut, "serialization")]}}
     for methods in schema["paths"].values():
-        for operation in methods.values():
+        for verb, operation in methods.items():
             statuses = dict(_DOCUMENTED_ERRORS)
+            if verb == "delete":
+                statuses[409] = _DELETE_CONFLICT_TEXT
             if "security" not in operation:
                 statuses.pop(401, None)
             responses = operation.setdefault("responses", {})
