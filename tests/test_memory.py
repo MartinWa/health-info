@@ -517,3 +517,25 @@ def test_a_correction_landing_mid_a_pin_does_not_change_the_old_claim(user, logg
     claim.refresh_from_db()
     assert response.status_code == 303
     assert claim.pinned is False
+
+
+def test_a_lock_landing_mid_edit_keeps_the_entry_locked_and_its_wording(user, logged_in):
+    claim = entry(user)
+    original = F.MemoryEditForm.is_valid
+
+    def lock_it(form):
+        allowed = original(form)
+        M.MemoryEntry._default_manager.filter(pk=claim.pk).update(locked=True, status="done")
+        return allowed
+
+    with mock.patch.object(F.MemoryEditForm, "is_valid", lock_it):
+        response = logged_in.post(
+            reverse("records:memory_edit", args=[claim.pk]),
+            {"subject": "training", "statement": "Trains in the mornings.", "tags": ""},
+        )
+
+    claim.refresh_from_db()
+    assert response.status_code == 303
+    assert claim.locked is True
+    assert claim.status == "done"
+    assert claim.statement == "Trains four mornings a week."

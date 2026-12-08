@@ -137,7 +137,11 @@ class OwnerForm(SafeErrors, forms.ModelForm):
     def clean_verification_status(self):
         # Optional on the form, so Django skips the model's blank check; fall back to the
         # row's own value rather than storing an empty string outside the vocabulary.
-        return self.cleaned_data["verification_status"] or self.instance.verification_status
+        return (
+            self.cleaned_data["verification_status"]
+            or self.instance.verification_status
+            or "confirmed"
+        )
 
     def save(self, commit=True):
         instance = super().save(commit=False)
@@ -490,6 +494,8 @@ class MedicationForm(OwnerForm):
             change_date = self.cleaned_data["change_date"]
             new = super().save(commit=False)
             old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
+            if old.valid_until is not None:
+                raise ValidationError("A correction replaced this course; edit its replacement.")
             old.stopped = change_date - timedelta(days=1)
             old.save()
             self.split_from = old.pk

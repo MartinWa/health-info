@@ -284,3 +284,33 @@ def test_a_refuted_course_leaves_the_regimen_page(user, logged_in, course):
     page = logged_in.get(reverse("records:regimen")).content.decode()
 
     assert "Candesartan" not in page
+
+
+def test_the_health_counts_read_a_dismissed_row_as_absent(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "action": "dismiss", "id": created["id"]},
+    )
+
+    counts = api.get("/api/v1/health").json()["counts"]
+
+    assert counts["allergies"] == 0
+
+
+def test_the_health_counts_read_a_dismissed_courses_doses_as_absent(user, api, course):
+    prescription = course(substance="Ramipril")
+    prescription.save()
+    day = prescription.started
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+    M.Medication._default_manager.filter(pk=prescription.pk).update(verification_status="refuted")
+
+    counts = api.get("/api/v1/health").json()["counts"]
+
+    assert (counts["medications"], counts["doses"]) == (0, 0)

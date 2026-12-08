@@ -122,9 +122,10 @@ A course carries the schedule builder, not a list of doses. Five shapes:
 | `prn` | as needed | `max_per_day` |
 
 Each course also has the times of day a dose is expected; a course with none gets noon.
-Everything else is derived: `/regimen` lists every course with its schedule in words and how
-many doses it has, and the dashboard checklist and the adherence heatmap come from the same
-function, so the pages and `/api/v1/expected-doses` cannot disagree.
+Everything else is derived: `/regimen` lists every course the owner has not dismissed with its
+schedule in words and how many doses it has, and the dashboard checklist and the adherence
+heatmap come from the same function, so the pages and `/api/v1/expected-doses` cannot disagree.
+A refuted course keeps its page on `/medications`, which is where a wrong dismissal is undone.
 
 Changing the strength or the schedule of a course that is already running asks for the date
 of the change and forks the course in two: the old one stops the day before, both keep their
@@ -177,8 +178,10 @@ Rows a token wrote arrive `unconfirmed`, and so does a row a token edited: a con
 owner gave does not survive a rewrite it did not see. `/memory/review` lists the ones that need a
 person — unconfirmed allergies, conditions, injuries, courses and vaccinations, whether a client
 created them or changed them — each with confirm and dismiss. Dismissing marks the row refuted
-and keeps it; a refuted course stops filling checklist slots and comes off the as-needed picker
-on the log-a-dose page. Under that, the newest few rows of the other kinds are listed
+and keeps it. The `Verified` field on any of those five edit forms sets the same value, so a wrong
+dismissal is undone by editing the row back to `confirmed`. A refuted course stops filling
+checklist slots and comes off the as-needed picker on the log-a-dose page; a refuted row of any of
+the five leaves its domain's count, and a domain whose every row is refuted is asked again. Under that, the newest few rows of the other kinds are listed
 read-only, so a glance is enough to notice something odd without turning the page into a queue.
 
 ### Promoting a symptom

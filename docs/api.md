@@ -189,14 +189,19 @@ such as a dose logged again in the slot or a course of the same substance that w
 
 A correction is cleaned like the row it replaces: the same padding rules apply, so a correction
 whose name is nothing but spaces answers the same `422` a create does. A memory correction
-carries no kind of its own and no due date: it is `correction`, whatever the body says, and a body that sends `due_at` with `corrects_id` is a `422` naming the field.
+carries no kind of its own and no due date: it is `correction`, whatever the body says, so `kind`
+is optional in the body and is ignored; a body that sends `due_at` with `corrects_id` is a `422`
+naming the field. A body that creates a memory row does need a `kind`, and one that omits it is a
+`422` naming it.
 
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
 current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
 `practitioners` carry neither key, because nothing replaces them. `valid_until` is what
 "current" means: a corrected row is counted in no total, no goal list, no trend and no `/health`
-count, and no adherence figure unless that course's own id is the one asked for, which is why
-correcting a goal cannot fire the opposite-direction warning against the row it replaced. Two refusals are deliberate: a `blood_pressure` panel is
+count, and no adherence figure unless that course's own id is the one asked for, which answers
+the slots that course expected and none of the doses the correction moved onto its replacement —
+ask the replacement for those. That is why correcting a goal cannot fire the opposite-direction
+warning against the row it replaced. Two refusals are deliberate: a `blood_pressure` panel is
 not corrected through `measurements`, because its components are rows of their own, and deleting
 a row that a correction names is the `409` above. A correction carries no audit kind of its own
 — it is a create, and the pairing is visible in the two rows.
@@ -221,9 +226,13 @@ domain explicitly set to `none` is not in it), and `measurement.components`, whi
 re-ordered into registry order rather than the order it was written in. `health.counts` has
 one key per domain plus `doses`, which is a row about a course rather than a domain.
 
-A domain's state has three values. `present` means it has at least one row. `none` and
-`unknown` are the owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown`
-says the question was never put, `none` says it was and the answer is "no current ones". A row
+A domain's state has three values. `present` means it has at least one row the owner has not
+dismissed: a row whose `verification_status` is `refuted` is not on file, so a domain whose every
+row is refuted answers `unknown` and is asked again in `summary.missing`, while
+`GET /{collection}` still lists the refuted row with its flag. `none` and `unknown` are the
+owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown` says the question was
+never put, and is also what a domain answers while every row it holds is refuted; `none` says it
+was and the answer is "no current ones". A row
 older than the answer does not erase it — that is how "no current injuries" survives a 2023
 injury that stays readable in `/injuries`. A row written *after* the answer takes the domain
 back to `present`, so a state can never hide data recorded later. `identity` and `environment`

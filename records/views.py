@@ -267,7 +267,11 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
                 self.request, gettext("A correction replaced this record; edit its replacement.")
             )
             return see_other(self.get_success_url())
-        self.object = form.save()
+        try:
+            self.object = form.save()
+        except ValidationError as exc:
+            messages.error(self.request, " ".join(exc.messages))
+            return see_other(self.get_success_url())
         split_from = getattr(form, "split_from", None)
         if split_from is not None:
             audit(self.request.user, "update", self.object._meta.label, split_from)
@@ -1443,13 +1447,21 @@ def memory_edit(request, pk):
     form = F.MemoryEditForm(request.POST or None, user=request.user, instance=entry)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            refusal = _refuse_replaced(
-                request, entry, gettext("A correction replaced this claim; edit its replacement.")
-            )
-            if refusal is not None:
-                return refusal
-            form.save()
-            audit(request.user, "update", "records.MemoryEntry", entry.pk)
+            fresh = M.MemoryEntry._default_manager.get(pk=entry.pk)
+            if fresh.valid_until is not None:
+                messages.error(
+                    request, gettext("A correction replaced this claim; edit its replacement.")
+                )
+                return see_other(reverse("records:memory_detail", args=[entry.pk]))
+            if fresh.locked:
+                messages.error(
+                    request, gettext("This entry is locked; unlock it before editing it.")
+                )
+                return see_other(reverse("records:memory_detail", args=[entry.pk]))
+            for name in form.changed_data:
+                setattr(fresh, name, form.cleaned_data[name])
+            fresh.save()
+            audit(request.user, "update", "records.MemoryEntry", fresh.pk)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(

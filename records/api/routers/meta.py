@@ -35,10 +35,14 @@ def healthz(request, query: NoQuery = NO_VALUE):
 def health(request, query: NoQuery = NO_VALUE):
     user = user_of(request)
     counts = {
-        domain: M.current_rows(model._default_manager.filter(user=user)).count()
+        domain: M.live_rows(model._default_manager.filter(user=user)).count()
         for domain, model in M.DOMAIN_MODELS.items()
     }
-    counts["doses"] = M.current_rows(M.Dose._default_manager.filter(user=user)).count()
+    counts["doses"] = M.current_rows(
+        M.Dose._default_manager.filter(
+            user=user, medication__verification_status__in=R.TAKEN_AS_TRUE
+        )
+    ).count()
     return {
         **envelope(),
         "status": "ok",

@@ -3,12 +3,14 @@
 import importlib
 from datetime import date
 from decimal import Decimal
+from unittest import mock
 
 import pytest
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
+from django.utils import timezone
 
 from records import forms as F
 from records import models as M
@@ -405,3 +407,45 @@ def test_splitting_a_course_is_audited_as_the_create_it_is(user, logged_in, cour
     assert ("create", str(split.pk)) in actions
     assert ("update", str(medication.pk)) in actions
     assert ("update", str(split.pk)) not in actions
+
+
+def test_a_row_outside_the_vocabulary_is_repaired_by_an_ordinary_edit(user, logged_in):
+    condition = M.Condition._default_manager.create(
+        user=user, name="Asthma", verification_status=""
+    )
+
+    response = logged_in.post(
+        reverse("records:conditions_edit", args=[condition.pk]),
+        {
+            "name": "Asthma",
+            "since_precision": "day",
+            "status": "active",
+            "verification_status": "",
+        },
+    )
+
+    assert response.status_code == 303
+    condition.refresh_from_db()
+    assert condition.verification_status == "confirmed"
+
+
+def test_a_correction_landing_mid_a_course_split_is_refused(user, logged_in, course):
+    medication = course(started=date(2026, 11, 1))
+    medication.save()
+    original = F.MedicationForm.is_valid
+
+    def land_a_correction(form):
+        allowed = original(form)
+        M.Medication._default_manager.filter(pk=medication.pk).update(valid_until=timezone.now())
+        return allowed
+
+    with mock.patch.object(F.MedicationForm, "is_valid", land_a_correction):
+        response = logged_in.post(
+            reverse("records:medications_edit", args=[medication.pk]),
+            medication_post(times="20:00", change_date="2026-11-04"),
+        )
+
+    assert response.status_code == 303
+    medication.refresh_from_db()
+    assert medication.stopped is None
+    assert M.Medication._default_manager.filter(user=user).count() == 1
