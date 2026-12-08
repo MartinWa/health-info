@@ -299,9 +299,11 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
             self.object._meta.label,
             self.object.pk,
         )
-        if not was_refuted and getattr(self.object, "verification_status", None) == "refuted":
+        refuted = getattr(self.object, "verification_status", None) == "refuted"
+        if refuted and (not was_refuted or split_from is not None):
             # Recorded like the review page's own Dismiss button, so a later client edit is
-            # compared against the moment the owner said no.
+            # compared against the moment the owner said no. A split writes a new row, and
+            # `was_refuted` describes the one it was split from, so its dismissal is new too.
             audit(self.request.user, "review_dismiss", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
@@ -1700,11 +1702,12 @@ def memory_review(request):
                 pk=int(request.POST["id"]),
             )
             obj.verification_status = "confirmed" if action == "confirm" else "refuted"
-            if action == "confirm":
-                # A row comes back into the schedule only if it still passes every rule a
-                # write passes; `save(update_fields=...)` on its own skips them.
+            if action == "confirm" and isinstance(obj, M.Medication):
+                # A dismissed course comes back into the schedule only if it still passes the
+                # overlap rule. The rest of the row is not re-validated: a value the registries
+                # no longer know is no reason to keep a row out of the queue for good.
                 try:
-                    obj.full_clean()
+                    obj.clean()
                 except ValidationError as exc:
                     messages.error(request, " ".join(exc.messages))
                     return see_other(reverse("records:memory_review"))

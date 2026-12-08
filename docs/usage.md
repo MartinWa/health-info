@@ -175,15 +175,17 @@ correction made by mistake is undone.
 ### Reviewing client writes
 
 Rows a token wrote arrive `unconfirmed`, and so does a row a token edited: a confirmation the
-owner gave does not survive a rewrite it did not see. A dismissal does survive one, so fixing a
-typo on a refuted row leaves it refuted. The edit is not silent either: an edited dismissal comes
-back to that list marked as edited after the dismissal, so the owner sees the new wording beside
-the answer they gave the old one. `/memory/review` lists the ones that need a
+owner gave does not survive a rewrite it did not see. A rewrite is a change: a write that sends
+back the values the row already holds, padding and all, leaves the row where it was. A dismissal
+does survive an edit, so fixing a typo on a refuted row leaves it refuted. The edit is not silent
+either: an edited dismissal comes back to that list marked as edited after the dismissal, so the
+owner sees the new wording beside the answer they gave the old one. `/memory/review` lists the
+ones that need a
 person — unconfirmed allergies, conditions, injuries, courses and vaccinations, whether a client
 created them or changed them — each with confirm and dismiss. Dismissing marks the row refuted
 and keeps it. The `Verified` field on any of those five edit forms sets the same value, so a wrong
-dismissal is undone by editing the row back to `confirmed`; confirming in the queue runs the same
-checks a save runs, so a course that would then overlap another course of the same substance stays
+dismissal is undone by editing the row back to `confirmed`; confirming in the queue runs the row's
+own validation, so a course that would then overlap another course of the same substance stays
 dismissed and says why. A refuted course stops filling
 checklist slots and comes off the as-needed picker on the log-a-dose page, and its logged doses
 leave `/health` and the dashboard's recent activity; a refuted row of any of

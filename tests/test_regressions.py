@@ -56,6 +56,23 @@ def medication_post(**overrides):
     return data
 
 
+def test_an_overlap_that_predates_the_edit_does_not_block_a_split(user, logged_in, course):
+    earlier = course(started="2026-11-01", stopped="2026-11-10")
+    earlier.save()
+    overlapping = course(started="2026-11-03")
+    overlapping.save()
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[overlapping.pk]),
+        medication_post(started="2026-11-03", change_date="2026-11-20"),
+    )
+
+    assert response.status_code == 303
+    assert M.Medication._default_manager.filter(user=user).count() == 3
+    overlapping.refresh_from_db()
+    assert overlapping.stopped == date(2026, 11, 19)
+
+
 def test_a_schedule_only_change_splits_the_course(user, logged_in, course):
     medication = course(started=date(2026, 11, 1))
     medication.save()

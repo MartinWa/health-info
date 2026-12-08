@@ -543,11 +543,14 @@ class MedicationForm(OwnerForm):
         stopped = self.cleaned_data.get("stopped")
         if self._overlapping(new.substance, change_date, stopped, lock=True):
             raise ValidationError(R.COURSE_OVERLAP)
+        before = (old.started, old.stopped)
         old.started = getattr(self, "old_started", old.started)
         old.stopped = change_date - timedelta(days=1)
-        # Moving the start back widens the row the split leaves behind, so it is validated
-        # over the days it will actually cover.
-        old.full_clean()
+        # The row the split leaves behind may not widen into another course, but an overlap it
+        # already had is not this edit's question: only the courses the new window adds count.
+        widened = self._overlapping(new.substance, old.started, old.stopped, lock=True)
+        if set(widened) - set(self._overlapping(new.substance, *before)):
+            raise ValidationError(R.COURSE_OVERLAP)
         old.save()
         self.split_from = old.pk
         new.pk = None

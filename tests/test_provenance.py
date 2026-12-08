@@ -524,6 +524,67 @@ def test_the_owners_own_edit_does_not_put_a_dismissed_row_back_in_the_review(
 DAILY = {"type": "daily", "times": ["08:00"]}
 
 
+def test_a_split_dismissed_course_watches_for_edits_to_its_replacement(user, api, logged_in):
+    first = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-01", "schedule": DAILY},
+    ).json()
+    dismiss(logged_in, "medications", first["id"])
+
+    split = logged_in.post(
+        reverse("records:medications_edit", args=[first["id"]]),
+        {
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "10",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-01",
+            "with_food": "",
+            "change_date": "2026-11-05",
+            "verification_status": "refuted",
+        },
+    )
+
+    assert split.status_code == 303, split.content.decode()[:400]
+    replacement = M.Medication._default_manager.exclude(pk=first["id"]).get()
+    assert replacement.verification_status == "refuted"
+    assert review_rows(logged_in) == []
+
+    call(api, "patch", f"/api/v1/medications/{replacement.pk}", {"indication": "BP"})
+
+    assert ("medications", str(replacement.pk)) in review_rows(logged_in)
+
+
+DROPPED_VALUES = [
+    ("conditions", {"name": "Asthma"}, "severity", "chronic"),
+    ("allergies", {"substance": "Penicillin"}, "criticality", "unknown"),
+    ("injuries", {"area": "knee"}, "status", "healing"),
+    ("vaccinations", {"vaccine": "Influenza"}, "status", "partial"),
+]
+
+
+@pytest.mark.parametrize(("slug", "body", "field", "value"), DROPPED_VALUES)
+def test_a_row_holding_a_value_the_registries_dropped_can_still_be_confirmed(
+    slug, body, field, value, user, api, logged_in
+):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    model = V.REVIEW_KINDS[slug][0]
+    model._default_manager.filter(pk=created["id"]).update(**{field: value})
+
+    confirmed = logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": slug, "action": "confirm", "id": created["id"]},
+    )
+
+    assert confirmed.status_code == 303
+    assert model._default_manager.get(pk=created["id"]).verification_status == "confirmed"
+
+
 def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_in):
     first = call(
         api,
