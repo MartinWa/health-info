@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from django.db import connection
+from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
@@ -931,3 +932,12 @@ def test_a_domain_with_rows_does_not_offer_to_be_called_unasked(user, logged_in)
 
     assert "Not asked yet" in empty
     assert "Not asked yet" not in filled
+
+
+def test_an_edit_url_asks_a_stranger_to_sign_in(user):
+    M.Allergy._default_manager.create(user=user, substance="Pollen")
+
+    response = Client().get(reverse("records:allergies_edit", args=[1]))
+
+    assert response.status_code == 302
+    assert "/login/" in response["Location"]

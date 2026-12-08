@@ -5,7 +5,7 @@ from ninja import Router
 
 from records import models as M
 
-from ..contract import Problem, invalid
+from ..contract import Problem, invalid, invalid_field
 from ..params import (
     END_QUERY,
     LIMIT_QUERY,
@@ -88,7 +88,8 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
         for field, value in data.items():
             setattr(entry, field, value)
         entry.kind = "correction"
-        entry.due_at = None
+        if data.get("due_at") is not None:
+            raise invalid_field("due_at", "A correction carries no due date of its own.")
         prepare(entry)
         try:
             entry.full_clean()

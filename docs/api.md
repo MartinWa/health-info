@@ -182,7 +182,7 @@ such as a dose logged again in the slot or a course of the same substance that w
 
 A correction is cleaned like the row it replaces: the same padding rules apply, so a correction
 whose name is nothing but spaces answers the same `422` a create does. A memory correction
-carries no kind of its own and no due date: it is `correction`, whatever the body says.
+carries no kind of its own and no due date: it is `correction`, whatever the body says, and a body that sends `due_at` with `corrects_id` is a `422` naming the field.
 
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
 current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and

@@ -984,7 +984,7 @@ def test_a_memory_correction_is_normalised_like_a_create(user, api):
     assert body(response)["error"]["details"] == ["statement"]
 
 
-def test_a_memory_correction_carries_no_kind_and_no_due_date(user, api):
+def test_a_memory_correction_carries_no_due_date_of_its_own(user, api):
     original = post(
         api,
         "/api/v1/memory",
@@ -997,7 +997,7 @@ def test_a_memory_correction_carries_no_kind_and_no_due_date(user, api):
     )
     assert original.status_code == 201, body(original)
 
-    response = post(
+    dated = post(
         api,
         "/api/v1/memory",
         {
@@ -1009,7 +1009,20 @@ def test_a_memory_correction_carries_no_kind_and_no_due_date(user, api):
             "corrects_id": body(original)["id"],
         },
     )
+    assert dated.status_code == 422
+    assert body(dated)["error"]["details"] == ["due_at"]
 
-    assert response.status_code == 201, body(response)
-    row = M.MemoryEntry._default_manager.get(pk=body(response)["id"])
+    plain = post(
+        api,
+        "/api/v1/memory",
+        {
+            "kind": "follow_up",
+            "subject": "diet",
+            "statement": "No nuts at all",
+            "observed_at": "2026-11-03T08:00:00Z",
+            "corrects_id": body(original)["id"],
+        },
+    )
+    assert plain.status_code == 201, body(plain)
+    row = M.MemoryEntry._default_manager.get(pk=body(plain)["id"])
     assert (row.kind, row.due_at) == ("correction", None)

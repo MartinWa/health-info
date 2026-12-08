@@ -249,6 +249,8 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
             return super().post(request, *args, **kwargs)
 
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
         self.object = self.get_object()
         if getattr(self.object, "valid_until", None) is not None:
             messages.error(
@@ -258,6 +260,13 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
+        # Re-checked on the row `post()` read inside its transaction: a correction can land
+        # between the check in `dispatch` and this write.
+        if getattr(self.object, "valid_until", None) is not None:
+            messages.error(
+                self.request, gettext("A correction replaced this record; edit its replacement.")
+            )
+            return see_other(self.get_success_url())
         self.object = form.save()
         audit(self.request.user, "update", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
