@@ -186,7 +186,7 @@ class RecordDetail(LoginRequiredMixin, OwnedMixin, DetailView):
         return context
 
     def _edit_url(self):
-        if not self.edit_url_name:
+        if not self.edit_url_name or getattr(self.object, "valid_until", None) is not None:
             return None
         return reverse(self.edit_url_name, args=[self.object.pk])
 
@@ -249,6 +249,11 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
             return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
+        if getattr(self.object, "valid_until", None) is not None:
+            messages.error(
+                self.request, gettext("A correction replaced this record; edit its replacement.")
+            )
+            return HttpResponseRedirect(self.get_success_url())
         self.object = form.save()
         audit(self.request.user, "update", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
@@ -1368,6 +1373,9 @@ def memory_edit(request, pk):
     entry = _memory_entry(request, pk)
     if entry.locked:
         messages.error(request, gettext("This entry is locked; unlock it before editing it."))
+        return see_other(reverse("records:memory_detail", args=[entry.pk]))
+    if entry.valid_until:
+        messages.error(request, gettext("A correction replaced this claim; edit its replacement."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     form = F.MemoryEditForm(request.POST or None, user=request.user, instance=entry)
     if request.method == "POST" and form.is_valid():

@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from django.utils import timezone
 
 from records import models as M
 from records import registries as R
@@ -105,7 +106,17 @@ def test_the_state_route_answers_with_the_state_in_force(user, api):
     assert response.json()["state"]["state"] == "present"
 
 
-def test_a_dated_out_row_leaves_the_domain_unknown(user, api):
+def test_a_dated_out_row_does_not_answer_for_the_domain(user, api):
+    row = call(api, "post", "/api/v1/measurements", {"metric": "waist", "value": 84}).json()
+    M.Measurement._default_manager.filter(pk=row["id"]).update(valid_until=timezone.now())
+
+    summary = api.get("/api/v1/summary").json()["summary"]
+
+    assert summary["availability"]["measurements"]["state"] == "unknown"
+    assert "measurements" in summary["missing"]
+
+
+def test_deleting_a_correction_answers_for_the_domain_again(user, api):
     original = call(api, "post", "/api/v1/measurements", {"metric": "waist", "value": 84}).json()
     replacement = call(
         api,
@@ -117,8 +128,9 @@ def test_a_dated_out_row_leaves_the_domain_unknown(user, api):
 
     summary = api.get("/api/v1/summary").json()["summary"]
 
-    assert summary["availability"]["measurements"]["state"] == "unknown"
-    assert "measurements" in summary["missing"]
+    assert summary["availability"]["measurements"]["state"] == "present"
+    assert summary["availability"]["measurements"]["count"] == 1
+    assert "measurements" not in summary["missing"]
 
 
 def test_missing_names_only_the_domains_that_accept_an_answer(api):

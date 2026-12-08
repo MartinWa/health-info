@@ -54,9 +54,20 @@ def reject_corrected(obj):
         )
 
 
+def strip_text(obj):
+    """A required name of nothing but spaces is no name; the column check rejects it once it is."""
+    for field in obj._meta.concrete_fields:
+        if field.get_internal_type() not in ("CharField", "TextField"):
+            continue
+        value = getattr(obj, field.attname)
+        if isinstance(value, str) and value != value.strip():
+            setattr(obj, field.attname, value.strip())
+
+
 def commit(obj):
     reject_corrected(obj)
     reject_nulls(obj)
+    strip_text(obj)
     try:
         obj.full_clean()
         obj.save()

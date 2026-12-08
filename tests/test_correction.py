@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 
 
@@ -443,6 +444,14 @@ def test_a_whitespace_only_substance_is_refused(user, api):
     assert M.Medication._default_manager.filter(user=user).count() == 0
 
 
+def test_a_whitespace_only_name_is_refused_on_every_collection(user, api):
+    response = call(api, "post", "/api/v1/allergies", {"substance": "   "})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["substance"]
+    assert M.Allergy._default_manager.filter(user=user).count() == 0
+
+
 def test_a_constraint_violation_does_not_name_the_constraint(user, api):
     response = call(
         api,
@@ -452,22 +461,80 @@ def test_a_constraint_violation_does_not_name_the_constraint(user, api):
     )
 
     assert response.status_code == 422
-    assert "Constraint" not in response.json()["error"]["message"]
+    assert response.json()["error"] == {
+        "code": "validation_error",
+        "message": R.SAFE_MESSAGES["invalid"],
+        "details": ["non_field_errors"],
+        "allowed": None,
+    }
 
 
 def test_the_regimen_page_lists_a_corrected_course_once(user, logged_in):
     old = M.Medication._default_manager.create(
-        user=user, substance="Ramipril", started=timezone.localdate()
+        user=user,
+        substance="Ramipril",
+        strength=5,
+        started=timezone.localdate(),
+        valid_until=timezone.now(),
     )
-    M.Medication._default_manager.create(
+    correction = M.Medication._default_manager.create(
         user=user,
         substance="Ramipril",
         strength=10,
         started=timezone.localdate(),
         corrects=old,
-        valid_until=timezone.now(),
     )
 
     response = logged_in.get(reverse("records:regimen"))
 
-    assert len(response.context["rows"]) == 1
+    assert [row["course"].pk for row in response.context["rows"]] == [correction.pk]
+
+
+def test_deleting_a_correction_restores_the_row_it_replaced(user, api):
+    original = call(api, "post", "/api/v1/measurements", {"metric": "waist_cm", "value": 84}).json()
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/measurements",
+        {"metric": "waist_cm", "value": 82, "corrects_id": original["id"]},
+    ).json()
+
+    assert call(api, "delete", f"/api/v1/measurements/{corrected['id']}").status_code == 204
+
+    rows = call(api, "get", "/api/v1/measurements").json()["items"]
+    assert [row["id"] for row in rows] == [original["id"]]
+    assert rows[0]["valid_until"] is None
+
+
+def test_the_page_of_a_dated_out_row_offers_no_edit(user, api, logged_in):
+    original = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    call(
+        api,
+        "post",
+        "/api/v1/allergies",
+        {"substance": "Penicillin", "corrects_id": original["id"]},
+    )
+
+    page = logged_in.get(reverse("records:allergies_detail", args=[original["id"]]))
+
+    assert page.context["edit_url"] is None
+    assert reverse("records:allergies_edit", args=[original["id"]]) not in page.content.decode()
+
+
+def test_the_edit_form_of_a_dated_out_row_writes_nothing(user, api, logged_in):
+    original = goal(api, target=80).json()
+    goal(api, target=75, corrects_id=original["id"])
+
+    response = logged_in.post(
+        reverse("records:goals_edit", args=[original["id"]]),
+        {
+            "metric": "body_weight",
+            "direction": "decrease",
+            "target": 60,
+            "priority": 3,
+            "status": "active",
+        },
+    )
+
+    assert response.status_code == 302
+    assert M.Goal._default_manager.get(pk=original["id"]).target == 80

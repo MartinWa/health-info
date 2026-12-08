@@ -74,7 +74,8 @@ def invalid_field(path: str, message: str, details: list[str] | None = None) -> 
 def _safe_error(error) -> str:
     if error.code in R.SAFE_MESSAGES:
         return R.SAFE_MESSAGES[error.code]
-    if str(error.message).startswith("Constraint "):
+    text = str(error.message)
+    if text.startswith("Constraint ") and text.endswith(" is violated."):
         return R.SAFE_MESSAGES["invalid"]
     return "; ".join(str(message) for message in error.messages)
 

@@ -88,7 +88,9 @@ doses, or a claim a later entry corrects, stays until what points at it is dealt
 
 A row a later row replaced wears a **Corrected** badge in its list, and its own page adds the
 moment it stopped being current under **Valid until**. It keeps its values and stays readable;
-it just stops being counted anywhere, since only the current row is the record.
+it just stops being counted anywhere, since only the current row is the record. It has no
+**Edit** link, because a row that was replaced is history. Deleting the row that replaced it
+undoes the correction: the older row is current again.
 
 ## The context pages
 

@@ -532,10 +532,11 @@ def declared_cap(property_schema):
 
 
 NOT_WRITABLE = {
-    "reported_by",
-    "metric",
-    "unit",
-    "source_ref",
+    (name, "reported_by") for name, model in WRITE_BODIES.items() if hasattr(model, "reported_by")
+} | {
+    ("MeasurementPatch", "metric"),
+    ("MeasurementPatch", "unit"),
+    ("MemoryPatch", "source_ref"),
 }
 
 
@@ -547,14 +548,16 @@ def test_every_write_body_publishes_the_cap_its_model_enforces():
     """
     components = SCHEMA["components"]["schemas"]
     missing = []
+    absent = set()
     for name, model in WRITE_BODIES.items():
         properties = components[name]["properties"]
         for field, cap in model_caps(model).items():
-            if field in NOT_WRITABLE:
-                continue
-            if declared_cap(properties.get(field, {})) != cap:
+            if field not in properties:
+                absent.add((name, field))
+            elif declared_cap(properties[field]) != cap:
                 missing.append(f"{name}.{field} (model cap {cap})")
     assert missing == []
+    assert absent == NOT_WRITABLE
 
 
 def test_the_statement_cap_is_the_one_the_document_publishes(api):

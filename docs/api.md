@@ -162,8 +162,10 @@ row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measur
 stored and the old one keeps its values and gains a `valid_until`: it leaves every collection
 and every total, and `GET /{id}` still answers for it, so the history stays readable without
 being counted. A `PATCH` on a dated-out row is a `422`, the same as a second correction of it:
-history is read, not rewritten. A third correction names the second row, not the first. An id
-that belongs to another account is a `404` naming `corrects_id`.
+history is read, not rewritten, on the API and in the UI, which offers no edit link for a
+corrected row. A third correction names the second row, not the first. An id that belongs to
+another account is a `404` naming `corrects_id`. Deleting the row a correction created undoes
+the correction: the row it replaced is current again, with `valid_until` back to `null`.
 
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
 current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and

@@ -52,6 +52,15 @@ class Correctable(OwnedRecord):
     )
     valid_until = models.DateTimeField(null=True, blank=True)
 
+    def delete(self, *args, **kwargs):
+        """Removing a correction undoes it: the row it replaced is current again."""
+        replaced = self.corrects
+        deleted = super().delete(*args, **kwargs)
+        if replaced is not None and replaced.valid_until is not None:
+            replaced.valid_until = None
+            replaced.save(update_fields=["valid_until"])
+        return deleted
+
     class Meta(OwnedRecord.Meta):
         abstract = True
 
@@ -398,8 +407,6 @@ class Medication(Correctable):
         if self.schedule:
             self.schedule = R.validate_schedule(self.schedule)
         self.substance = self.substance.strip()
-        if not self.substance:
-            raise ValidationError({"substance": "This field cannot be blank."})
         if self.unit:
             try:
                 self.unit = R.canonical_unit(self.unit)

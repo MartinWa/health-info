@@ -701,6 +701,12 @@ msgstr "Posten är låst; lås upp den innan du raderar den."
 msgid "This entry is locked; unlock it before editing it."
 msgstr "Posten är låst; lås upp den innan du redigerar den."
 
+msgid "A correction replaced this claim; edit its replacement."
+msgstr "En rättelse ersatte påståendet; redigera ersättningen i stället."
+
+msgid "A correction replaced this record; edit its replacement."
+msgstr "En rättelse ersatte posten; redigera ersättningen i stället."
+
 msgid "This removes the record permanently. There is no undo and no revision history."
 msgstr "Detta tar bort posten permanent. Det går inte att ångra och det finns ingen revisionshistorik."
 
