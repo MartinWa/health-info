@@ -10,7 +10,7 @@ from ..queries import (
     apply_practitioner,
     audit,
     collection,
-    commit,
+    commit_and_audit,
     created,
     fetch,
     new_record,
@@ -159,9 +159,8 @@ def create_allergy(request, payload: AllergyIn, query: NoQuery = NO_VALUE):
 def update_allergy(request, id: int, payload: AllergyPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Allergy, request, id)
     changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
-    commit(obj)
-    audit(
-        request, "update", "records.Allergy", obj.pk, detail={"client": True} if changed else None
+    commit_and_audit(
+        request, obj, "update", "records.Allergy", {"client": True} if changed else None
     )
     return render(AllergyOut, obj)
 
@@ -192,13 +191,8 @@ def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery
     data = payload.model_dump(exclude_unset=True)
     moved = apply_practitioner(request, obj, data)
     changed = apply_client_edit(obj, data) or moved
-    commit(obj)
-    audit(
-        request,
-        "update",
-        "records.Medication",
-        obj.pk,
-        detail={"client": True} if changed else None,
+    commit_and_audit(
+        request, obj, "update", "records.Medication", {"client": True} if changed else None
     )
     return render(MedicationOut, obj)
 
@@ -221,13 +215,8 @@ def create_vaccination(request, payload: VaccinationIn, query: NoQuery = NO_VALU
 def update_vaccination(request, id: int, payload: VaccinationPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Vaccination, request, id)
     changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
-    commit(obj)
-    audit(
-        request,
-        "update",
-        "records.Vaccination",
-        obj.pk,
-        detail={"client": True} if changed else None,
+    commit_and_audit(
+        request, obj, "update", "records.Vaccination", {"client": True} if changed else None
     )
     return render(VaccinationOut, obj)
 

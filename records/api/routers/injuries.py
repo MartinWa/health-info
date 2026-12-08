@@ -11,7 +11,7 @@ from ..queries import (
     apply_client_edit,
     audit,
     collection,
-    commit,
+    commit_and_audit,
     created,
     fetch,
     new_record,
@@ -61,8 +61,9 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
         data["limits"] = _limits(payload.limits)
         _check_limits(data["limits"])
     changed = apply_client_edit(obj, data)
-    commit(obj)
-    audit(request, "update", "records.Injury", obj.pk, detail={"client": True} if changed else None)
+    commit_and_audit(
+        request, obj, "update", "records.Injury", {"client": True} if changed else None
+    )
     return render(InjuryOut, obj)
 
 

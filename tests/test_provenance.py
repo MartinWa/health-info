@@ -13,6 +13,7 @@ from records import models as M
 from records import schedule as S
 from records import summary as SUM
 from records import views as V
+from records.api import schemas
 
 
 def call(client, method, url, payload=None):
@@ -548,6 +549,49 @@ def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_i
     assert len(S.expected_doses_for_user(user, date(2026, 11, 3), date(2026, 11, 3))) == 1
 
 
+@pytest.mark.parametrize(
+    "change", [{}, {"change_date": "2026-11-05", "strength": "10"}], ids=["edit", "split"]
+)
+def test_a_dismissed_course_still_takes_an_edit_beside_a_later_one(change, user, api, logged_in):
+    first = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-01", "schedule": DAILY},
+    ).json()
+    dismiss(logged_in, "medications", first["id"])
+    call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-11-02", "schedule": DAILY},
+    )
+
+    edited = logged_in.post(
+        reverse("records:medications_edit", args=[first["id"]]),
+        {
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-01",
+            "with_food": "",
+            "indication": "BP",
+            "verification_status": "refuted",
+            **change,
+        },
+    )
+
+    assert edited.status_code == 303, edited.content.decode()[:400]
+    courses = M.Medication._default_manager.filter(user=user)
+    # the dismissed course, the later one, and one more when the edit split the course in two
+    assert courses.count() == 2 + ("change_date" in change)
+    assert courses.get(pk=first["id"]).verification_status == "refuted"
+
+
 def test_a_dismissal_entered_on_the_edit_form_still_watches_for_later_edits(user, api, logged_in):
     created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
 
@@ -654,3 +698,147 @@ def test_a_row_created_already_dismissed_still_watches_for_later_edits(user, api
     call(api, "patch", f"/api/v1/allergies/{created.pk}", {"reaction": "swelling"})
 
     assert ("allergies", str(created.pk)) in review_rows(logged_in)
+
+
+PATCHED_ON_A_CONFIRMED_ROW = {
+    "allergies": (
+        {"substance": "Penicillin"},
+        {
+            "substance": "Shellfish",
+            "type": "intolerance",
+            "reaction": "swelling",
+            "severity": "severe",
+            "criticality": "high",
+            "note": "carries an epipen",
+        },
+    ),
+    "conditions": (
+        {"name": "Asthma"},
+        {
+            "name": "Eczema",
+            "code": "J45",
+            "since": "2025-01-01",
+            "since_precision": "month",
+            "status": "managed",
+            "severity": "moderate",
+            "abatement": "summer",
+            "note": "worse in winter",
+            "practitioner_id": "the practitioner",
+        },
+    ),
+    "injuries": (
+        {"area": "knee"},
+        {
+            "area": "shoulder",
+            "side": "left",
+            "since": "2025-01-01",
+            "since_precision": "month",
+            "status": "recovering",
+            "mechanism": "fall",
+            "rehab": "physio",
+            "limits": [{"pattern": "squat", "kind": "avoid"}],
+        },
+    ),
+    "medications": (
+        {"substance": "Ramipril", "started": "2026-11-01", "schedule": DAILY},
+        {
+            "kind": "supplement",
+            "substance": "Magnesium",
+            "strength": "10.00",
+            "unit": "g",
+            "route": "oral",
+            "schedule": {"type": "daily", "times": ["20:00"]},
+            "started": "2026-11-02",
+            "stopped": "2026-11-20",
+            "indication": "BP",
+            "practitioner_id": "the practitioner",
+            "purpose_note": "training",
+        },
+    ),
+    "vaccinations": (
+        {"vaccine": "Influenza"},
+        {
+            "vaccine": "Tetanus",
+            "status": "declined",
+            "dose_number": 2,
+            "lot": "AB123",
+            "at": "2025-01-01",
+            "site": "left deltoid",
+        },
+    ),
+}
+
+PATCH_SCHEMAS = {
+    "allergies": schemas.AllergyPatch,
+    "conditions": schemas.ConditionPatch,
+    "injuries": schemas.InjuryPatch,
+    "medications": schemas.MedicationPatch,
+    "vaccinations": schemas.VaccinationPatch,
+}
+
+
+def confirmed(api, slug, body):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    V.REVIEW_KINDS[slug][0]._default_manager.filter(pk=created["id"]).update(
+        verification_status="confirmed", source="owner"
+    )
+    return created["id"]
+
+
+def test_the_confirmed_row_cases_cover_every_field_a_client_can_patch():
+    for slug, schema in PATCH_SCHEMAS.items():
+        assert set(PATCHED_ON_A_CONFIRMED_ROW[slug][1]) == set(schema.model_fields), slug
+
+
+@pytest.mark.parametrize(
+    ("slug", "field"),
+    [(slug, field) for slug, (_, edits) in PATCHED_ON_A_CONFIRMED_ROW.items() for field in edits],
+)
+def test_any_field_a_client_moves_reopens_a_confirmed_row(slug, field, user, api, logged_in):
+    body, edits = PATCHED_ON_A_CONFIRMED_ROW[slug]
+    pk = confirmed(api, slug, body)
+    value = edits[field]
+    if value == "the practitioner":
+        value = M.Practitioner._default_manager.create(user=user, name="Dr Who").pk
+
+    edited = call(api, "patch", f"/api/v1/{slug}/{pk}", {field: value})
+
+    assert edited.status_code == 200, edited.json()
+    assert edited.json()["verification_status"] == "unconfirmed", (slug, field)
+    assert (slug, str(pk)) in review_rows(logged_in)
+
+
+UNNORMALISED_EDITS = [
+    ("allergies", {"substance": "Peanut"}, {"substance": " Peanut "}),
+    ("allergies", {"substance": "Peanut"}, {"note": "   "}),
+    ("conditions", {"name": "Asthma"}, {"name": "  Asthma  "}),
+    ("injuries", {"area": "knee"}, {"area": " knee "}),
+    (
+        "medications",
+        {"substance": "Ramipril", "started": "2026-11-01"},
+        {"substance": " Ramipril "},
+    ),
+    (
+        "medications",
+        {"substance": "Ramipril", "started": "2026-11-01"},
+        {"schedule": {"type": "daily", "times": ["08:00", "08:00"]}},
+    ),
+    (
+        "medications",
+        {"substance": "Ramipril", "started": "2026-11-01"},
+        {"schedule": {"type": "daily", "times": ["08:00"], "max_per_day": 3}},
+    ),
+    ("vaccinations", {"vaccine": "Influenza"}, {"vaccine": " Influenza "}),
+]
+
+
+@pytest.mark.parametrize(("slug", "body", "edit"), UNNORMALISED_EDITS)
+def test_a_write_that_only_needs_normalising_is_not_an_edit(slug, body, edit, user, api, logged_in):
+    body = {**body, "schedule": DAILY} if slug == "medications" else body
+    pk = confirmed(api, slug, body)
+
+    edited = call(api, "patch", f"/api/v1/{slug}/{pk}", edit)
+
+    assert edited.status_code == 200, edited.json()
+    assert edited.json()["verification_status"] == "confirmed", edit
+    assert (slug, str(pk)) not in review_rows(logged_in)

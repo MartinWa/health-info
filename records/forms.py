@@ -504,6 +504,10 @@ class MedicationForm(OwnerForm):
 
     def _overlapping(self, substance, started, stopped, *, lock=False):
         """The owner's other live courses of one substance that share a day with these dates."""
+        # A dismissed course schedules nothing, so it collides with nothing: the edit that
+        # puts it back in the queue must stay reachable. `Medication.clean` says the same.
+        if self.cleaned_data.get("verification_status") == "refuted":
+            return []
         rows = M.Medication.objects.filter(
             user=self.user,
             substance__iexact=substance,

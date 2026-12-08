@@ -1287,3 +1287,126 @@ def test_a_failed_audit_on_a_ui_undo_is_not_reported_as_a_clash(
 
     assert M.Medication._default_manager.filter(pk=correction.pk).exists()
     assert M.Medication._default_manager.get(pk=original.pk).valid_until is not None
+
+
+CLIENT_EDITS = [
+    ("allergies", {"substance": "Penicillin"}, {"note": "carries an epipen"}),
+    ("conditions", {"name": "Asthma"}, {"note": "worse in winter"}),
+    ("injuries", {"area": "knee"}, {"rehab": "physio"}),
+    ("medications", {"substance": "Ramipril", "started": "2026-11-01"}, {"indication": "BP"}),
+    ("vaccinations", {"vaccine": "Influenza"}, {"lot": "AB123"}),
+]
+
+
+@pytest.mark.parametrize(("slug", "body", "edit"), CLIENT_EDITS)
+def test_a_client_edit_rolls_back_when_its_audit_cannot_be_written(
+    slug, body, edit, user, api, monkeypatch
+):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    model = V.REVIEW_KINDS[slug][0]
+    before = {field: getattr(model._default_manager.get(pk=created["id"]), field) for field in edit}
+
+    def explode(*args, **kwargs):
+        raise IntegrityError("audit unavailable")
+
+    monkeypatch.setattr(Q, "audit", explode)
+
+    response = call(api, "patch", f"/api/v1/{slug}/{created['id']}", edit)
+
+    assert response.status_code == 500
+    row = model._default_manager.get(pk=created["id"])
+    assert {field: getattr(row, field) for field in edit} == before
+
+
+UI_CREATES = [
+    (
+        "records:allergies_new",
+        M.Allergy,
+        {},
+        {
+            "substance": "Peanut",
+            "type": "allergy",
+            "reaction": "rash",
+            "severity": "mild",
+            "criticality": "low",
+            "note": "",
+            "verification_status": "confirmed",
+        },
+    ),
+    (
+        "records:labs_new",
+        M.Lab,
+        {},
+        {
+            "panel": "Metabolic",
+            "collected_at": "2026-11-20T08:00",
+            "lab_name": "Example lab",
+            "fasting": "true",
+            "analyte-TOTAL_FORMS": "2",
+            "analyte-INITIAL_FORMS": "0",
+            "analyte-MIN_NUM_FORMS": "0",
+            "analyte-MAX_NUM_FORMS": "1000",
+            "analyte-0-analyte": "Glucose",
+            "analyte-0-value": "5.2",
+            "analyte-0-unit": "mmol/L",
+            "analyte-1-analyte": "HbA1c",
+            "analyte-1-value": "38",
+            "analyte-1-unit": "mmol/mol",
+        },
+    ),
+    (
+        "records:memory_new",
+        M.MemoryEntry,
+        {},
+        {
+            "kind": "fact",
+            "subject": "training",
+            "statement": "Mornings.",
+            "observed_at": "2026-11-20T08:00",
+            "importance": "3",
+        },
+    ),
+    ("records:program", M.Program, {}, {"name": "Base block"}),
+    (
+        "records:quick_symptom",
+        M.Symptom,
+        {},
+        {
+            "name": "Headache",
+            "severity": "3",
+            "side": "na",
+            "onset_at": "2026-11-20T08:00",
+        },
+    ),
+    (
+        "records:promote_symptom",
+        M.Condition,
+        {"symptom": {"name": "Migraine", "onset_at": timezone.now()}, "target": "condition"},
+        {
+            "name": "Migraine",
+            "since": "2026-11-20",
+            "since_precision": "day",
+            "status": "active",
+            "verification_status": "confirmed",
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize(("url_name", "model", "made", "body"), UI_CREATES)
+def test_a_ui_create_rolls_back_when_its_audit_cannot_be_written(
+    url_name, model, made, body, user, logged_in, monkeypatch
+):
+    args = []
+    if made:
+        args = [M.Symptom._default_manager.create(user=user, **made["symptom"]).pk, made["target"]]
+
+    def explode(*args, **kwargs):
+        raise IntegrityError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(IntegrityError):
+        logged_in.post(reverse(url_name, args=args), body)
+
+    assert not model._default_manager.exists()

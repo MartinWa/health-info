@@ -61,13 +61,36 @@ def mark_unconfirmed(obj):
         obj.verification_status = "unconfirmed"
 
 
+def stored(field, value):
+    """The value a write leaves on the row, not the one the client sent.
+
+    A padded name loses its padding and a schedule is normalised, exactly as `prepare()` and the
+    model's own `clean()` do it. A value the model will refuse is compared as it came, so the
+    write still fails.
+    """
+    if isinstance(value, str):
+        if field.get_internal_type() == "CharField" or not value.strip():
+            return value.strip()
+        return value
+    if field.name == "schedule":
+        try:
+            return R.validate_schedule(value)
+        except DjangoValidationError:
+            return value
+    return value
+
+
 def apply_client_edit(obj, data):
     """Set the fields a client sent; True only when one of them differs from the row.
 
     A write that changes nothing is not an edit: it neither re-opens a confirmed row nor
-    re-lists a dismissed one.
+    re-lists a dismissed one. The comparison runs on the value the write would store, which
+    is what `prepare()` and the model's own `clean()` leave.
     """
-    changed = any(getattr(obj, field) != value for field, value in data.items())
+    fields = {field: obj._meta.get_field(field) for field in data}
+    changed = any(
+        getattr(obj, field) != stored(fields[field], value) for field, value in data.items()
+    )
     for field, value in data.items():
         setattr(obj, field, value)
     if changed:
@@ -81,15 +104,9 @@ def strip_text(obj):
     A long text field keeps the whitespace it was sent with: indentation is content there.
     """
     for field in obj._meta.concrete_fields:
-        kind = field.get_internal_type()
-        if kind not in ("CharField", "TextField"):
+        if field.get_internal_type() not in ("CharField", "TextField"):
             continue
-        value = getattr(obj, field.attname)
-        if not isinstance(value, str):
-            continue
-        stripped = value.strip()
-        if kind == "CharField" or not stripped:
-            setattr(obj, field.attname, stripped)
+        setattr(obj, field.attname, stored(field, getattr(obj, field.attname)))
 
 
 def prepare(obj):
@@ -118,6 +135,14 @@ def audit(request, action, kind, object_id="", detail=None):
         object_id=str(object_id),
         detail=detail or {},
     )
+
+
+def commit_and_audit(request, obj, action, kind, detail=None):
+    """The row and the audit row that names it land together, or neither does."""
+    with transaction.atomic():
+        commit(obj)
+        audit(request, action, kind, obj.pk, detail)
+    return obj
 
 
 def remove(obj, request, kind, path="id"):
@@ -286,4 +311,6 @@ def apply_practitioner(request, obj, data):
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     changed = obj.practitioner_id != getattr(practitioner, "pk", None)
     obj.practitioner = practitioner
+    if changed:
+        mark_unconfirmed(obj)
     return changed

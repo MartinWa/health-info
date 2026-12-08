@@ -10,7 +10,7 @@ from ..queries import (
     apply_practitioner,
     audit,
     collection,
-    commit,
+    commit_and_audit,
     created,
     fetch,
     new_record,
@@ -64,9 +64,8 @@ def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery =
     data = payload.model_dump(exclude_unset=True)
     moved = apply_practitioner(request, obj, data)
     changed = apply_client_edit(obj, data) or moved
-    commit(obj)
-    audit(
-        request, "update", "records.Condition", obj.pk, detail={"client": True} if changed else None
+    commit_and_audit(
+        request, obj, "update", "records.Condition", {"client": True} if changed else None
     )
     return render(ConditionOut, obj)
 

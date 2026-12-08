@@ -212,6 +212,11 @@ class RecordCreate(LoginRequiredMixin, CreateView):
     def get_success_url(self):
         return reverse(self.success_url_name, args=[self.object.pk])
 
+    def post(self, request, *args, **kwargs):
+        # The row and the audit rows that name it are one write: a failed audit leaves nothing.
+        with transaction.atomic():
+            return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
         try:
             self.object = form.save()
@@ -965,7 +970,7 @@ def labs_new(request):
                     lab.fasting = panel_form.cleaned_data["fasting"]
                     lab.save()
                     first = first or lab
-            audit(user, "create", "records.Lab", first.pk)
+                audit(user, "create", "records.Lab", first.pk)
             messages.success(request, gettext("Panel saved."))
             return see_other(reverse("records:labs_detail", args=[first.pk]))
     if error:
@@ -1137,8 +1142,9 @@ def _greeting():
 def _singleton_form(request, form_class, instance, title, url_name, kind):
     form = form_class(request.POST or None, user=request.user, instance=instance)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        audit(request.user, "update", kind, instance.pk or "")
+        with transaction.atomic():
+            form.save()
+            audit(request.user, "update", kind, instance.pk or "")
         messages.success(request, gettext("Saved."))
         return see_other(reverse(url_name))
     return render(
@@ -1240,8 +1246,9 @@ DOMAIN_URLS = {
 def quick_form(request, form_class, title, kind):
     form = form_class(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        audit(request.user, "create", kind)
+        with transaction.atomic():
+            form.save()
+            audit(request.user, "create", kind)
         notify_warnings(request, form)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:dashboard"))
@@ -1450,8 +1457,9 @@ def memory_new(request):
         initial={"observed_at": timezone.localtime().replace(second=0, microsecond=0)},
     )
     if request.method == "POST" and form.is_valid():
-        entry = form.save()
-        audit(request.user, "create", "records.MemoryEntry", entry.pk)
+        with transaction.atomic():
+            entry = form.save()
+            audit(request.user, "create", "records.MemoryEntry", entry.pk)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
@@ -1761,8 +1769,9 @@ def promote_symptom(request, pk, target):
         raise Http404
     form = form_class(request.POST or None, user=request.user, initial=initial)
     if request.method == "POST" and form.is_valid():
-        obj = form.save()
-        audit(request.user, "promote", label, obj.pk)
+        with transaction.atomic():
+            obj = form.save()
+            audit(request.user, "promote", label, obj.pk)
         messages.success(request, gettext("Created from the symptom; the symptom is unchanged."))
         return see_other(reverse(url_name, args=[obj.pk]))
     return render(
