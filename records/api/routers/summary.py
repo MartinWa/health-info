@@ -116,7 +116,11 @@ def build_summary(request):
                 "last_at": local_date(last_measurement.at) if last_measurement else None,
             },
         },
-        "missing": [domain for domain in R.DOMAINS if M.domain_state(user, domain) == "unknown"],
+        "missing": [
+            domain
+            for domain in R.DOMAINS
+            if domain in R.NONE_ELIGIBLE and M.domain_state(user, domain) == "unknown"
+        ],
         "memory": {
             "pinned": M.MemoryEntry._default_manager.filter(
                 user=user, pinned=True, valid_until__isnull=True

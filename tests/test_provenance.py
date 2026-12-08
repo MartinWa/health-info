@@ -109,3 +109,14 @@ def test_a_transcribed_collection_is_written_and_removed_like_any_other(user, ap
 
     assert call(api, "delete", f"/api/v1/vaccinations/{created['id']}").status_code == 204
     assert call(api, "delete", "/api/v1/labs/0").status_code == 405
+
+
+def test_a_course_folds_the_printed_unit_spelling_it_was_given(user, api):
+    created = api.post(
+        "/api/v1/medications",
+        data=json.dumps({"substance": "Levaxin", "strength": 50, "unit": "mcg"}),
+        content_type="application/json",
+    )
+
+    assert created.status_code == 201, created.json()
+    assert created.json()["unit"] == "ug"

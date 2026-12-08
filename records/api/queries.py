@@ -47,6 +47,10 @@ def validate_fields(obj):
 
 
 def commit(obj):
+    if getattr(obj, "valid_until", None) is not None:
+        raise Problem(
+            422, "validation_error", "This row has already been corrected.", ["non_field_errors"]
+        )
     reject_nulls(obj)
     try:
         obj.full_clean()
@@ -119,8 +123,11 @@ def collection(
     date_field=None,
     date_kind="datetime",
 ):
-    """The owner's rows, narrowed to the days the request asks for when it names a field."""
-    queryset = model._default_manager.filter(user=user_of(request))
+    """The owner's current rows, narrowed to the days the request asks for when it names a field.
+
+    A corrected row leaves the collection: it is history, and `GET /{id}` still answers for it.
+    """
+    queryset = M.current_rows(model._default_manager.filter(user=user_of(request)))
     if date_field is not None:
         first, last = validate_window(start, end)
         queryset = filtered(request, queryset, date_field, first, last, date_kind)

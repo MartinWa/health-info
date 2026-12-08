@@ -52,6 +52,7 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
         _check_limits(data["limits"])
     for field, value in data.items():
         setattr(obj, field, value)
+    obj.verification_status = "unconfirmed"
     commit(obj)
     audit(request, "update", "records.Injury", obj.pk)
     return render(InjuryOut, obj)

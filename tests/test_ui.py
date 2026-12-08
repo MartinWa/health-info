@@ -909,3 +909,14 @@ def test_a_corrected_row_is_marked_in_the_list_and_dated_in_the_detail(user, log
 
     assert listing.count("Corrected") == 1
     assert "Valid until" in detail
+
+
+def test_a_domain_answered_none_prints_the_answer_not_a_count(user, logged_in):
+    M.Allergy._default_manager.create(user=user, substance="Pollen")
+    M.DomainState._default_manager.create(user=user, domain="allergies", state="none")
+
+    response = logged_in.get(reverse("records:dashboard"))
+
+    row = next(r for r in response.context["lines"] if r["domain"] == "allergies")
+    assert row["state"] == "none"
+    assert row["summary"] == "None"

@@ -64,6 +64,7 @@ def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery =
     apply_practitioner(request, obj, data)
     for field, value in data.items():
         setattr(obj, field, value)
+    obj.verification_status = "unconfirmed"
     commit(obj)
     audit(request, "update", "records.Condition", obj.pk)
     return render(ConditionOut, obj)

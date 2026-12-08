@@ -746,7 +746,16 @@ def apply_correction(old, correction):
         old.save(update_fields=["valid_until", "updated_at"])
         correction.full_clean()
         correction.save()
+        if isinstance(old, Medication):
+            Dose._default_manager.filter(medication=old).update(medication=correction)
     return correction
+
+
+def current_rows(queryset):
+    """A dated-out row is a record's history, so no count, list or state reads it as current."""
+    if any(field.name == "valid_until" for field in queryset.model._meta.fields):
+        return queryset.filter(valid_until__isnull=True)
+    return queryset
 
 
 class Appointment(OwnedRecord):
@@ -809,13 +818,13 @@ def domain_state(user, domain):
     explicit = DomainState.objects.filter(user=user, domain=domain).first()
     if explicit is not None and explicit.state == "none":
         answered = (
-            hasattr(model, "created_at")
-            and model._default_manager.filter(
-                user=user, created_at__gt=explicit.updated_at
-            ).exists()
+            model is not None
+            and current_rows(model._default_manager.filter(user=user))
+            .filter(created_at__gt=explicit.updated_at)
+            .exists()
         )
         if not answered:
             return "none"
-    if model is not None and model._default_manager.filter(user=user).exists():
+    if model is not None and current_rows(model._default_manager.filter(user=user)).exists():
         return "present"
     return "unknown"

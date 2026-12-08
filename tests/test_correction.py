@@ -24,14 +24,15 @@ def goal(client, **overrides):
     return call(client, "post", "/api/v1/goals", body)
 
 
-def test_a_corrected_row_replaces_the_old_one_and_both_stay_readable(user, api):
+def test_a_corrected_row_leaves_the_collection_and_stays_readable_by_id(user, api):
     original = goal(api, target=80).json()
     corrected = goal(api, target=75, corrects_id=original["id"])
     assert corrected.status_code == 201
 
     rows = call(api, "get", "/api/v1/goals").json()["items"]
-    assert {row["id"] for row in rows} == {original["id"], corrected.json()["id"]}
-    old = next(row for row in rows if row["id"] == original["id"])
+    assert [row["id"] for row in rows] == [corrected.json()["id"]]
+
+    old = call(api, "get", f"/api/v1/goals/{original['id']}").json()
     assert old["valid_until"] is not None
     assert old["target"] == 80.0
 
@@ -307,3 +308,75 @@ def test_the_checklist_counts_only_current_doses_of_a_corrected_course(user, api
     groups = summary.dose_groups(S.planned_slots(user, today, today))
 
     assert sum(group["total"] for group in groups) == 1
+
+
+def test_correcting_a_course_moves_its_logged_doses(user, api, course):
+    prescription = course()
+    prescription.save()
+    today = timezone.localdate()
+    slot = datetime.combine(today, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": prescription.substance,
+            "strength": 10,
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": str(today),
+            "corrects_id": prescription.pk,
+        },
+    )
+    assert corrected.status_code == 201, corrected.json()
+    replacement = corrected.json()["id"]
+
+    assert M.Dose._default_manager.get(user=user).medication_id == replacement
+
+    adherence = api.get(f"/api/v1/adherence?start={today}&end={today}").json()
+
+    assert adherence["expected"] == 1
+    assert adherence["taken"] == 1
+
+
+def test_editing_a_row_a_correction_replaced_is_refused(user, api):
+    original = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    call(
+        api, "post", "/api/v1/allergies", {"substance": "Penicillin", "corrects_id": original["id"]}
+    )
+
+    response = call(api, "patch", f"/api/v1/allergies/{original['id']}", {"note": "Zombie"})
+
+    assert response.status_code == 422
+    assert M.Allergy._default_manager.get(pk=original["id"]).note == ""
+
+
+def test_a_token_edit_leaves_the_row_unconfirmed_and_back_in_review(user, api, logged_in):
+    allergy = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    M.Allergy._default_manager.filter(pk=allergy["id"]).update(
+        verification_status="confirmed", source="owner"
+    )
+
+    response = call(api, "patch", f"/api/v1/allergies/{allergy['id']}", {"substance": "Shellfish"})
+
+    assert response.status_code == 200
+    assert response.json()["verification_status"] == "unconfirmed"
+    page = logged_in.get(reverse("records:memory_review"))
+    assert "Shellfish" in page.content.decode()
+
+
+def test_erasure_clears_every_correction_not_only_memory(user, api, logged_in):
+    original = goal(api, target=80).json()
+    goal(api, target=75, corrects_id=original["id"])
+
+    response = logged_in.post(reverse("records:purge"), {"confirm": "purge"})
+
+    assert response.status_code == 303
+    assert M.Goal._default_manager.filter(user=user).count() == 0

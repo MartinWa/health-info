@@ -284,17 +284,20 @@ def domain_lines(user):
             "Open",
         ),
     ]
-    return [
-        {
-            "domain": domain,
-            "label": DOMAIN_LABELS.get(domain, domain.capitalize()),
-            "state": M.domain_state(user, domain),
-            "summary": summary,
-            "url": reverse(url_name),
-            "action": action,
-        }
-        for domain, summary, url_name, action in lines
-    ]
+    rows = []
+    for domain, summary, url_name, action in lines:
+        state = M.domain_state(user, domain)
+        rows.append(
+            {
+                "domain": domain,
+                "label": DOMAIN_LABELS.get(domain, domain.capitalize()),
+                "state": state,
+                "summary": gettext("None") if state == "none" else summary,
+                "url": reverse(url_name),
+                "action": action,
+            }
+        )
+    return rows
 
 
 # --- Numbers as cards and charts --------------------------------------------------------

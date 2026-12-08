@@ -94,3 +94,36 @@ def test_the_programme_has_no_state_of_its_own(api):
     assert response.status_code == 422
     assert response.json()["error"]["details"] == ["domain"]
     assert "program" not in R.NONE_ELIGIBLE
+
+
+def test_the_state_route_answers_with_the_state_in_force(user, api):
+    call(api, "post", "/api/v1/conditions", {"name": "Asthma"})
+
+    response = put_state(api, "conditions", "unknown")
+
+    assert response.status_code == 200
+    assert response.json()["state"]["state"] == "present"
+
+
+def test_a_dated_out_row_leaves_the_domain_unknown(user, api):
+    original = call(api, "post", "/api/v1/measurements", {"metric": "waist", "value": 84}).json()
+    replacement = call(
+        api,
+        "post",
+        "/api/v1/measurements",
+        {"metric": "waist", "value": 85, "corrects_id": original["id"]},
+    ).json()
+    assert call(api, "delete", f"/api/v1/measurements/{replacement['id']}").status_code == 204
+
+    summary = api.get("/api/v1/summary").json()["summary"]
+
+    assert summary["availability"]["measurements"]["state"] == "unknown"
+    assert "measurements" in summary["missing"]
+
+
+def test_missing_names_only_the_domains_that_accept_an_answer(api):
+    missing = api.get("/api/v1/summary").json()["summary"]["missing"]
+
+    assert set(missing) <= R.NONE_ELIGIBLE
+    assert "identity" not in missing
+    assert "program" not in missing

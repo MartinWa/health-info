@@ -803,6 +803,9 @@ msgstr "%(importance)s av 5"
 msgid "Client writes"
 msgstr "Klientposter"
 
+msgid "Unconfirmed client writes"
+msgstr "Obekräftade klientposter"
+
 msgid "Close follow-up"
 msgstr "Stäng uppföljningen"
 

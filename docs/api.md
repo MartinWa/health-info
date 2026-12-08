@@ -157,10 +157,12 @@ Twelve further collections share one shape — `GET` the page, `POST` a row, and
 
 A wrong row is corrected, never edited: `POST` the shape again with `corrects_id` set to the
 row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measurements`,
-`allergies`, `medications`, `vaccinations` and `memory` accept the field. The new row is stored, the old one keeps its values and gains a
-`valid_until`, and both stay readable in the collection and in `GET /{id}`. A third correction
-names the second row, not the first: correcting a row that is already dated out is a `422`. An
-id that belongs to another account is a `404` naming `corrects_id`.
+`allergies`, `medications`, `vaccinations` and `memory` accept the field. The new row is
+stored and the old one keeps its values and gains a `valid_until`: it leaves every collection
+and every total, and `GET /{id}` still answers for it, so the history stays readable without
+being counted. A `PATCH` on a dated-out row is a `422`, the same as a second correction of it:
+history is read, not rewritten. A third correction names the second row, not the first. An id
+that belongs to another account is a `404` naming `corrects_id`.
 
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
 current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
@@ -178,16 +180,17 @@ Two collections are **read-only** in the API and writable only in the UI: `labs`
 something to invent.
 
 `allergies`, `medications` and `vaccinations` are written like the rest, and carry a
-`verification_status` no client can set: every row a token writes lands `unconfirmed`, and only
-the owner confirms it, in `/memory/review`. The dashboard's review queue lists those rows beside
-unconfirmed conditions and injuries, and `summary.constraints.allergies` shows the state per
-row, so a reader sees an unconfirmed allergy rather than a bare substance. `labs` and
-`practitioners` have no `verification_status` at all.
+`verification_status` no client can set: every row a token writes *or edits* lands
+`unconfirmed`, so a `PATCH` cannot preserve a confirmation it did not earn, and only the owner
+confirms it, in `/memory/review`. The queue lists every unconfirmed row of that kind, whether a
+token created it or rewrote it, and `summary.constraints.allergies` shows the state per row, so
+a reader sees an unconfirmed allergy rather than a bare substance. `labs` and `practitioners`
+have no `verification_status` at all.
 
 Some fields exist only in a response, because they are derived: `person.age_years`,
 `environment.state` (the same `unknown`, `none` or `present` the dashboard shows),
-`summary.missing` (the domains still marked `unknown`, so a domain explicitly set to `none` is
-not in it), and `measurement.components`, which is
+`summary.missing` (the domains that accept an answer and are still marked `unknown`, so a
+domain explicitly set to `none` is not in it), and `measurement.components`, which is
 re-ordered into registry order rather than the order it was written in. `health.counts` has
 one key per domain plus `doses`, which is a row about a course rather than a domain.
 
@@ -229,7 +232,9 @@ straight out of `records/registries.py`, so nothing is copied by hand:
 - `enums` maps a list name to its codes: `CONDITION_STATUS`, `MEMORY_KIND`, `ROUTES`,
   `EQUIPMENT`, `STRENGTH_UNITS` and the rest. A body field of that kind takes one of the listed
   strings. `DOMAINS` and `CHECKIN_FIELDS` are there too: they name the domains and the check-in
-  scales rather than the values of a single field.
+  scales rather than the values of a single field. Two lists are response-only — `SOURCE` and
+  `VERIFICATION_STATUS` are what a row carries, and no write body accepts either, because a
+  client cannot claim to be the owner and cannot confirm its own row.
 - `units` carries `display` and `aliases`: the printed form of each unit and the spellings the
   write endpoints fold onto the canonical one.
 - `context` carries the metric contexts — `posture`, `side` and `fasted`. `fasted` is a JSON

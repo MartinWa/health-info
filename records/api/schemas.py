@@ -4,9 +4,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from ninja import Schema
 from pydantic import (
     AwareDatetime,
+    BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
@@ -23,6 +25,19 @@ Date = date
 # use `Number`. Input schemas use plain `Decimal`: dumping a request through the float
 # serialiser corrupts values like 88.1 before Django checks the scale.
 Number = Annotated[Decimal, PlainSerializer(lambda value: float(value), return_type=float)]
+
+
+def fold_unit(value):
+    """The spelling a client types folds onto the canonical code; the model refuses the rest."""
+    if not value:
+        return value
+    try:
+        return R.canonical_unit(value)
+    except DjangoValidationError:
+        return value
+
+
+Unit = Annotated[str, BeforeValidator(fold_unit)]
 
 
 class Envelope(Schema):
@@ -867,7 +882,7 @@ class MedicationIn(Strict):
     kind: str = "medication"
     substance: str = Field(max_length=200)
     strength: Decimal | None = None
-    unit: str = ""
+    unit: Unit = ""
     route: str = ""
     schedule: dict[str, Any] = Field(default_factory=dict)
     started: date | None = None
@@ -881,7 +896,7 @@ class MedicationPatch(Strict):
     kind: str | None = None
     substance: str | None = Field(default=None, max_length=200)
     strength: Decimal | None = None
-    unit: str | None = None
+    unit: Unit | None = None
     route: str | None = None
     schedule: dict[str, Any] | None = None
     started: date | None = None

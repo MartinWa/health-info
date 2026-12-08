@@ -955,10 +955,7 @@ def dashboard(request):
         (obj, slug)
         for slug, (model, _, _) in REVIEW_KINDS.items()
         for obj in model._default_manager.filter(
-            user=user,
-            source="client",
-            verification_status="unconfirmed",
-            valid_until__isnull=True,
+            user=user, verification_status="unconfirmed", valid_until__isnull=True
         )
     ]
     slots = S.planned_slots(user, today, today)
@@ -1514,7 +1511,8 @@ def memory_review(request):
         if not request.POST.get("id", "").isdigit():
             raise Http404
         obj = get_object_or_404(
-            model._default_manager.filter(user=user, source="client"), pk=int(request.POST["id"])
+            model._default_manager.filter(user=user, verification_status="unconfirmed"),
+            pk=int(request.POST["id"]),
         )
         obj.verification_status = "confirmed" if action == "confirm" else "refuted"
         obj.save(update_fields=["verification_status", "updated_at"])
@@ -1532,10 +1530,7 @@ def memory_review(request):
         }
         for slug, (model, url_name, edit_url) in REVIEW_KINDS.items()
         for obj in model._default_manager.filter(
-            user=user,
-            source="client",
-            verification_status="unconfirmed",
-            valid_until__isnull=True,
+            user=user, verification_status="unconfirmed", valid_until__isnull=True
         )
     ]
     spot = sorted(
@@ -1754,9 +1749,9 @@ def purge(request):
     user = request.user
     counts = {}
     with transaction.atomic():
-        # PROTECT: dose events block their course, corrections block the claim they correct.
-        memory = M.MemoryEntry._default_manager.filter(user=user)
-        memory.update(corrects=None)
+        # PROTECT: dose events block their course, corrections block the row they replace.
+        for model in (M.MemoryEntry, *M.Correctable.__subclasses__()):
+            model._default_manager.filter(user=user).update(corrects=None)
         order = [M.MemoryEntry, M.Dose] + [
             model for model in data_models() if model not in (M.MemoryEntry, M.Dose)
         ]
