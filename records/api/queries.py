@@ -55,6 +55,12 @@ def reject_corrected(obj):
         )
 
 
+def mark_unconfirmed(obj):
+    """A client edit re-opens the row for review, unless the owner already dismissed it."""
+    if getattr(obj, "verification_status", None) != "refuted":
+        obj.verification_status = "unconfirmed"
+
+
 def strip_text(obj):
     """A name loses its padding and a field of only spaces becomes empty.
 
@@ -102,6 +108,7 @@ def audit(request, action, kind, object_id="", detail=None):
 def remove(obj, request, kind, path="id"):
     """Delete one owner row; a row that another names answers 409 rather than a 500."""
     pk = obj.pk
+    restored = getattr(obj, "corrects_id", None)
     try:
         obj.delete()
     except ProtectedError as exc:
@@ -113,6 +120,8 @@ def remove(obj, request, kind, path="id"):
     except IntegrityError, DjangoValidationError:
         raise Problem(409, "undo_conflict", DELETE_CONFLICTS["undo_conflict"], [path]) from None
     audit(request, "delete", kind, pk)
+    if restored is not None:
+        audit(request, "update", kind, restored, detail={"undone": True})
     return HttpResponse(status=204)
 
 

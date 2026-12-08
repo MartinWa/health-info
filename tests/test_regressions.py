@@ -9,8 +9,9 @@ import pytest
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from records import forms as F
 from records import models as M
@@ -449,3 +450,108 @@ def test_a_correction_landing_mid_a_course_split_is_refused(user, logged_in, cou
     medication.refresh_from_db()
     assert medication.stopped is None
     assert M.Medication._default_manager.filter(user=user).count() == 1
+
+
+def test_a_course_that_lands_after_validation_refuses_the_split(user):
+    original = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+    form = F.MedicationForm(
+        user=user,
+        instance=original,
+        data={
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "16",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-02",
+            "change_date": "2026-11-10",
+            "with_food": "",
+        },
+    )
+    assert form.is_valid(), form.errors
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 20),
+    )
+
+    with pytest.raises(ValidationError):
+        form.save()
+
+
+def test_a_refused_split_redirects_to_the_row_it_started_from(user):
+    view = V.RecordUpdate()
+    view.object = M.Medication(user=user)
+    view.kwargs = {"pk": 7}
+    view.success_url_name = "records:medications_detail"
+
+    assert view.get_success_url() == reverse("records:medications_detail", args=[7])
+
+
+def test_an_overlapping_course_is_reported_once(user):
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+    form = F.MedicationForm(
+        user=user,
+        data={
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "5",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-02",
+            "with_food": "",
+        },
+    )
+
+    assert not form.is_valid()
+    assert len(form.errors["__all__"]) == 1
+
+
+def test_the_split_refusal_is_translated(user):
+    original = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+    M.Medication._default_manager.filter(pk=original.pk).update(valid_until=timezone.now())
+    original.refresh_from_db()
+    form = F.MedicationForm(
+        user=user,
+        instance=original,
+        data={
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "16",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-02",
+            "change_date": "2026-11-10",
+            "with_food": "",
+        },
+    )
+    assert form.is_valid(), form.errors
+
+    with translation.override("sv"), pytest.raises(ValidationError) as caught:
+        form.save()
+
+    assert str(caught.value.messages[0]) == (
+        "En rättelse ersatte den här kuren; redigera ersättningen i stället."
+    )

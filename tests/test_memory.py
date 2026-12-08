@@ -539,3 +539,38 @@ def test_a_lock_landing_mid_edit_keeps_the_entry_locked_and_its_wording(user, lo
     assert claim.locked is True
     assert claim.status == "done"
     assert claim.statement == "Trains four mornings a week."
+
+
+def test_an_in_place_edit_stores_the_normalised_subject(user, logged_in):
+    original = entry(user, subject="training")
+
+    response = logged_in.post(
+        reverse("records:memory_edit", args=[original.pk]),
+        {"subject": "Sleep Quality", "statement": "Wakes at six.", "tags": ""},
+    )
+
+    assert response.status_code == 303
+    original.refresh_from_db()
+    assert original.subject == "sleep_quality"
+
+
+def test_a_stale_read_does_not_close_a_claim_a_correction_replaced(user, logged_in, monkeypatch):
+    old = entry(user, kind="follow_up", due_at=timezone.now())
+    stale = M.MemoryEntry._default_manager.get(pk=old.pk)
+    M.apply_correction(
+        old,
+        M.MemoryEntry(
+            user=user,
+            subject=old.subject,
+            statement="Trains three mornings a week.",
+            observed_at=timezone.now(),
+            kind="correction",
+        ),
+    )
+    monkeypatch.setattr(V, "_memory_entry", lambda request, pk: stale)
+
+    response = logged_in.post(reverse("records:memory_done", args=[stale.pk]))
+
+    assert response.status_code == 303
+    stale.refresh_from_db()
+    assert stale.status != "done"

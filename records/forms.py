@@ -7,6 +7,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from records import models as M
 from records import registries as R
@@ -68,11 +69,21 @@ class SafeErrors:
 
     def add_error(self, field, error):
         super().add_error(field, _without_values(error))
+        self._drop_repeats()
         if field:
             self._forget(field)
         # _post_clean hands the whole error dict to add_error(None, …): its keys are the fields.
         for name in getattr(error, "error_dict", ()):
             self._forget(name)
+
+    def _drop_repeats(self):
+        """One answer is said once, even when a form check and the model's refuse the same thing."""
+        for items in self._errors.values():
+            seen = []
+            for item in items:
+                if str(item) not in {str(kept) for kept in seen}:
+                    seen.append(item)
+            items[:] = seen
 
     def _forget(self, field):
         """A refused value goes too: the widget reads this copy, so it renders empty.
@@ -361,6 +372,12 @@ class AllergyForm(OwnerForm):
         ]
 
 
+OVERLAP = (
+    "Another course of this substance overlaps; close the current course the day before the new "
+    "one starts."
+)
+
+
 class MedicationForm(OwnerForm):
     schedule_type = forms.ChoiceField(choices=R.choices(R.SCHEDULE_TYPE))
     times = forms.CharField(
@@ -475,18 +492,25 @@ class MedicationForm(OwnerForm):
         else:
             stop = stopped or self.instance.stopped
             new_started = started
-        for other in M.Medication.objects.filter(
+        if self._overlapping(cleaned["substance"], new_started, stop):
+            raise ValidationError(OVERLAP)
+        return cleaned
+
+    def _overlapping(self, substance, started, stopped, *, lock=False):
+        """The owner's other live courses of one substance that share a day with these dates."""
+        rows = M.Medication.objects.filter(
             user=self.user,
-            substance__iexact=cleaned["substance"],
+            substance__iexact=substance,
             valid_until__isnull=True,
             verification_status__in=R.TAKEN_AS_TRUE,
-        ).exclude(pk=self.instance.pk):
-            if M.dates_overlap(new_started, stop, other.started, other.stopped):
-                raise ValidationError(
-                    "Another course of this substance overlaps; close the current course the day "
-                    "before the new one starts."
-                )
-        return cleaned
+        ).exclude(pk=self.instance.pk)
+        if lock:
+            rows = rows.select_for_update()
+        return [
+            other
+            for other in rows
+            if M.dates_overlap(started, stopped, other.started, other.stopped)
+        ]
 
     @transaction.atomic
     def save(self, commit=True):
@@ -495,7 +519,12 @@ class MedicationForm(OwnerForm):
             new = super().save(commit=False)
             old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
             if old.valid_until is not None:
-                raise ValidationError("A correction replaced this course; edit its replacement.")
+                raise ValidationError(
+                    gettext("A correction replaced this course; edit its replacement.")
+                )
+            stopped = self.cleaned_data.get("stopped")
+            if self._overlapping(old.substance, change_date, stopped, lock=True):
+                raise ValidationError(OVERLAP)
             old.stopped = change_date - timedelta(days=1)
             old.save()
             self.split_from = old.pk
@@ -505,7 +534,7 @@ class MedicationForm(OwnerForm):
             new.source = M.Source.OWNER
             new.reported_by = ""
             new.started = change_date
-            new.stopped = self.cleaned_data.get("stopped")
+            new.stopped = stopped
             new.save()
             return new
         return super().save(commit=commit)

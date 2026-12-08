@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
@@ -139,3 +140,17 @@ def test_missing_names_only_the_domains_that_accept_an_answer(api):
     assert set(missing) <= R.NONE_ELIGIBLE
     assert "identity" not in missing
     assert "program" not in missing
+
+
+def test_none_outlives_a_row_of_its_own_that_was_dismissed(user, api, logged_in):
+    assert put_state(api, "allergies", "none").status_code == 200
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "action": "dismiss", "id": created["id"]},
+    )
+
+    summary = api.get("/api/v1/summary").json()["summary"]
+
+    assert summary["constraints"]["allergies"]["state"] == "none"
+    assert "allergies" not in summary["missing"]

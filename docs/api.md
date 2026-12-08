@@ -214,7 +214,10 @@ something to invent.
 `allergies`, `medications` and `vaccinations` are written like the rest, and carry a
 `verification_status` no client can set: every row a token writes *or edits* lands
 `unconfirmed`, so a `PATCH` cannot preserve a confirmation it did not earn, and only the owner
-confirms it, in `/memory/review`. The queue lists every unconfirmed row of that kind, whether a
+confirms it, in `/memory/review`. The one mark an edit leaves alone is a dismissal: a row the
+owner set to `refuted` stays `refuted` through any number of client edits, so a typo fix cannot
+bring back a course the owner took off the checklist. The queue lists every unconfirmed row of
+that kind, whether a
 token created it or rewrote it, and `summary.constraints.allergies` shows the state per row, so
 a reader sees an unconfirmed allergy rather than a bare substance. `labs` and `practitioners`
 have no `verification_status` at all.
@@ -227,18 +230,18 @@ re-ordered into registry order rather than the order it was written in. `health.
 one key per domain plus `doses`, which is a row about a course rather than a domain.
 
 A domain's state has three values. `present` means it has at least one row the owner has not
-dismissed: a row whose `verification_status` is `refuted` is not on file, so a domain whose every
-row is refuted answers `unknown` and is asked again in `summary.missing`, while
-`GET /{collection}` still lists the refuted row with its flag. `none` and `unknown` are the
-owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown` says the question was
-never put, and is also what a domain answers while every row it holds is refuted; `none` says it
-was and the answer is "no current ones". A row
-older than the answer does not erase it — that is how "no current injuries" survives a 2023
-injury that stays readable in `/injuries`. A row written *after* the answer takes the domain
-back to `present`, so a state can never hide data recorded later. `identity` and `environment`
-are singletons the UI edits in place, and no page offers the programme a control, so all three
-are refused with `invalid_state`. The
-answer is audited as `domain_state` with the domain and the state, and no value.
+dismissed: a row whose `verification_status` is `refuted` is not on file, so a domain that was
+never answered and whose every row is refuted answers `unknown` and is asked again in
+`summary.missing`, while `GET /{collection}` still lists the refuted row with its flag. `none`
+and `unknown` are the owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown`
+says the question was never put, and is also what a domain that was never answered answers
+while every row it holds is refuted; `none` says it was and the answer is "no current ones",
+and it outlives a refuted row of its own. A row older than the answer does not erase it — that
+is how "no current injuries" survives a 2023 injury that stays readable in `/injuries`. A row
+written *after* the answer takes the domain back to `present`, so a state can never hide data
+recorded later. `identity` and `environment` are singletons the UI edits in place, and no page
+offers the programme a control, so all three are refused with `invalid_state`. The answer is
+audited as `domain_state` with the domain and the state, and no value.
 
 ### The metric vocabulary
 

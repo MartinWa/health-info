@@ -12,6 +12,7 @@ from ..queries import (
     commit,
     created,
     fetch,
+    mark_unconfirmed,
     new_record,
     practitioner_for,
     remove,
@@ -159,7 +160,7 @@ def update_allergy(request, id: int, payload: AllergyPatch, query: NoQuery = NO_
     obj = fetch(M.Allergy, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    obj.verification_status = "unconfirmed"
+    mark_unconfirmed(obj)
     commit(obj)
     audit(request, "update", "records.Allergy", obj.pk)
     return render(AllergyOut, obj)
@@ -192,7 +193,7 @@ def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery
     apply_practitioner(request, obj, data)
     for field, value in data.items():
         setattr(obj, field, value)
-    obj.verification_status = "unconfirmed"
+    mark_unconfirmed(obj)
     commit(obj)
     audit(request, "update", "records.Medication", obj.pk)
     return render(MedicationOut, obj)
@@ -217,7 +218,7 @@ def update_vaccination(request, id: int, payload: VaccinationPatch, query: NoQue
     obj = fetch(M.Vaccination, request, id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(obj, field, value)
-    obj.verification_status = "unconfirmed"
+    mark_unconfirmed(obj)
     commit(obj)
     audit(request, "update", "records.Vaccination", obj.pk)
     return render(VaccinationOut, obj)

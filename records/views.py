@@ -240,7 +240,9 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         return context
 
     def get_success_url(self):
-        return reverse(self.success_url_name, args=[self.object.pk])
+        # A split nulls the form's row before it inserts the new one; a failed insert must still
+        # land on the page the request came from rather than on a None id.
+        return reverse(self.success_url_name, args=[self.object.pk or self.kwargs["pk"]])
 
     def post(self, request, *args, **kwargs):
         # The row this form read and the row it writes back share one transaction, so a
@@ -301,8 +303,14 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
 
     def form_valid(self, form):
         pk = self.object.pk
+        kind = self.object._meta.label
+        restored = getattr(self.object, "corrects_id", None)
         try:
-            self.object.delete()
+            with transaction.atomic():
+                self.object.delete()
+                audit(self.request.user, "delete", kind, pk)
+                if restored is not None:
+                    audit(self.request.user, "update", kind, restored, detail={"undone": True})
         except ProtectedError as exc:
             blocked_by_correction = any(
                 type(other) is type(self.object)
@@ -322,7 +330,6 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
                 gettext("Undoing this correction would clash with a later record."),
             )
             return HttpResponseRedirect(self.get_success_url())
-        audit(self.request.user, "delete", self.object._meta.label, pk)
         messages.success(self.request, gettext("Deleted."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
 
@@ -1459,7 +1466,7 @@ def memory_edit(request, pk):
                 )
                 return see_other(reverse("records:memory_detail", args=[entry.pk]))
             for name in form.changed_data:
-                setattr(fresh, name, form.cleaned_data[name])
+                setattr(fresh, name, getattr(form.instance, name))
             fresh.save()
             audit(request.user, "update", "records.MemoryEntry", fresh.pk)
         messages.success(request, gettext("Saved."))
@@ -1529,12 +1536,22 @@ def memory_delete(request, pk):
     if request.method != "POST":
         return render(request, "records/delete.html", {"title": "Forget this entry"})
     object_id = entry.pk
+    restored = entry.corrects_id
     try:
-        entry.delete()
+        with transaction.atomic():
+            entry.delete()
+            audit(request.user, "delete", "records.MemoryEntry", object_id)
+            if restored is not None:
+                audit(
+                    request.user,
+                    "update",
+                    "records.MemoryEntry",
+                    restored,
+                    detail={"undone": True},
+                )
     except ProtectedError:
         messages.error(request, gettext("A newer entry corrects this one; delete that first."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
-    audit(request.user, "delete", "records.MemoryEntry", object_id)
     messages.success(request, gettext("Deleted."))
     return see_other(reverse("records:memory_list"))
 

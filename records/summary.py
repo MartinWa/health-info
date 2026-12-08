@@ -7,6 +7,7 @@ from django.utils import formats, timezone
 from django.utils.translation import gettext
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 from records.templatetags.formatting import num as number
 
@@ -111,9 +112,11 @@ def recent_activity(user, limit=6):
         "records:notes_detail",
     )
     add(
-        M.Dose._default_manager.filter(user=user, valid_until__isnull=True).select_related(
-            "medication"
-        ),
+        M.Dose._default_manager.filter(
+            user=user,
+            valid_until__isnull=True,
+            medication__verification_status__in=R.TAKEN_AS_TRUE,
+        ).select_related("medication"),
         "Dose",
         lambda obj: f"{obj.medication} {obj.status}",
         None,

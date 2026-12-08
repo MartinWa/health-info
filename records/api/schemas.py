@@ -838,7 +838,13 @@ class AppointmentPatch(Strict):
 
 
 class MemoryIn(Strict):
-    kind: str = ""
+    kind: str = Field(
+        default="",
+        description=(
+            "Required unless corrects_id is set: a correction is always kind correction, and a "
+            "create that omits this is a 422 naming it."
+        ),
+    )
     subject: str = Field(max_length=64)
     statement: str = Field(max_length=280)
     observed_at: AwareDatetime

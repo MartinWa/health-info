@@ -7,7 +7,17 @@ from records import registries as R
 
 from ..contract import invalid_field
 from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
-from ..queries import audit, collection, commit, created, fetch, new_record, remove, render
+from ..queries import (
+    audit,
+    collection,
+    commit,
+    created,
+    fetch,
+    mark_unconfirmed,
+    new_record,
+    remove,
+    render,
+)
 from ..schemas import InjuryIn, InjuryItem, InjuryOut, InjuryPatch, Page
 
 SORT_KEYS = ("area", "created_at", "id", "since", "status", "updated_at")
@@ -52,7 +62,7 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
         _check_limits(data["limits"])
     for field, value in data.items():
         setattr(obj, field, value)
-    obj.verification_status = "unconfirmed"
+    mark_unconfirmed(obj)
     commit(obj)
     audit(request, "update", "records.Injury", obj.pk)
     return render(InjuryOut, obj)

@@ -12,6 +12,7 @@ from django.utils import timezone
 from records import models as M
 from records import schedule as S
 from records import summary as SUM
+from records import views as V
 
 
 def call(client, method, url, payload=None):
@@ -314,3 +315,78 @@ def test_the_health_counts_read_a_dismissed_courses_doses_as_absent(user, api, c
     counts = api.get("/api/v1/health").json()["counts"]
 
     assert (counts["medications"], counts["doses"]) == (0, 0)
+
+
+def test_a_dismissed_course_takes_its_dose_out_of_recent_activity(user, api, course):
+    prescription = course(substance="Ramipril")
+    prescription.save()
+    day = prescription.started
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+
+    M.Medication._default_manager.filter(pk=prescription.pk).update(verification_status="refuted")
+
+    assert [item["kind"] for item in SUM.recent_activity(user)] == []
+
+
+def test_a_client_edit_keeps_a_dismissed_allergy_dismissed(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
+    logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "action": "dismiss", "id": created["id"]},
+    )
+
+    edited = call(api, "patch", f"/api/v1/allergies/{created['id']}", {"note": "rash"})
+
+    assert edited.status_code == 200
+    assert edited.json()["verification_status"] == "refuted"
+    assert api.get("/api/v1/health").json()["counts"]["allergies"] == 0
+
+
+def test_a_client_edit_keeps_a_dismissed_course_off_the_checklist(user, api, course):
+    prescription = course(substance="Ramipril")
+    prescription.save()
+    M.Medication._default_manager.filter(pk=prescription.pk).update(verification_status="refuted")
+
+    edited = call(api, "patch", f"/api/v1/medications/{prescription.pk}", {"indication": "BP"})
+
+    assert edited.status_code == 200
+    assert edited.json()["verification_status"] == "refuted"
+    assert S.planned_slots(user, prescription.started, prescription.started) == []
+
+
+@pytest.mark.parametrize("slug", sorted(V.REVIEW_KINDS))
+def test_every_reviewed_collection_offers_the_verified_field(slug):
+    assert "verification_status" in V.RESOURCES[slug]["form"].base_fields
+
+
+def test_the_verified_field_undoes_a_dismissal(user, logged_in, course):
+    prescription = course(substance="Ramipril")
+    prescription.save()
+    M.Medication._default_manager.filter(pk=prescription.pk).update(verification_status="refuted")
+
+    response = logged_in.post(
+        reverse("records:medications_edit", args=[prescription.pk]),
+        {
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": prescription.started.isoformat(),
+            "with_food": "",
+            "verification_status": "confirmed",
+        },
+    )
+
+    assert response.status_code == 303, response.content.decode()[:400]
+    prescription.refresh_from_db()
+    assert prescription.verification_status == "confirmed"
+    assert S.planned_slots(user, prescription.started, prescription.started)

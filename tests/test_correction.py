@@ -1123,3 +1123,35 @@ def test_deleting_a_row_a_correction_names_is_a_has_corrections(user, api):
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "has_corrections"
+
+
+def test_undoing_a_correction_audits_the_row_it_restored(user, api):
+    original = goal(api, target=80).json()
+    replacement = goal(api, target=82, corrects_id=original["id"]).json()
+
+    assert call(api, "delete", f"/api/v1/goals/{replacement['id']}").status_code == 204
+
+    assert M.AuditEntry._default_manager.filter(
+        user=user, action="update", object_id=str(original["id"]), detail__undone=True
+    ).exists()
+
+
+def test_the_ui_undo_audits_the_row_it_restored(user, logged_in, course):
+    original = course(substance="Ramipril")
+    original.save()
+    correction = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril 10",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+        corrects=original,
+    )
+    original.valid_until = timezone.now()
+    original.save(update_fields=["valid_until"])
+
+    deleted = logged_in.post(reverse("records:medications_delete", args=[correction.pk]))
+
+    assert deleted.status_code == 303
+    assert M.AuditEntry._default_manager.filter(
+        user=user, action="update", object_id=str(original.pk), detail__undone=True
+    ).exists()
