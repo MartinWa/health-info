@@ -121,6 +121,8 @@ class OwnerForm(SafeErrors, forms.ModelForm):
         }
         for name in prose & self.fields.keys():
             self.fields[name].strip = False
+        if "verification_status" in self.fields:
+            self.fields["verification_status"].required = False
         if "at" in self.fields and not self.is_bound and not self.instance.pk:
             self.initial["at"] = timezone.localtime().replace(second=0, microsecond=0)
         for name in ("start", "at"):
@@ -339,7 +341,15 @@ class InjuryForm(OwnerForm):
 class AllergyForm(OwnerForm):
     class Meta:
         model = M.Allergy
-        fields = ["substance", "type", "reaction", "severity", "criticality", "note"]
+        fields = [
+            "substance",
+            "type",
+            "reaction",
+            "severity",
+            "criticality",
+            "note",
+            "verification_status",
+        ]
 
 
 class MedicationForm(OwnerForm):
@@ -374,6 +384,7 @@ class MedicationForm(OwnerForm):
             "indication",
             "practitioner",
             "purpose_note",
+            "verification_status",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -487,7 +498,15 @@ class MedicationForm(OwnerForm):
 class VaccinationForm(OwnerForm):
     class Meta:
         model = M.Vaccination
-        fields = ["vaccine", "status", "dose_number", "lot", "at", "site"]
+        fields = [
+            "vaccine",
+            "status",
+            "dose_number",
+            "lot",
+            "at",
+            "site",
+            "verification_status",
+        ]
 
     @property
     def warnings(self):

@@ -167,6 +167,13 @@ def domain_lines(user):
         .order_by("-at")
         .first()
     )
+    active_courses = _count(
+        M.Medication,
+        user,
+        stopped__isnull=True,
+        valid_until__isnull=True,
+        verification_status__in=S.TAKEN_AS_TRUE,
+    )
     last_symptom = M.Symptom._default_manager.filter(user=user).order_by("-onset_at").first()
     last_checkin = M.Checkin._default_manager.filter(user=user).order_by("-at").first()
 
@@ -226,13 +233,7 @@ def domain_lines(user):
         ),
         (
             "medications",
-            f"{_count(M.Medication, user, stopped__isnull=True, valid_until__isnull=True)} "
-            "active course"
-            + (
-                "s"
-                if _count(M.Medication, user, stopped__isnull=True, valid_until__isnull=True) != 1
-                else ""
-            ),
+            f"{active_courses} active course" + ("s" if active_courses != 1 else ""),
             "records:regimen",
             "Regimen",
         ),

@@ -33,6 +33,7 @@ STATUS_CODES = {
 DELETE_CONFLICTS = {
     "has_corrections": "A correction replaces this row.",
     "in_use": "Another record refers to this one.",
+    "undo_conflict": "Undoing this correction would clash with a later record.",
 }
 
 _TRANSIENT_SQLITE_ERRORS = frozenset({"SQLITE_BUSY", "SQLITE_LOCKED"})

@@ -1,7 +1,7 @@
 """Correction as a create: a row that names the row it replaces."""
 
 import json
-from datetime import datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -537,8 +537,12 @@ def test_the_edit_form_of_a_dated_out_row_writes_nothing(user, api, logged_in):
         },
     )
 
-    assert response.status_code == 302
+    assert response.status_code == 303
     assert M.Goal._default_manager.get(pk=original["id"]).target == 80
+
+    page = logged_in.get(reverse("records:goals_edit", args=[original["id"]]))
+
+    assert page.status_code == 303
 
 
 def test_deleting_a_correction_moves_the_doses_back_with_it(user, api, course):
@@ -688,3 +692,276 @@ def test_the_ui_names_a_correction_when_one_blocks_a_delete(user, logged_in):
     texts = [str(message) for message in get_messages(response.wsgi_request)]
     assert "A correction replaces this record; delete that first." in texts
     assert M.Goal._default_manager.filter(pk=original.pk).exists()
+
+
+def test_deleting_a_dose_correction_whose_slot_was_logged_again_answers_409(user, api, course):
+    prescription = course()
+    prescription.save()
+    day = prescription.started
+    first_slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    second_slot = datetime.combine(
+        day, time(12, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)
+    ).isoformat()
+    original = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {
+            "medication_id": prescription.pk,
+            "at": first_slot,
+            "scheduled_for": first_slot,
+            "dose": 1,
+        },
+    ).json()
+    correction = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {
+            "medication_id": prescription.pk,
+            "at": second_slot,
+            "scheduled_for": second_slot,
+            "dose": 2,
+            "corrects_id": original["id"],
+        },
+    ).json()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {
+            "medication_id": prescription.pk,
+            "at": first_slot,
+            "scheduled_for": first_slot,
+            "dose": 1,
+        },
+    )
+
+    response = call(api, "delete", f"/api/v1/doses/{correction['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "undo_conflict"
+    assert M.Dose._default_manager.get(pk=original["id"]).valid_until is not None
+    assert M.Dose._default_manager.filter(pk=correction["id"]).exists()
+
+
+def test_deleting_a_course_correction_that_would_overlap_answers_409(user, api):
+    original = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": "Ramipril",
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": "2026-11-02",
+        },
+    ).json()
+    correction = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": "Ramipril",
+            "strength": 10,
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": "2026-11-02",
+            "stopped": "2026-11-30",
+            "corrects_id": original["id"],
+        },
+    ).json()
+    later = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": "Ramipril",
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": "2026-12-01",
+        },
+    )
+    assert later.status_code == 201, later.json()
+
+    response = call(api, "delete", f"/api/v1/medications/{correction['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "undo_conflict"
+    assert M.Medication._default_manager.get(pk=original["id"]).valid_until is not None
+
+
+def test_the_ui_refuses_an_undo_that_would_clash(user, logged_in):
+    schedule = {"type": "daily", "times": ["08:00"]}
+    original = M.Medication._default_manager.create(
+        user=user, substance="Ramipril", schedule=schedule, started=date(2026, 11, 2)
+    )
+    correction = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule=schedule,
+        started=date(2026, 11, 2),
+        stopped=date(2026, 11, 30),
+    )
+    M.apply_correction(original, correction)
+    M.Medication._default_manager.create(
+        user=user, substance="Ramipril", schedule=schedule, started=date(2026, 12, 1)
+    )
+
+    response = logged_in.post(reverse("records:medications_delete", args=[correction.pk]))
+
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert "Undoing this correction would clash with a later record." in texts
+    assert M.Medication._default_manager.filter(pk=correction.pk).exists()
+    assert M.Medication._default_manager.get(pk=original.pk).valid_until is not None
+
+
+def test_the_ui_never_logs_a_dose_against_a_dated_out_course(user, api, logged_in, course):
+    prescription = course()
+    prescription.save()
+    day = prescription.started
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {
+            "substance": prescription.substance,
+            "strength": 10,
+            "unit": "mg",
+            "schedule": {"type": "daily", "times": ["08:00"]},
+            "started": str(day),
+            "corrects_id": prescription.pk,
+        },
+    )
+    assert corrected.status_code == 201, corrected.json()
+
+    response = logged_in.post(
+        reverse("records:quick_dose"),
+        {"medication_id": prescription.pk, "status": "taken", "scheduled_for": slot},
+    )
+
+    assert response.status_code == 404
+    assert M.Dose._default_manager.filter(user=user).count() == 0
+
+
+def test_a_programme_a_correction_dated_out_cannot_be_rewritten(user, logged_in):
+    original = M.Program._default_manager.create(user=user, name="Base", phase="base")
+    correction = M.Program._default_manager.create(user=user, name="Build", phase="build")
+    M.apply_correction(original, correction)
+
+    response = logged_in.post(
+        reverse("records:program") + f"?id={original.pk}", {"name": "REWRITTEN", "phase": "peak"}
+    )
+
+    assert response.status_code == 303
+    assert M.Program._default_manager.get(pk=original.pk).name == "Base"
+
+
+def test_memory_actions_refuse_a_dated_out_entry(user, api, logged_in):
+    original = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "No nuts",
+            "observed_at": "2026-11-02T08:00:00Z",
+        },
+    ).json()
+    replacement = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "No nuts at all",
+            "observed_at": "2026-11-03T08:00:00Z",
+            "corrects_id": original["id"],
+        },
+    )
+    assert replacement.status_code == 201, replacement.json()
+
+    for name in ("memory_pin", "memory_lock", "memory_done"):
+        response = logged_in.post(reverse(f"records:{name}", args=[original["id"]]))
+        assert response.status_code == 303, name
+
+    row = M.MemoryEntry._default_manager.get(pk=original["id"])
+    assert (row.pinned, row.locked, row.status) == (False, False, "superseded")
+
+
+def test_the_review_queue_ignores_a_dated_out_row(user, api, logged_in):
+    original = call(
+        api,
+        "post",
+        "/api/v1/allergies",
+        {"substance": "Peanut", "severity": "severe"},
+    ).json()
+    replacement = call(
+        api,
+        "post",
+        "/api/v1/allergies",
+        {"substance": "Peanut", "severity": "mild", "corrects_id": original["id"]},
+    )
+    assert replacement.status_code == 201, replacement.json()
+
+    response = logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "action": "confirm", "id": original["id"]},
+    )
+
+    assert response.status_code == 404
+
+
+def test_a_dated_out_memory_entry_offers_no_change_actions(user, api, logged_in):
+    original = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "No nuts",
+            "observed_at": "2026-11-02T08:00:00Z",
+        },
+    ).json()
+    call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "diet",
+            "statement": "No nuts at all",
+            "observed_at": "2026-11-03T08:00:00Z",
+            "corrects_id": original["id"],
+        },
+    )
+
+    page = logged_in.get(reverse("records:memory_detail", args=[original["id"]])).content.decode()
+
+    assert "Correct the claim" not in page
+    assert reverse("records:memory_pin", args=[original["id"]]) not in page
+    assert reverse("records:memory_lock", args=[original["id"]]) not in page
+
+
+def test_the_ui_delete_does_not_call_a_logged_dose_a_correction(user, logged_in):
+    medication = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+    slot = datetime(2026, 11, 2, 8, 0, tzinfo=UTC)
+    dose = M.Dose._default_manager.create(
+        user=user, medication=medication, at=slot, scheduled_for=slot
+    )
+    M.Dose._default_manager.filter(pk=dose.pk).update(corrects_id=medication.pk)
+
+    response = logged_in.post(reverse("records:medications_delete", args=[medication.pk]))
+
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert texts == ["This record is referenced by other rows; remove those first."]
+    assert M.Medication._default_manager.filter(pk=medication.pk).exists()

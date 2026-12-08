@@ -17,7 +17,18 @@ from ..params import (
     OptDateParam,
     sort_query,
 )
-from ..queries import audit, collection, commit, created, fetch, new_record, remove, render, user_of
+from ..queries import (
+    audit,
+    collection,
+    commit,
+    created,
+    fetch,
+    new_record,
+    prepare,
+    remove,
+    render,
+    user_of,
+)
 from ..schemas import MemoryIn, MemoryItem, MemoryOut, MemoryPatch, Page
 
 SORT_KEYS = (
@@ -76,6 +87,9 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
         )
         for field, value in data.items():
             setattr(entry, field, value)
+        entry.kind = "correction"
+        entry.due_at = None
+        prepare(entry)
         try:
             entry.full_clean()
         except DjangoValidationError as exc:

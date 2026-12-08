@@ -785,6 +785,7 @@ def restore_replaced(replaced):
     if getattr(replaced, "status", None) == "superseded":
         replaced.status = "active"
         fields.append("status")
+    replaced.full_clean()
     replaced.save(update_fields=fields)
 
 

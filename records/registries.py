@@ -98,8 +98,8 @@ DOMAINS = (
     "memory",
 )
 
-# The two singletons always have a row, and no page offers a state control for the programme,
-# so none of the three can be answered with "none".
+# identity and environment are singletons the UI edits in place, and no page offers the
+# programme a control, so none of the three can be answered with "none".
 NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment", "program"}
 
 ROUTES = (

@@ -1,12 +1,14 @@
 """Provenance: a client transcription lands unconfirmed, and only the owner confirms it."""
 
 import json
+from datetime import date
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
+from records import schedule as S
 
 
 def call(client, method, url, payload=None):
@@ -120,3 +122,31 @@ def test_a_course_folds_the_printed_unit_spelling_it_was_given(user, api):
 
     assert created.status_code == 201, created.json()
     assert created.json()["unit"] == "ug"
+
+
+def test_a_refuted_course_schedules_nothing(user, api):
+    schedule = {"type": "daily", "times": ["08:00"]}
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule=schedule,
+        started=date(2026, 11, 2),
+        verification_status="refuted",
+    )
+    day = date(2026, 11, 2)
+
+    assert S.planned_slots(user, day, day) == []
+    assert call(api, "get", "/api/v1/summary").json()["summary"]["regimen"] == {
+        "active_medications": 0,
+        "indication_recorded": False,
+    }
+
+
+def test_a_confirmed_course_still_schedules(user):
+    schedule = {"type": "daily", "times": ["08:00"]}
+    M.Medication._default_manager.create(
+        user=user, substance="Ramipril", schedule=schedule, started=date(2026, 11, 2)
+    )
+    day = date(2026, 11, 2)
+
+    assert len(S.planned_slots(user, day, day)) == 1

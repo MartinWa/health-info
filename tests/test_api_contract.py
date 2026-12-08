@@ -584,7 +584,7 @@ def test_the_statement_cap_is_the_one_the_document_publishes(api):
 def test_a_delete_documents_every_conflict_code_it_can_answer():
     description = SCHEMA["paths"]["/api/v1/goals/{id}"]["delete"]["responses"][409]["description"]
 
-    assert set(A.DELETE_CONFLICTS) == {"has_corrections", "in_use"}
+    assert set(A.DELETE_CONFLICTS) == {"has_corrections", "in_use", "undo_conflict"}
     for code in A.DELETE_CONFLICTS:
         assert code in description, code
 

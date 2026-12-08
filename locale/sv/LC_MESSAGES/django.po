@@ -811,6 +811,15 @@ msgstr "Klientposter"
 
 msgid "Unconfirmed client writes"
 msgstr "Obekräftade klientposter"
+msgid "Undoing this correction would clash with a later record."
+msgstr "Att ångra rättelsen skulle krocka med en senare post."
+
+msgid "A correction replaced this claim; change its replacement."
+msgstr "En rättelse ersatte påståendet; ändra dess ersättare."
+msgid "A correction replaced this claim; open its replacement to change it."
+msgstr "En rättelse ersatte påståendet; öppna dess ersättare för att ändra det."
+
+
 
 msgid "Close follow-up"
 msgstr "Stäng uppföljningen"

@@ -617,7 +617,7 @@ def test_a_present_domain_offers_none_and_keeps_yes(user, logged_in):
     body = response.content.decode()
     assert M.domain_state(user, "allergies") == "present"
     assert response.context["rows"] == []  # the filter empties the table
-    assert "Not asked yet" in body
+    assert "Not asked yet" not in body  # the rows already answer the question
     assert 'value="none"' in body
     assert re.search(
         rf'<a class="tap" href="{re.escape(reverse("records:allergies_new"))}" aria-current="true"',
@@ -704,7 +704,7 @@ def test_the_labs_list_states_its_own_domain_and_points_at_the_new_panel(user, l
         user=user, panel="Lipids", analyte="LDL", value=2.5, collected_at=timezone.now()
     )
     present = logged_in.get(reverse("records:labs_list")).content.decode()
-    assert "Not asked yet" in present
+    assert "Not asked yet" not in present
     assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', present)
 
 
@@ -920,3 +920,14 @@ def test_a_domain_answered_none_prints_the_answer_not_a_count(user, logged_in):
     row = next(r for r in response.context["lines"] if r["domain"] == "allergies")
     assert row["state"] == "none"
     assert row["summary"] == "None"
+
+
+def test_a_domain_with_rows_does_not_offer_to_be_called_unasked(user, logged_in):
+    url = reverse("records:allergies_list")
+    empty = logged_in.get(url).content.decode()
+    M.Allergy._default_manager.create(user=user, substance="Pollen")
+
+    filled = logged_in.get(url).content.decode()
+
+    assert "Not asked yet" in empty
+    assert "Not asked yet" not in filled

@@ -43,8 +43,11 @@ A strip at the top appears when a client has written rows that still need a look
 to [reviewing client writes](#reviewing-client-writes).
 
 Each domain line carries a small control with two answers: `unknown` (nobody has said) and
-`none` (it was checked, there is nothing). A domain that holds a row is `present`, derived
-from the row itself and not stored, so the control only ever records those two answers.
+`none` (it was checked, there is nothing). `present` is derived, never stored: a domain holding
+a row is recorded. The two answers are the owner's own, and they outlive rows older than the
+answer, so "no current injuries" survives a 2023 injury that stays readable; a row saved
+afterwards takes the domain back to `present`. While rows exist, the "not asked yet" answer is
+not offered, because the rows already answer it.
 
 ## Logging something
 

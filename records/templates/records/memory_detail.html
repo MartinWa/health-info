@@ -28,21 +28,25 @@
   </dl>
 
   <div class="actions">
-    {% if not entry.valid_until %}<a class="btn" href="{% url 'records:memory_edit' entry.pk %}">{% translate "Edit wording" %}</a>{% endif %}
-    <a class="btn" href="{% url 'records:memory_correct' entry.pk %}">{% translate "Correct the claim" %}</a>
-    <form method="post" action="{% url 'records:memory_pin' entry.pk %}" class="inline">
-      {% csrf_token %}
-      <button class="btn btn-ghost">{% if entry.pinned %}{% translate "Unpin" %}{% else %}{% translate "Pin" %}{% endif %}</button>
-    </form>
-    <form method="post" action="{% url 'records:memory_lock' entry.pk %}" class="inline">
-      {% csrf_token %}
-      <button class="btn btn-ghost">{% if entry.locked %}{% translate "Unlock" %}{% else %}{% translate "Lock" %}{% endif %}</button>
-    </form>
-    {% if entry.kind == "follow_up" and entry.status == "active" %}
-      <form method="post" action="{% url 'records:memory_done' entry.pk %}" class="inline">
+    {% if entry.valid_until %}
+      <p class="hint">{% translate "A correction replaced this claim; open its replacement to change it." %}</p>
+    {% else %}
+      <a class="btn" href="{% url 'records:memory_edit' entry.pk %}">{% translate "Edit wording" %}</a>
+      <a class="btn" href="{% url 'records:memory_correct' entry.pk %}">{% translate "Correct the claim" %}</a>
+      <form method="post" action="{% url 'records:memory_pin' entry.pk %}" class="inline">
         {% csrf_token %}
-        <button class="btn">{% translate "Close follow-up" %}</button>
+        <button class="btn btn-ghost">{% if entry.pinned %}{% translate "Unpin" %}{% else %}{% translate "Pin" %}{% endif %}</button>
       </form>
+      <form method="post" action="{% url 'records:memory_lock' entry.pk %}" class="inline">
+        {% csrf_token %}
+        <button class="btn btn-ghost">{% if entry.locked %}{% translate "Unlock" %}{% else %}{% translate "Lock" %}{% endif %}</button>
+      </form>
+      {% if entry.kind == "follow_up" and entry.status == "active" %}
+        <form method="post" action="{% url 'records:memory_done' entry.pk %}" class="inline">
+          {% csrf_token %}
+          <button class="btn">{% translate "Close follow-up" %}</button>
+        </form>
+      {% endif %}
     {% endif %}
     <a class="btn btn-danger" href="{% url 'records:memory_delete' entry.pk %}">{% translate "Forget" %}</a>
   </div>

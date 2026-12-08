@@ -15,7 +15,7 @@
   {% if domain %}
     <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
       {% csrf_token %}
-      <button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>
+      {% if state != "present" %}<button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>{% endif %}
       <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
       {% if new_url %}<a class="tap" href="{{ new_url }}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>{% endif %}
     </form>

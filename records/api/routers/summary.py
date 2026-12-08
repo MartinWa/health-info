@@ -49,7 +49,10 @@ def build_summary(request):
     ).order_by("priority", "by")
     active_courses = list(
         M.Medication._default_manager.filter(
-            user=user, stopped__isnull=True, valid_until__isnull=True
+            user=user,
+            stopped__isnull=True,
+            valid_until__isnull=True,
+            verification_status__in=S.TAKEN_AS_TRUE,
         )
     )
     last_measurement = (

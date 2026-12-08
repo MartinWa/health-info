@@ -3,6 +3,7 @@
 from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError
 from django.db.models import ProtectedError
 from django.http import HttpRequest, HttpResponse
 
@@ -39,7 +40,7 @@ def reject_nulls(obj):
 
 def validate_fields(obj):
     """Field-level checks only: a panel has no scalar metric for `clean()` to accept."""
-    reject_nulls(obj)
+    prepare(obj)
     try:
         obj.clean_fields()
     except DjangoValidationError as exc:
@@ -71,10 +72,15 @@ def strip_text(obj):
             setattr(obj, field.attname, stripped)
 
 
-def commit(obj):
-    reject_corrected(obj)
+def prepare(obj):
+    """The cleanups every write body passes, correction or not."""
     reject_nulls(obj)
     strip_text(obj)
+
+
+def commit(obj):
+    reject_corrected(obj)
+    prepare(obj)
     try:
         obj.full_clean()
         obj.save()
@@ -104,6 +110,8 @@ def remove(obj, request, kind, path="id"):
         )
         code = "has_corrections" if corrected else "in_use"
         raise Problem(409, code, DELETE_CONFLICTS[code], [path]) from None
+    except IntegrityError, DjangoValidationError:
+        raise Problem(409, "undo_conflict", DELETE_CONFLICTS["undo_conflict"], [path]) from None
     audit(request, "delete", kind, pk)
     return HttpResponse(status=204)
 
@@ -194,6 +202,7 @@ def save_record(obj, old=None):
     """One save either way: a fresh row, or a correction that dates the old row out."""
     if old is None:
         return commit(obj)
+    prepare(obj)
     try:
         return M.apply_correction(old, obj)
     except DjangoValidationError as exc:

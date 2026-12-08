@@ -114,10 +114,12 @@ the state route names the domains that accept a state, or the states it takes.
 The code for a status comes from one `STATUS_CODES` table, so the schema, the handlers and
 this page cannot disagree about the statuses. Three routes narrow it with a code of their own,
 because the client has to act differently: `unit_mismatch` and `locked` are `422`s from the
-measurement and memory routes, and a delete answers one of two `409`s: `has_corrections` when
-a correction replaces the row, `in_use` when a row of another collection still names it, such
-as a dose logged against a course. Both are in `DELETE_CONFLICTS`, and the generated document
-names them in its `409` response, so a client reading the schema alone sees them too. `500` is
+measurement, memory and state routes (`invalid_state` is a `422` from `PUT /state/{domain}`),
+and a delete answers one of three `409`s: `has_corrections` when a correction replaces the row,
+`in_use` when a row of another collection still names it, such as a dose logged against a
+course, and `undo_conflict` when deleting the correction would undo it into a clash. All three
+are in `DELETE_CONFLICTS`, and the generated document names them in its `409` response, so a
+client reading the schema alone sees them too. `500` is
 what an unexpected failure returns, with the traceback in the server log and not in the body.
 `503` is a database locked by another writer; the request may be retried.
 
@@ -167,12 +169,20 @@ row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measur
 `allergies`, `medications`, `vaccinations` and `memory` accept the field. The new row is
 stored and the old one keeps its values and gains a `valid_until`: it leaves every collection
 and every total, and `GET /{id}` still answers for it, so the history stays readable without
-being counted. A `PATCH` on a dated-out row is a `422`, the same as a second correction of it:
+being counted. A refuted row is read as not true: a course whose `verification_status` is
+`refuted` stops filling dose slots and leaves the regimen counts, while `suspected` and
+`unconfirmed` still schedule until the owner settles them. A `PATCH` on a dated-out row is a `422`, the same as a second correction of it:
 history is read, not rewritten, on the API and in the UI, which offers no edit link for a
 corrected row. A `POST /doses` naming a dated-out course is the same `422`, because the
 correction took the doses that course had: the replacement is the course to log against. A third correction names the second row, not the first. An id that belongs to
 another account is a `404` naming `corrects_id`. Deleting the row a correction created undoes
-the correction: the row it replaced is current again, with `valid_until` back to `null`.
+the correction: the row it replaced is current again, with `valid_until` back to `null`. The
+undo is refused with `409 undo_conflict` when a later record now answers what it would restore,
+such as a dose logged again in the slot or a course of the same substance that would overlap.
+
+A correction is cleaned like the row it replaces: the same padding rules apply, so a correction
+whose name is nothing but spaces answers the same `422` a create does. A memory correction
+carries no kind of its own and no due date: it is `correction`, whatever the body says.
 
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
 current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
@@ -210,7 +220,8 @@ says the question was never put, `none` says it was and the answer is "no curren
 older than the answer does not erase it — that is how "no current injuries" survives a 2023
 injury that stays readable in `/injuries`. A row written *after* the answer takes the domain
 back to `present`, so a state can never hide data recorded later. `identity` and `environment`
-always have a row, and no page offers a state for the programme, so all three are refused. The
+are singletons the UI edits in place, and no page offers the programme a control, so all three
+are refused with `invalid_state`. The
 answer is audited as `domain_state` with the domain and the state, and no value.
 
 ### The metric vocabulary
@@ -361,8 +372,9 @@ plus `warnings`:
 - `warnings` is a list of human-readable notes: an outlier value that was stored anyway, a goal
   whose metric is recorded elsewhere, a second active goal pointing the other way. A warning is
   never an error; a value outside the hard range is a `422` instead.
-- `conditions` and `injuries` land with `verification_status: "unconfirmed"`. Verification is a
-  UI act, so sending the field is an unknown field, and a `422`.
+- `conditions`, `injuries`, `allergies`, `medications` and `vaccinations` land with
+  `verification_status: "unconfirmed"`. Verification is a UI act, so sending the field is an
+  unknown field, and a `422`.
 - `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
   and every other field are yours to write, while a body that sends `status` is a `422`.
 - Timestamps in a body must carry a time zone. A naive `at` is a `422` naming it, wherever the

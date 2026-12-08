@@ -248,12 +248,16 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         with transaction.atomic():
             return super().post(request, *args, **kwargs)
 
-    def form_valid(self, form):
+    def dispatch(self, request, *args, **kwargs):
+        self.object = self.get_object()
         if getattr(self.object, "valid_until", None) is not None:
             messages.error(
                 self.request, gettext("A correction replaced this record; edit its replacement.")
             )
-            return HttpResponseRedirect(self.get_success_url())
+            return see_other(self.get_success_url())
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form):
         self.object = form.save()
         audit(self.request.user, "update", self.object._meta.label, self.object.pk)
         notify_warnings(self.request, form)
@@ -279,7 +283,8 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
             self.object.delete()
         except ProtectedError as exc:
             blocked_by_correction = any(
-                getattr(other, "corrects_id", None) == self.object.pk
+                type(other) is type(self.object)
+                and getattr(other, "corrects_id", None) == self.object.pk
                 for other in exc.protected_objects
             )
             messages.error(
@@ -287,6 +292,12 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
                 "A correction replaces this record; delete that first."
                 if blocked_by_correction
                 else "This record is referenced by other rows; remove those first.",
+            )
+            return HttpResponseRedirect(self.get_success_url())
+        except IntegrityError, ValidationError:
+            messages.error(
+                self.request,
+                gettext("Undoing this correction would clash with a later record."),
             )
             return HttpResponseRedirect(self.get_success_url())
         audit(self.request.user, "delete", self.object._meta.label, self.object.pk)
@@ -401,6 +412,7 @@ RESOURCES = {
             (gettext_lazy("Substance"), "substance"),
             (gettext_lazy("Type"), "type"),
             (gettext_lazy("Severity"), "severity"),
+            (gettext_lazy("Verified"), "verification_status"),
         ],
         "detail_fields": [
             "substance",
@@ -408,6 +420,7 @@ RESOURCES = {
             "reaction",
             "severity",
             "criticality",
+            "verification_status",
             "note",
             "source",
             "reported_by",
@@ -425,10 +438,12 @@ RESOURCES = {
             (gettext_lazy("Route"), "route"),
             (gettext_lazy("Started"), "started"),
             (gettext_lazy("Stopped"), "stopped"),
+            (gettext_lazy("Verified"), "verification_status"),
         ],
         "detail_fields": [
             "kind",
             "substance",
+            "verification_status",
             "strength",
             "unit",
             "route",
@@ -450,11 +465,13 @@ RESOURCES = {
         "columns": [
             (gettext_lazy("Vaccine"), "vaccine"),
             (gettext_lazy("Status"), "status"),
+            (gettext_lazy("Verified"), "verification_status"),
             (gettext_lazy("At"), "at"),
         ],
         "detail_fields": [
             "vaccine",
             "status",
+            "verification_status",
             "dose_number",
             "lot",
             "at",
@@ -1115,6 +1132,11 @@ def program(request):
         instance = get_object_or_404(
             M.Program._default_manager.filter(user=request.user), pk=int(wanted)
         )
+        if instance.valid_until is not None:
+            messages.error(
+                request, gettext("A correction replaced this record; edit its replacement.")
+            )
+            return see_other(reverse("records:program"))
     else:
         instance = M.Program._default_manager.filter(
             user=request.user, valid_until__isnull=True
@@ -1138,7 +1160,7 @@ def set_domain_state(request, domain):
         M.DomainState._default_manager.update_or_create(
             user=request.user, domain=domain, defaults={"state": state}
         )
-    audit(request.user, "domain_state", "records.DomainState", detail={"state": state})
+    audit(request.user, "domain_state", "records.DomainState", domain, {"state": state})
     return see_other(reverse(url_name))
 
 
@@ -1215,7 +1237,8 @@ def quick_dose(request):
         if not medication_id.isdigit():
             raise Http404
         medication = get_object_or_404(
-            M.Medication._default_manager.filter(user=request.user), pk=int(medication_id)
+            M.Medication._default_manager.filter(user=request.user, valid_until__isnull=True),
+            pk=int(medication_id),
         )
         status = request.POST.get("status")
         if status not in R.DOSE_STATUS:
@@ -1469,6 +1492,11 @@ def _toggle(request, pk, field, label):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     entry = _memory_entry(request, pk)
+    if entry.valid_until:
+        messages.error(
+            request, gettext("A correction replaced this claim; change its replacement.")
+        )
+        return see_other(reverse("records:memory_detail", args=[entry.pk]))
     setattr(entry, field, not getattr(entry, field))
     entry.save(update_fields=[field, "updated_at"])
     audit(request.user, "update", "records.MemoryEntry", entry.pk, {field: getattr(entry, field)})
@@ -1489,6 +1517,11 @@ def memory_done(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     entry = _memory_entry(request, pk)
+    if entry.valid_until:
+        messages.error(
+            request, gettext("A correction replaced this claim; change its replacement.")
+        )
+        return see_other(reverse("records:memory_detail", args=[entry.pk]))
     entry.status = "done"
     entry.save(update_fields=["status", "updated_at"])
     audit(request.user, "update", "records.MemoryEntry", entry.pk, {"status": "done"})
@@ -1526,7 +1559,9 @@ def memory_review(request):
         if not request.POST.get("id", "").isdigit():
             raise Http404
         obj = get_object_or_404(
-            model._default_manager.filter(user=user, verification_status="unconfirmed"),
+            model._default_manager.filter(
+                user=user, verification_status="unconfirmed", valid_until__isnull=True
+            ),
             pk=int(request.POST["id"]),
         )
         obj.verification_status = "confirmed" if action == "confirm" else "refuted"

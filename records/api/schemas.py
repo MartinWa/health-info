@@ -7,8 +7,8 @@ from typing import Annotated, Any
 from django.core.exceptions import ValidationError as DjangoValidationError
 from ninja import Schema
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
-    BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
@@ -37,7 +37,7 @@ def fold_unit(value):
         return value
 
 
-Unit = Annotated[str, BeforeValidator(fold_unit)]
+Unit = Annotated[str, AfterValidator(fold_unit)]
 
 
 class Envelope(Schema):
