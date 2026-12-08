@@ -398,6 +398,8 @@ class Medication(Correctable):
         if self.schedule:
             self.schedule = R.validate_schedule(self.schedule)
         self.substance = self.substance.strip()
+        if not self.substance:
+            raise ValidationError({"substance": "This field cannot be blank."})
         if self.unit:
             try:
                 self.unit = R.canonical_unit(self.unit)

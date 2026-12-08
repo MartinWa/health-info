@@ -380,3 +380,94 @@ def test_erasure_clears_every_correction_not_only_memory(user, api, logged_in):
 
     assert response.status_code == 303
     assert M.Goal._default_manager.filter(user=user).count() == 0
+
+
+def test_a_corrected_measurement_leaves_the_list_and_stays_readable_by_id(user, api):
+    original = call(api, "post", "/api/v1/measurements", {"metric": "waist_cm", "value": 84}).json()
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/measurements",
+        {"metric": "waist_cm", "value": 82, "corrects_id": original["id"]},
+    )
+    assert corrected.status_code == 201, corrected.json()
+
+    rows = call(api, "get", "/api/v1/measurements").json()["items"]
+    assert [row["id"] for row in rows] == [corrected.json()["id"]]
+
+    old = call(api, "get", f"/api/v1/measurements/{original['id']}").json()
+    assert old["valid_until"] is not None
+    assert old["value"] == 84.0
+
+
+def test_a_panel_a_correction_replaced_is_not_edited_through_the_measurement_route(user, api):
+    panel = call(
+        api,
+        "post",
+        "/api/v1/measurements",
+        {"metric": "blood_pressure", "components": {"systolic": 120, "diastolic": 80}},
+    ).json()
+    M.Measurement._default_manager.filter(pk=panel["id"]).update(valid_until=timezone.now())
+
+    response = call(api, "patch", f"/api/v1/measurements/{panel['id']}", {"note": "Zombie"})
+
+    assert response.status_code == 422
+    assert M.Measurement._default_manager.get(pk=panel["id"]).note == ""
+
+
+def test_deleting_a_course_a_logged_dose_names_answers_in_use_not_has_corrections(
+    user, api, course
+):
+    prescription = course()
+    prescription.save()
+    today = timezone.localdate()
+    slot = datetime.combine(today, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+
+    response = call(api, "delete", f"/api/v1/medications/{prescription.pk}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "in_use"
+
+
+def test_a_whitespace_only_substance_is_refused(user, api):
+    response = call(api, "post", "/api/v1/medications", {"substance": "   "})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == ["substance"]
+    assert M.Medication._default_manager.filter(user=user).count() == 0
+
+
+def test_a_constraint_violation_does_not_name_the_constraint(user, api):
+    response = call(
+        api,
+        "post",
+        "/api/v1/medications",
+        {"substance": "Ramipril", "started": "2026-02-01", "stopped": "2026-01-01"},
+    )
+
+    assert response.status_code == 422
+    assert "Constraint" not in response.json()["error"]["message"]
+
+
+def test_the_regimen_page_lists_a_corrected_course_once(user, logged_in):
+    old = M.Medication._default_manager.create(
+        user=user, substance="Ramipril", started=timezone.localdate()
+    )
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        strength=10,
+        started=timezone.localdate(),
+        corrects=old,
+        valid_until=timezone.now(),
+    )
+
+    response = logged_in.get(reverse("records:regimen"))
+
+    assert len(response.context["rows"]) == 1

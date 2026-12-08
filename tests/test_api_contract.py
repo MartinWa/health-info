@@ -531,14 +531,28 @@ def declared_cap(property_schema):
     return None
 
 
+NOT_WRITABLE = {
+    "reported_by",
+    "metric",
+    "unit",
+    "source_ref",
+}
+
+
 def test_every_write_body_publishes_the_cap_its_model_enforces():
-    """A client must be able to reject an over-long field from the generated document."""
+    """A client must be able to reject an over-long field from the generated document.
+
+    Every capped column is the client's question, so this walks the model and demands the
+    cap in the body; a field no body accepts is named here instead of being skipped.
+    """
     components = SCHEMA["components"]["schemas"]
     missing = []
     for name, model in WRITE_BODIES.items():
         properties = components[name]["properties"]
         for field, cap in model_caps(model).items():
-            if field in properties and declared_cap(properties[field]) != cap:
+            if field in NOT_WRITABLE:
+                continue
+            if declared_cap(properties.get(field, {})) != cap:
                 missing.append(f"{name}.{field} (model cap {cap})")
     assert missing == []
 

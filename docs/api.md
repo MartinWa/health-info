@@ -114,8 +114,9 @@ the state route names the domains that accept a state, or the states it takes.
 The code for a status comes from one `STATUS_CODES` table, so the schema, the handlers and
 this page cannot disagree about the statuses. Three routes narrow it with a code of their own,
 because the client has to act differently: `unit_mismatch` and `locked` are `422`s from the
-measurement and memory routes, and `has_corrections` is the `409` any delete answers when a
-later row names the one it would remove. `500` is what an unexpected failure returns, with the traceback in the server log and
+measurement and memory routes, and a delete answers one of two `409`s: `has_corrections` when
+a correction replaces the row, `in_use` when a row of another collection still names it, such
+as a dose logged against a course. `500` is what an unexpected failure returns, with the traceback in the server log and
 not in the body. `503` is a database locked by another writer; the request may be retried.
 
 A text field over its cap is refused before the model's own checks run, so it answers the one

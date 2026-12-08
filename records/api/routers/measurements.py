@@ -28,6 +28,7 @@ from ..queries import (
     fetch,
     filtered,
     listing,
+    reject_corrected,
     remove,
     render,
     resolve_metric_or_422,
@@ -54,13 +55,15 @@ def list_measurements(
     offset: IntParam = OFFSET_QUERY,
 ):
     first, last = validate_window(start, end)
-    queryset = filtered(
-        request,
-        M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
-        "at",
-        first,
-        last,
-        "datetime",
+    queryset = M.current_rows(
+        filtered(
+            request,
+            M.Measurement._default_manager.filter(user=user_of(request), parent__isnull=True),
+            "at",
+            first,
+            last,
+            "datetime",
+        )
     ).prefetch_related("components")
     return listing(
         request, queryset, MeasurementOut, limit=limit, offset=offset, sort=sort, keys=SORT_KEYS
@@ -217,6 +220,7 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
                     )
             for field, value in data.items():
                 setattr(obj, field, value)
+            reject_corrected(obj)
             validate_fields(obj)
             obj.save()
             if "at" in data:

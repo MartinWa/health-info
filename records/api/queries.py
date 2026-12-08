@@ -46,11 +46,16 @@ def validate_fields(obj):
         raise invalid(exc) from exc
 
 
-def commit(obj):
+def reject_corrected(obj):
+    """A dated-out row is history: an edit of it would rewrite what the correction replaced."""
     if getattr(obj, "valid_until", None) is not None:
         raise Problem(
             422, "validation_error", "This row has already been corrected.", ["non_field_errors"]
         )
+
+
+def commit(obj):
+    reject_corrected(obj)
     reject_nulls(obj)
     try:
         obj.full_clean()
@@ -75,10 +80,15 @@ def remove(obj, request, kind, path="id"):
     pk = obj.pk
     try:
         obj.delete()
-    except ProtectedError:
-        raise Problem(
-            409, "has_corrections", "Another record refers to this one.", [path]
-        ) from None
+    except ProtectedError as exc:
+        corrected = any(
+            type(other) is type(obj) and other.corrects_id == pk for other in exc.protected_objects
+        )
+        if corrected:
+            raise Problem(
+                409, "has_corrections", "A correction replaces this row.", [path]
+            ) from None
+        raise Problem(409, "in_use", "Another record refers to this one.", [path]) from None
     audit(request, "delete", kind, pk)
     return HttpResponse(status=204)
 

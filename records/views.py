@@ -1249,9 +1249,9 @@ def quick_dose(request):
 
 @login_required
 def regimen(request):
-    courses = M.Medication._default_manager.filter(user=request.user).order_by(
-        "stopped", "-started"
-    )
+    courses = M.Medication._default_manager.filter(
+        user=request.user, valid_until__isnull=True
+    ).order_by("stopped", "-started")
     rows = [
         {
             "course": course,
