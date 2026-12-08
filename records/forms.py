@@ -134,6 +134,11 @@ class OwnerForm(SafeErrors, forms.ModelForm):
         if "onset_at" in self.fields and not self.is_bound and not self.instance.pk:
             self.initial["onset_at"] = timezone.localtime().replace(second=0, microsecond=0)
 
+    def clean_verification_status(self):
+        # Optional on the form, so Django skips the model's blank check; fall back to the
+        # row's own value rather than storing an empty string outside the vocabulary.
+        return self.cleaned_data["verification_status"] or self.instance.verification_status
+
     def save(self, commit=True):
         instance = super().save(commit=False)
         instance.user = self.user
@@ -487,6 +492,7 @@ class MedicationForm(OwnerForm):
             old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)
             old.stopped = change_date - timedelta(days=1)
             old.save()
+            self.split_from = old.pk
             new.pk = None
             new._state.adding = True
             new.corrects = None

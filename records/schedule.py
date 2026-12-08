@@ -163,7 +163,11 @@ def adherence_by_day(user, start, end, medication=None):
     first, _ = local_day_bounds(start, zone)
     _, after_last = local_day_bounds(end, zone)
     events = Dose._default_manager.filter(
-        user=user, at__gte=first, at__lt=after_last, valid_until__isnull=True
+        user=user,
+        at__gte=first,
+        at__lt=after_last,
+        valid_until__isnull=True,
+        medication__verification_status__in=R.TAKEN_AS_TRUE,
     )
     if medication is not None:
         events = events.filter(medication=medication)

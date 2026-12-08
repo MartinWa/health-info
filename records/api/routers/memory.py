@@ -85,9 +85,9 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
             corrects=old,
             kind="correction",
         )
+        data.pop("kind")
         for field, value in data.items():
             setattr(entry, field, value)
-        entry.kind = "correction"
         if data.get("due_at") is not None:
             raise invalid_field("due_at", "A correction carries no due date of its own.")
         prepare(entry)

@@ -268,7 +268,15 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
             )
             return see_other(self.get_success_url())
         self.object = form.save()
-        audit(self.request.user, "update", self.object._meta.label, self.object.pk)
+        split_from = getattr(form, "split_from", None)
+        if split_from is not None:
+            audit(self.request.user, "update", self.object._meta.label, split_from)
+        audit(
+            self.request.user,
+            "create" if split_from is not None else "update",
+            self.object._meta.label,
+            self.object.pk,
+        )
         notify_warnings(self.request, form)
         messages.success(self.request, gettext("Saved."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
@@ -288,6 +296,7 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
         return reverse(self.success_url_name)
 
     def form_valid(self, form):
+        pk = self.object.pk
         try:
             self.object.delete()
         except ProtectedError as exc:
@@ -309,7 +318,7 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
                 gettext("Undoing this correction would clash with a later record."),
             )
             return HttpResponseRedirect(self.get_success_url())
-        audit(self.request.user, "delete", self.object._meta.label, self.object.pk)
+        audit(self.request.user, "delete", self.object._meta.label, pk)
         messages.success(self.request, gettext("Deleted."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
 
@@ -1299,7 +1308,9 @@ def quick_dose(request):
 @login_required
 def regimen(request):
     courses = M.Medication._default_manager.filter(
-        user=request.user, valid_until__isnull=True
+        user=request.user,
+        valid_until__isnull=True,
+        verification_status__in=R.TAKEN_AS_TRUE,
     ).order_by("stopped", "-started")
     rows = [
         {
@@ -1367,6 +1378,14 @@ def _memory_entry(request, pk):
     return get_object_or_404(M.MemoryEntry._default_manager.filter(user=request.user), pk=pk)
 
 
+def _refuse_replaced(request, entry, message):
+    """Re-read inside the write's transaction: a correction can land after the page's read."""
+    if not M.MemoryEntry._default_manager.filter(pk=entry.pk, valid_until__isnull=False).exists():
+        return None
+    messages.error(request, message)
+    return see_other(reverse("records:memory_detail", args=[entry.pk]))
+
+
 @login_required
 def memory_detail(request, pk):
     entry = _memory_entry(request, pk)
@@ -1423,8 +1442,14 @@ def memory_edit(request, pk):
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     form = F.MemoryEditForm(request.POST or None, user=request.user, instance=entry)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        audit(request.user, "update", "records.MemoryEntry", entry.pk)
+        with transaction.atomic():
+            refusal = _refuse_replaced(
+                request, entry, gettext("A correction replaced this claim; edit its replacement.")
+            )
+            if refusal is not None:
+                return refusal
+            form.save()
+            audit(request.user, "update", "records.MemoryEntry", entry.pk)
         messages.success(request, gettext("Saved."))
         return see_other(reverse("records:memory_detail", args=[entry.pk]))
     return render(
@@ -1506,14 +1531,17 @@ def _toggle(request, pk, field, label):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     entry = _memory_entry(request, pk)
-    if entry.valid_until:
-        messages.error(
-            request, gettext("A correction replaced this claim; change its replacement.")
+    with transaction.atomic():
+        refusal = _refuse_replaced(
+            request, entry, gettext("A correction replaced this claim; change its replacement.")
         )
-        return see_other(reverse("records:memory_detail", args=[entry.pk]))
-    setattr(entry, field, not getattr(entry, field))
-    entry.save(update_fields=[field, "updated_at"])
-    audit(request.user, "update", "records.MemoryEntry", entry.pk, {field: getattr(entry, field)})
+        if refusal is not None:
+            return refusal
+        setattr(entry, field, not getattr(entry, field))
+        entry.save(update_fields=[field, "updated_at"])
+        audit(
+            request.user, "update", "records.MemoryEntry", entry.pk, {field: getattr(entry, field)}
+        )
     messages.success(
         request,
         gettext("%(label)s off." if not getattr(entry, field) else "%(label)s on.")
@@ -1531,14 +1559,15 @@ def memory_done(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     entry = _memory_entry(request, pk)
-    if entry.valid_until:
-        messages.error(
-            request, gettext("A correction replaced this claim; change its replacement.")
+    with transaction.atomic():
+        refusal = _refuse_replaced(
+            request, entry, gettext("A correction replaced this claim; change its replacement.")
         )
-        return see_other(reverse("records:memory_detail", args=[entry.pk]))
-    entry.status = "done"
-    entry.save(update_fields=["status", "updated_at"])
-    audit(request.user, "update", "records.MemoryEntry", entry.pk, {"status": "done"})
+        if refusal is not None:
+            return refusal
+        entry.status = "done"
+        entry.save(update_fields=["status", "updated_at"])
+        audit(request.user, "update", "records.MemoryEntry", entry.pk, {"status": "done"})
     messages.success(request, gettext("Follow-up closed."))
     return see_other(reverse("records:memory_detail", args=[entry.pk]))
 
@@ -1572,15 +1601,16 @@ def memory_review(request):
             raise Http404
         if not request.POST.get("id", "").isdigit():
             raise Http404
-        obj = get_object_or_404(
-            model._default_manager.filter(
-                user=user, verification_status="unconfirmed", valid_until__isnull=True
-            ),
-            pk=int(request.POST["id"]),
-        )
-        obj.verification_status = "confirmed" if action == "confirm" else "refuted"
-        obj.save(update_fields=["verification_status", "updated_at"])
-        audit(user, f"review_{action}", model._meta.label, obj.pk)
+        with transaction.atomic():
+            obj = get_object_or_404(
+                model._default_manager.filter(
+                    user=user, verification_status="unconfirmed", valid_until__isnull=True
+                ),
+                pk=int(request.POST["id"]),
+            )
+            obj.verification_status = "confirmed" if action == "confirm" else "refuted"
+            obj.save(update_fields=["verification_status", "updated_at"])
+            audit(user, f"review_{action}", model._meta.label, obj.pk)
         messages.success(request, "Confirmed." if action == "confirm" else "Dismissed.")
         return see_other(reverse("records:memory_review"))
     rows = [
@@ -1601,9 +1631,9 @@ def memory_review(request):
         (
             (obj.created_at, str(obj), model._meta.verbose_name, url_name, obj.pk)
             for model, url_name, extra in SPOT_MODELS
-            for obj in model._default_manager.filter(user=user, source="client", **extra).order_by(
-                "-created_at"
-            )[:5]
+            for obj in M.current_rows(
+                model._default_manager.filter(user=user, source="client", **extra)
+            ).order_by("-created_at")[:5]
         ),
         reverse=True,
     )[:20]

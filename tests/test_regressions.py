@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from records import forms as F
 from records import models as M
+from records import registries as R
 from records import schedule as S
 from records import views as V
 
@@ -351,3 +352,56 @@ def test_the_ui_form_keeps_the_indentation_of_a_note_body(user):
 
     assert form.is_valid(), form.errors
     assert form.save().body == text
+
+
+def test_a_blank_verification_answer_keeps_the_rows_own(user, logged_in, course):
+    body = medication_post(verification_status="", substance="Ibuprofen")
+    response = logged_in.post(reverse("records:medications_new"), body)
+
+    assert response.status_code == 303
+    saved = M.Medication._default_manager.get(user=user)
+    assert saved.verification_status in R.VERIFICATION_STATUS
+
+
+def test_a_blank_verification_answer_still_meets_the_overlap_guard(user, logged_in, course):
+    first = logged_in.post(
+        reverse("records:medications_new"),
+        medication_post(verification_status="", substance="Ibuprofen", started="2026-11-01"),
+    )
+    assert first.status_code == 303
+
+    second = logged_in.post(
+        reverse("records:medications_new"),
+        medication_post(verification_status="", substance="Ibuprofen", started="2026-11-02"),
+    )
+
+    assert second.status_code == 200
+    assert M.Medication._default_manager.filter(user=user).count() == 1
+
+
+def test_the_delete_audit_names_the_row_it_removed(user, logged_in, make_row):
+    row = make_row("allergies")
+
+    logged_in.post(reverse("records:allergies_delete", args=[row.pk]))
+
+    entry = M.AuditEntry._default_manager.get(user=user, action="delete")
+    assert entry.object_id == str(row.pk)
+    assert entry.object_kind == "records.Allergy"
+
+
+def test_splitting_a_course_is_audited_as_the_create_it_is(user, logged_in, course):
+    medication = course(started=date(2026, 11, 1))
+    medication.save()
+
+    logged_in.post(
+        reverse("records:medications_edit", args=[medication.pk]),
+        medication_post(times="20:00", change_date="2026-11-04"),
+    )
+
+    actions = {
+        (entry.action, entry.object_id) for entry in M.AuditEntry._default_manager.filter(user=user)
+    }
+    split = M.Medication._default_manager.get(user=user, started=date(2026, 11, 4))
+    assert ("create", str(split.pk)) in actions
+    assert ("update", str(medication.pk)) in actions
+    assert ("update", str(split.pk)) not in actions

@@ -838,7 +838,7 @@ class AppointmentPatch(Strict):
 
 
 class MemoryIn(Strict):
-    kind: str
+    kind: str = ""
     subject: str = Field(max_length=64)
     statement: str = Field(max_length=280)
     observed_at: AwareDatetime

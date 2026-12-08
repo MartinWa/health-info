@@ -104,7 +104,7 @@ the state route names the domains that accept a state, or the states it takes.
 | 403 | `permission_denied` |
 | 404 | `not_found` |
 | 405 | `method_not_allowed`; the `Allow` header still says which verbs exist |
-| 409 | `conflict`; a delete answers `has_corrections` or `in_use` |
+| 409 | `conflict`; a delete answers `has_corrections`, `in_use` or `undo_conflict` |
 | 413 | `payload_too_large` |
 | 415 | `unsupported_media_type` |
 | 422 | `validation_error` |
@@ -171,7 +171,11 @@ stored and the old one keeps its values and gains a `valid_until`: it leaves eve
 and every total, and `GET /{id}` still answers for it, so the history stays readable without
 being counted. A refuted row is read as not true: a course whose `verification_status` is
 `refuted` stops filling dose slots and leaves the regimen counts, while `suspected` and
-`unconfirmed` still schedule until the owner settles them. The as-needed picker on the
+`unconfirmed` still schedule until the owner settles them. The same holds outside courses: a
+refuted allergy, condition, injury or vaccination leaves its domain's count, and a domain whose
+only rows are refuted stops answering `present`, so it is `unknown` until the owner answers it.
+`summary.constraints` still lists the row with its `verification_status`, because a reader who
+would act on a refuted allergy had better be able to see that the owner dismissed it. The as-needed picker on the
 log-a-dose page reads the same rule, `POST /doses` naming a refuted course is a `422`, and a
 refuted course does not block a new course of the same substance. A `PATCH` on a dated-out
 row is a `422`, the same as a second correction of it:
@@ -190,9 +194,9 @@ carries no kind of its own and no due date: it is `correction`, whatever the bod
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
 current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
 `practitioners` carry neither key, because nothing replaces them. `valid_until` is what
-"current" means: a corrected row is counted in no total, no goal list, no adherence figure, no
-trend and no `/health` count, which is why correcting a goal cannot fire the opposite-direction
-warning against the row it replaced. Two refusals are deliberate: a `blood_pressure` panel is
+"current" means: a corrected row is counted in no total, no goal list, no trend and no `/health`
+count, and no adherence figure unless that course's own id is the one asked for, which is why
+correcting a goal cannot fire the opposite-direction warning against the row it replaced. Two refusals are deliberate: a `blood_pressure` panel is
 not corrected through `measurements`, because its components are rows of their own, and deleting
 a row that a correction names is the `409` above. A correction carries no audit kind of its own
 — it is a create, and the pairing is visible in the two rows.

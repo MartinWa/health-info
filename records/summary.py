@@ -7,7 +7,6 @@ from django.utils import formats, timezone
 from django.utils.translation import gettext
 
 from records import models as M
-from records import registries as R
 from records import schedule as S
 from records.templatetags.formatting import num as number
 
@@ -32,7 +31,7 @@ DOMAIN_LABELS = {
 
 
 def _count(model, user, **filters):
-    return model._default_manager.filter(user=user, **filters).count()
+    return M.live_rows(model._default_manager.filter(user=user, **filters)).count()
 
 
 # --- Overview cards --------------------------------------------------------------------
@@ -168,13 +167,7 @@ def domain_lines(user):
         .order_by("-at")
         .first()
     )
-    active_courses = _count(
-        M.Medication,
-        user,
-        stopped__isnull=True,
-        valid_until__isnull=True,
-        verification_status__in=R.TAKEN_AS_TRUE,
-    )
+    active_courses = _count(M.Medication, user, stopped__isnull=True)
     last_symptom = M.Symptom._default_manager.filter(user=user).order_by("-onset_at").first()
     last_checkin = M.Checkin._default_manager.filter(user=user).order_by("-at").first()
 
@@ -216,19 +209,19 @@ def domain_lines(user):
         ),
         (
             "conditions",
-            f"{_count(M.Condition, user, status='active', valid_until__isnull=True)} active",
+            f"{_count(M.Condition, user, status='active')} active",
             "records:conditions_list",
             "View",
         ),
         (
             "injuries",
-            f"{_count(M.Injury, user, status='active', valid_until__isnull=True)} active",
+            f"{_count(M.Injury, user, status='active')} active",
             "records:injuries_list",
             "View",
         ),
         (
             "allergies",
-            f"{_count(M.Allergy, user, valid_until__isnull=True)} recorded",
+            f"{_count(M.Allergy, user)} recorded",
             "records:allergies_list",
             "View",
         ),
@@ -264,7 +257,7 @@ def domain_lines(user):
         ),
         (
             "vaccinations",
-            f"{_count(M.Vaccination, user, valid_until__isnull=True)} recorded",
+            f"{_count(M.Vaccination, user)} recorded",
             "records:vaccinations_list",
             "View",
         ),

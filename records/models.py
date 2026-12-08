@@ -779,6 +779,14 @@ def current_rows(queryset):
     return queryset
 
 
+def live_rows(queryset):
+    """What the owner still asserts: neither replaced by a correction nor refuted in review."""
+    queryset = current_rows(queryset)
+    if any(field.name == "verification_status" for field in queryset.model._meta.fields):
+        return queryset.filter(verification_status__in=R.TAKEN_AS_TRUE)
+    return queryset
+
+
 def restore_replaced(replaced):
     """Deleting a correction undoes it: the row it replaced is current again."""
     if replaced is None or replaced.valid_until is None:
@@ -853,12 +861,12 @@ def domain_state(user, domain):
     if explicit is not None and explicit.state == "none":
         answered = (
             model is not None
-            and current_rows(model._default_manager.filter(user=user))
+            and live_rows(model._default_manager.filter(user=user))
             .filter(created_at__gt=explicit.updated_at)
             .exists()
         )
         if not answered:
             return "none"
-    if model is not None and current_rows(model._default_manager.filter(user=user)).exists():
+    if model is not None and live_rows(model._default_manager.filter(user=user)).exists():
         return "present"
     return "unknown"

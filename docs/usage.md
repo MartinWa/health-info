@@ -44,10 +44,11 @@ to [reviewing client writes](#reviewing-client-writes).
 
 Each domain line carries a small control with two answers: `unknown` (nobody has said) and
 `none` (it was checked, there is nothing). `present` is derived, never stored: a domain holding
-a row is recorded. The two answers are the owner's own, and they outlive rows older than the
-answer, so "no current injuries" survives a 2023 injury that stays readable; a row saved
-afterwards takes the domain back to `present`. While rows exist, the "not asked yet" answer is
-not offered, because the rows already answer it.
+a current row the owner has not dismissed is recorded. The two answers are the owner's own, and
+they outlive rows older than the answer, so "no current injuries" survives a 2023 injury that
+stays readable; a row saved afterwards takes the domain back to `present`. While the domain
+answers itself the "not asked yet" answer is not offered, because the rows already answer it;
+after you answer `none` it is, so that you can take the answer back.
 
 ## Logging something
 

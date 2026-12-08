@@ -1,14 +1,17 @@
 """Provenance: a client transcription lands unconfirmed, and only the owner confirms it."""
 
 import json
-from datetime import date
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
 from records import schedule as S
+from records import summary as SUM
 
 
 def call(client, method, url, payload=None):
@@ -211,3 +214,73 @@ def test_a_refuted_course_takes_no_dose_from_a_token_or_the_quick_page(user, api
     assert posted.json()["error"]["details"] == ["medication_id"]
     assert tapped.status_code == 404
     assert M.Dose._default_manager.filter(user=user).count() == 0
+
+
+def test_a_refuted_course_keeps_its_logged_doses_out_of_adherence(user, api, course):
+    prescription = course(substance="Ramipril")
+    prescription.save()
+    day = prescription.started
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    logged = call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+    assert logged.status_code == 201, logged.json()
+
+    M.Medication._default_manager.filter(pk=prescription.pk).update(verification_status="refuted")
+
+    counts = call(api, "get", f"/api/v1/adherence?start={day}&end={day}").json()
+    assert (counts["expected"], counts["taken"], counts["skipped"]) == (0, 0, 0)
+    assert [(row["expected"], row["taken"]) for row in counts["days"]] == [(0, 0)]
+
+
+@pytest.mark.parametrize(
+    ("slug", "body"),
+    [
+        ("allergies", {"substance": "Penicillin"}),
+        ("conditions", {"name": "Asthma"}),
+        ("injuries", {"area": "knee"}),
+        ("vaccinations", {"vaccine": "Influenza"}),
+    ],
+)
+def test_a_refuted_row_leaves_its_domain_count_and_state(slug, body, user, api, logged_in):
+    created = call(api, "post", f"/api/v1/{slug}", body).json()
+    review = logged_in.post(
+        reverse("records:memory_review"), {"kind": slug, "action": "dismiss", "id": created["id"]}
+    )
+    assert review.status_code == 303
+
+    line = next(row for row in SUM.domain_lines(user) if row["domain"] == slug)
+    assert line["state"] == "unknown"
+    assert line["summary"].startswith("0 ")
+
+
+def test_a_refuted_allergy_is_still_listed_with_its_flag(user, api, logged_in):
+    created = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    logged_in.post(
+        reverse("records:memory_review"),
+        {"kind": "allergies", "action": "dismiss", "id": created["id"]},
+    )
+
+    block = api.get("/api/v1/summary").json()["summary"]["constraints"]["allergies"]
+
+    assert block["state"] == "unknown"
+    assert [item["verification_status"] for item in block["items"]] == ["refuted"]
+
+
+def test_a_suspected_or_unconfirmed_course_still_schedules(user, course):
+    for status in ("suspected", "unconfirmed"):
+        course(substance=f"Course {status}", verification_status=status).save()
+    day = date(2026, 11, 2)
+
+    assert len(S.planned_slots(user, day, day)) == 2
+
+
+def test_a_refuted_course_leaves_the_regimen_page(user, logged_in, course):
+    course(substance="Candesartan", verification_status="refuted").save()
+
+    page = logged_in.get(reverse("records:regimen")).content.decode()
+
+    assert "Candesartan" not in page

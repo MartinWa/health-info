@@ -2,12 +2,15 @@
 
 import hashlib
 from datetime import date, datetime
+from unittest import mock
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from records import forms as F
 from records import models as M
+from records import views as V
 
 OBSERVED = "2026-11-20T09:00"
 
@@ -444,3 +447,73 @@ def test_dashboard_lists_due_follow_ups(user, logged_in):
 )
 def test_screens_render(name, logged_in):
     assert logged_in.get(reverse(name)).status_code == 200
+
+
+def test_the_review_page_ignores_a_client_claim_a_correction_replaced(user, api, logged_in):
+    import json
+
+    claim = api.post(
+        "/api/v1/memory",
+        data=json.dumps(
+            {
+                "kind": "fact",
+                "subject": "training",
+                "statement": "Trains four mornings a week.",
+                "observed_at": "2026-11-20T09:00:00Z",
+            }
+        ),
+        content_type="application/json",
+    ).json()
+    api.post(
+        "/api/v1/memory",
+        data=json.dumps(
+            {
+                "kind": "fact",
+                "subject": "training",
+                "statement": "Trains three mornings a week.",
+                "observed_at": "2026-11-21T09:00:00Z",
+                "corrects_id": claim["id"],
+            }
+        ),
+        content_type="application/json",
+    )
+
+    page = logged_in.get(reverse("records:memory_review")).content.decode()
+
+    assert reverse("records:memory_detail", args=[claim["id"]]) not in page
+
+
+def test_a_correction_landing_mid_edit_does_not_write_the_old_claim_back(user, logged_in):
+    claim = entry(user)
+    original = F.MemoryEditForm.is_valid
+
+    def land_a_correction(form):
+        allowed = original(form)
+        M.MemoryEntry._default_manager.filter(pk=claim.pk).update(valid_until=timezone.now())
+        return allowed
+
+    with mock.patch.object(F.MemoryEditForm, "is_valid", land_a_correction):
+        response = logged_in.post(
+            reverse("records:memory_edit", args=[claim.pk]),
+            {"subject": "training", "statement": "Trains in the mornings.", "tags": "routine"},
+        )
+
+    claim.refresh_from_db()
+    assert response.status_code == 303
+    assert claim.statement == "Trains four mornings a week."
+
+
+def test_a_correction_landing_mid_a_pin_does_not_change_the_old_claim(user, logged_in):
+    claim = entry(user)
+
+    with mock.patch.object(
+        V,
+        "_memory_entry",
+        lambda request, pk: claim,
+    ):
+        M.MemoryEntry._default_manager.filter(pk=claim.pk).update(valid_until=timezone.now())
+        response = logged_in.post(reverse("records:memory_pin", args=[claim.pk]))
+
+    claim.refresh_from_db()
+    assert response.status_code == 303
+    assert claim.pinned is False

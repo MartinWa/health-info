@@ -734,6 +734,9 @@ msgstr "Enheter"
 msgid "Value"
 msgstr "Värde"
 
+msgid "Verified"
+msgstr "Verifierad"
+
 msgid "Version"
 msgstr "Version"
 

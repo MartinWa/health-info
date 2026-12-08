@@ -1061,3 +1061,65 @@ def test_the_ui_in_use_delete_message_is_translated(user, logged_in):
 
     texts = [str(message) for message in get_messages(response.wsgi_request)]
     assert texts == ["Posten refereras av andra rader; ta bort dem först."]
+
+
+def test_a_memory_correction_needs_no_kind_of_its_own(user, api):
+    original = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "kind": "fact",
+            "subject": "training",
+            "statement": "Trains four mornings a week.",
+            "observed_at": "2026-11-20T09:00:00Z",
+        },
+    ).json()
+
+    corrected = call(
+        api,
+        "post",
+        "/api/v1/memory",
+        {
+            "subject": "training",
+            "statement": "Trains three mornings a week.",
+            "observed_at": "2026-11-21T09:00:00Z",
+            "corrects_id": original["id"],
+        },
+    )
+
+    assert corrected.status_code == 201, corrected.json()
+    assert corrected.json()["kind"] == "correction"
+
+
+def test_deleting_a_course_blocked_by_a_dose_names_the_dose_not_a_correction(user, api, course):
+    prescription = course()
+    prescription.save()
+    day = prescription.started
+    slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
+    call(
+        api,
+        "post",
+        "/api/v1/doses",
+        {"medication_id": prescription.pk, "at": slot, "scheduled_for": slot, "dose": 1},
+    )
+
+    response = call(api, "delete", f"/api/v1/medications/{prescription.pk}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "in_use"
+
+
+def test_deleting_a_row_a_correction_names_is_a_has_corrections(user, api):
+    original = call(api, "post", "/api/v1/allergies", {"substance": "Penicillin"}).json()
+    call(
+        api,
+        "post",
+        "/api/v1/allergies",
+        {"substance": "Penicillin", "corrects_id": original["id"]},
+    )
+
+    response = call(api, "delete", f"/api/v1/allergies/{original['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "has_corrections"
