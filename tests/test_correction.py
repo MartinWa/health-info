@@ -1237,3 +1237,53 @@ def test_a_failed_audit_on_a_plain_ui_delete_is_not_a_correction_clash(
         logged_in.post(reverse("records:medications_delete", args=[target.pk]))
 
     assert M.Medication._default_manager.filter(pk=target.pk).exists()
+
+
+def test_a_failed_audit_on_an_undo_is_not_reported_as_a_clash(user, api, monkeypatch):
+    original = goal(api, target=80).json()
+    replacement = goal(api, target=82, corrects_id=original["id"]).json()
+    write = Q.audit
+
+    def explode(request, action, kind, object_id="", detail=None):
+        if action == "update":
+            raise IntegrityError("audit unavailable")
+        return write(request, action, kind, object_id, detail)
+
+    monkeypatch.setattr(Q, "audit", explode)
+
+    response = call(api, "delete", f"/api/v1/goals/{replacement['id']}")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert M.Goal._default_manager.filter(pk=replacement["id"]).exists()
+    assert M.Goal._default_manager.get(pk=original["id"]).valid_until is not None
+
+
+def test_a_failed_audit_on_a_ui_undo_is_not_reported_as_a_clash(
+    user, logged_in, course, monkeypatch
+):
+    original = course(substance="Ramipril")
+    original.save()
+    correction = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril 10",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+        corrects=original,
+    )
+    original.valid_until = timezone.now()
+    original.save(update_fields=["valid_until"])
+    write = V.audit
+
+    def explode(user_, action, kind, object_id="", detail=None):
+        if action == "update":
+            raise IntegrityError("audit unavailable")
+        return write(user_, action, kind, object_id, detail)
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(IntegrityError):
+        logged_in.post(reverse("records:medications_delete", args=[correction.pk]))
+
+    assert M.Medication._default_manager.filter(pk=correction.pk).exists()
+    assert M.Medication._default_manager.get(pk=original.pk).valid_until is not None

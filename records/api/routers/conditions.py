@@ -67,7 +67,7 @@ def update_condition(request, id: int, payload: ConditionPatch, query: NoQuery =
         setattr(obj, field, value)
     mark_unconfirmed(obj)
     commit(obj)
-    audit(request, "update", "records.Condition", obj.pk)
+    audit(request, "update", "records.Condition", obj.pk, detail={"client": True})
     return render(ConditionOut, obj)
 
 

@@ -88,8 +88,9 @@ def commit(obj):
     reject_corrected(obj)
     prepare(obj)
     try:
-        obj.full_clean()
-        obj.save()
+        with transaction.atomic():
+            obj.full_clean()
+            obj.save()
     except DjangoValidationError as exc:
         raise invalid(exc) from exc
     return obj
@@ -109,9 +110,14 @@ def remove(obj, request, kind, path="id"):
     """Delete one owner row; a row that another names answers 409 rather than a 500."""
     pk = obj.pk
     restored = getattr(obj, "corrects_id", None)
+    undo_conflict = False
     try:
         with transaction.atomic():
-            obj.delete()
+            try:
+                obj.delete()
+            except IntegrityError, DjangoValidationError:
+                undo_conflict = restored is not None
+                raise
             audit(request, "delete", kind, pk)
             if restored is not None:
                 audit(request, "update", kind, restored, detail={"undone": True})
@@ -122,7 +128,7 @@ def remove(obj, request, kind, path="id"):
         code = "has_corrections" if corrected else "in_use"
         raise Problem(409, code, DELETE_CONFLICTS[code], [path]) from None
     except IntegrityError, DjangoValidationError:
-        if restored is None:
+        if not undo_conflict:
             raise
         raise Problem(409, "undo_conflict", DELETE_CONFLICTS["undo_conflict"], [path]) from None
     return HttpResponse(status=204)

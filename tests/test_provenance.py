@@ -449,6 +449,9 @@ def test_a_dismissed_row_a_client_edited_says_so(user, api, logged_in):
     page = logged_in.get(reverse("records:memory_review")).content.decode()
     assert "Edited after you dismissed it" in page
 
+    dashboard = logged_in.get(reverse("records:dashboard")).content.decode()
+    assert "Edited after you dismissed it" in dashboard
+
 
 def test_a_dismissed_row_nobody_edited_stays_out_of_the_review(user, api, logged_in):
     created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
@@ -483,3 +486,35 @@ def test_a_correction_of_a_dismissed_row_is_refused(user, api, logged_in):
     assert refused.json()["error"]["code"] == "validation_error"
     row = M.Allergy._default_manager.get(pk=created["id"])
     assert (row.verification_status, row.valid_until) == ("refuted", None)
+
+
+def test_the_owners_own_edit_does_not_put_a_dismissed_row_back_in_the_review(
+    user, api, logged_in, course
+):
+    prescription = course(substance="Ramipril")
+    prescription.save()
+    M.Medication._default_manager.filter(pk=prescription.pk).update(
+        verification_status="unconfirmed"
+    )
+    dismiss(logged_in, "medications", prescription.pk)
+    assert review_rows(logged_in) == []
+
+    edited = logged_in.post(
+        reverse("records:medications_edit", args=[prescription.pk]),
+        {
+            "kind": "medication",
+            "substance": "Ramipril",
+            "strength": "",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": prescription.started.isoformat(),
+            "with_food": "",
+            "indication": "BP",
+            "verification_status": "refuted",
+        },
+    )
+
+    assert edited.status_code == 303
+    assert review_rows(logged_in) == []

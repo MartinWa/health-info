@@ -305,9 +305,14 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
         pk = self.object.pk
         kind = self.object._meta.label
         restored = getattr(self.object, "corrects_id", None)
+        undo_conflict = False
         try:
             with transaction.atomic():
-                self.object.delete()
+                try:
+                    self.object.delete()
+                except IntegrityError, ValidationError:
+                    undo_conflict = restored is not None
+                    raise
                 audit(self.request.user, "delete", kind, pk)
                 if restored is not None:
                     audit(self.request.user, "update", kind, restored, detail={"undone": True})
@@ -325,7 +330,7 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
             )
             return HttpResponseRedirect(self.get_success_url())
         except IntegrityError, ValidationError:
-            if restored is None:
+            if not undo_conflict:
                 raise
             messages.error(
                 self.request,
@@ -1012,11 +1017,9 @@ def dashboard(request):
     today = timezone.localdate()
     user = request.user
     review = [
-        (obj, slug)
+        (obj, slug, note)
         for slug, (model, _, _) in REVIEW_KINDS.items()
-        for obj in model._default_manager.filter(
-            user=user, verification_status="unconfirmed", valid_until__isnull=True
-        )
+        for obj, note in _needs_review(user, model)
     ]
     slots = S.planned_slots(user, today, today)
     lines = summary.domain_lines(user)
@@ -1033,8 +1036,12 @@ def dashboard(request):
         "profile_lines": [line for line in lines if line["domain"] in profile],
         "other_lines": [line for line in lines if line["domain"] not in profile],
         "review_rows": [
-            {"text": str(obj), "url": reverse(f"records:{kind}_detail", args=[obj.pk])}
-            for obj, kind in review
+            {
+                "text": str(obj),
+                "url": reverse(f"records:{kind}_detail", args=[obj.pk]),
+                "note": note,
+            }
+            for obj, kind, note in review
         ],
         "appointments": M.Appointment._default_manager.filter(
             user=user, at__gte=timezone.now(), status="planned"
@@ -1468,8 +1475,7 @@ def memory_edit(request, pk):
                 )
                 return see_other(reverse("records:memory_detail", args=[entry.pk]))
             for name in form.changed_data:
-                if name in form.cleaned_data:
-                    setattr(fresh, name, getattr(form.instance, name))
+                setattr(fresh, name, getattr(form.instance, name))
             fresh.save()
             audit(request.user, "update", "records.MemoryEntry", fresh.pk)
         messages.success(request, gettext("Saved."))
@@ -1623,15 +1629,20 @@ SPOT_MODELS = (
 )
 
 
+def _newest_audit(user, model, **filters):
+    """The newest audit of one kind per row, keyed by the id it names."""
+    rows = M.AuditEntry._default_manager.filter(
+        user=user, object_kind=model._meta.label, **filters
+    ).order_by("created_at")
+    return {
+        object_id: created for object_id, created in rows.values_list("object_id", "created_at")
+    }
+
+
 def _needs_review(user, model):
     """Unconfirmed client writes, and a dismissed row a client has edited since the dismissal."""
-    dismissed = dict(
-        M.AuditEntry._default_manager.filter(
-            user=user, action="review_dismiss", object_kind=model._meta.label
-        )
-        .order_by("created_at")
-        .values_list("object_id", "created_at")
-    )
+    dismissed = _newest_audit(user, model, action="review_dismiss")
+    edited = _newest_audit(user, model, action="update", detail__client=True)
     rows = model._default_manager.filter(
         user=user,
         valid_until__isnull=True,
@@ -1641,8 +1652,8 @@ def _needs_review(user, model):
         if obj.verification_status == "unconfirmed":
             yield obj, ""
             continue
-        dismissed_at = dismissed.get(str(obj.pk))
-        if dismissed_at is not None and obj.updated_at > dismissed_at:
+        touching = (dismissed.get(str(obj.pk)), edited.get(str(obj.pk)))
+        if None not in touching and touching[1] > touching[0]:
             yield obj, gettext("Edited after you dismissed it")
 
 

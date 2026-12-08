@@ -64,7 +64,7 @@ def update_injury(request, id: int, payload: InjuryPatch, query: NoQuery = NO_VA
         setattr(obj, field, value)
     mark_unconfirmed(obj)
     commit(obj)
-    audit(request, "update", "records.Injury", obj.pk)
+    audit(request, "update", "records.Injury", obj.pk, detail={"client": True})
     return render(InjuryOut, obj)
 
 

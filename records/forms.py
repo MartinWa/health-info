@@ -483,7 +483,7 @@ class MedicationForm(OwnerForm):
             else:
                 self.split_course = True
         if self.split_course:
-            stop = cleaned["change_date"] - timedelta(days=1)
+            stop = stopped
             new_started = cleaned["change_date"]
             # _post_clean validates the instance, which still carries the pre-split start.
             cleaned["started"] = new_started
@@ -513,6 +513,9 @@ class MedicationForm(OwnerForm):
     @transaction.atomic
     def save(self, commit=True):
         if not self.instance.pk:
+            new = super().save(commit=False)
+            if self._overlapping(new.substance, new.started, new.stopped, lock=True):
+                raise ValidationError(R.COURSE_OVERLAP)
             return super().save(commit=commit)
         new = super().save(commit=False)
         old = M.Medication.objects.select_for_update().get(pk=self.instance.pk)

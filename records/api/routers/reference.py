@@ -162,7 +162,7 @@ def update_allergy(request, id: int, payload: AllergyPatch, query: NoQuery = NO_
         setattr(obj, field, value)
     mark_unconfirmed(obj)
     commit(obj)
-    audit(request, "update", "records.Allergy", obj.pk)
+    audit(request, "update", "records.Allergy", obj.pk, detail={"client": True})
     return render(AllergyOut, obj)
 
 
@@ -195,7 +195,7 @@ def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery
         setattr(obj, field, value)
     mark_unconfirmed(obj)
     commit(obj)
-    audit(request, "update", "records.Medication", obj.pk)
+    audit(request, "update", "records.Medication", obj.pk, detail={"client": True})
     return render(MedicationOut, obj)
 
 
@@ -220,7 +220,7 @@ def update_vaccination(request, id: int, payload: VaccinationPatch, query: NoQue
         setattr(obj, field, value)
     mark_unconfirmed(obj)
     commit(obj)
-    audit(request, "update", "records.Vaccination", obj.pk)
+    audit(request, "update", "records.Vaccination", obj.pk, detail={"client": True})
     return render(VaccinationOut, obj)
 
 

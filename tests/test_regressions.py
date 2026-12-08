@@ -657,3 +657,22 @@ def test_a_dropped_repeat_keeps_its_error_code():
     form = Form({"field": ""})
 
     assert form.errors.as_data()["field"][0].code == "required"
+
+
+def test_a_course_that_lands_after_validation_refuses_the_create(user):
+    form = F.MedicationForm(
+        user=user,
+        data=medication_post(substance="Metformin", strength="500", started="2026-11-02"),
+    )
+    assert form.is_valid(), form.errors
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Metformin",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+
+    with pytest.raises(ValidationError):
+        form.save()
+
+    assert M.Medication._default_manager.filter(substance="Metformin").count() == 1
