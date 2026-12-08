@@ -523,7 +523,7 @@ class MedicationForm(OwnerForm):
                     gettext("A correction replaced this course; edit its replacement.")
                 )
             stopped = self.cleaned_data.get("stopped")
-            if self._overlapping(old.substance, change_date, stopped, lock=True):
+            if self._overlapping(new.substance, change_date, stopped, lock=True):
                 raise ValidationError(OVERLAP)
             old.stopped = change_date - timedelta(days=1)
             old.save()

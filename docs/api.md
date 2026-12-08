@@ -237,9 +237,10 @@ and `unknown` are the owner's own answers, written with `PUT /api/v1/state/{doma
 says the question was never put, and is also what a domain that was never answered answers
 while every row it holds is refuted; `none` says it was and the answer is "no current ones",
 and it outlives a refuted row of its own. A row older than the answer does not erase it — that
-is how "no current injuries" survives a 2023 injury that stays readable in `/injuries`. A row
-written *after* the answer takes the domain back to `present`, so a state can never hide data
-recorded later. `identity` and `environment` are singletons the UI edits in place, and no page
+is how "no current injuries" survives a 2023 injury that stays readable in `/injuries`. A live
+row written *after* the answer takes the domain back to `present`, so a state can never hide data
+recorded later; one written after it and then dismissed does not. `identity` and `environment`
+are singletons the UI edits in place, and no page
 offers the programme a control, so all three are refused with `invalid_state`. The answer is
 audited as `domain_state` with the domain and the state, and no value.
 

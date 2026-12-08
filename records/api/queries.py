@@ -3,7 +3,7 @@
 from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.http import HttpRequest, HttpResponse
 
@@ -110,7 +110,11 @@ def remove(obj, request, kind, path="id"):
     pk = obj.pk
     restored = getattr(obj, "corrects_id", None)
     try:
-        obj.delete()
+        with transaction.atomic():
+            obj.delete()
+            audit(request, "delete", kind, pk)
+            if restored is not None:
+                audit(request, "update", kind, restored, detail={"undone": True})
     except ProtectedError as exc:
         corrected = any(
             type(other) is type(obj) and other.corrects_id == pk for other in exc.protected_objects
@@ -119,9 +123,6 @@ def remove(obj, request, kind, path="id"):
         raise Problem(409, code, DELETE_CONFLICTS[code], [path]) from None
     except IntegrityError, DjangoValidationError:
         raise Problem(409, "undo_conflict", DELETE_CONFLICTS["undo_conflict"], [path]) from None
-    audit(request, "delete", kind, pk)
-    if restored is not None:
-        audit(request, "update", kind, restored, detail={"undone": True})
     return HttpResponse(status=204)
 
 

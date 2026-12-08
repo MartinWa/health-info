@@ -240,8 +240,8 @@ class RecordUpdate(LoginRequiredMixin, OwnedMixin, UpdateView):
         return context
 
     def get_success_url(self):
-        # A split nulls the form's row before it inserts the new one; a failed insert must still
-        # land on the page the request came from rather than on a None id.
+        # A split nils this row's id before it inserts the new one, so the redirect cannot
+        # depend on it alone.
         return reverse(self.success_url_name, args=[self.object.pk or self.kwargs["pk"]])
 
     def post(self, request, *args, **kwargs):

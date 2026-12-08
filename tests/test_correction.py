@@ -4,6 +4,7 @@ import json
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from django.conf import settings
 from django.contrib.messages import get_messages
 from django.urls import reverse
@@ -12,6 +13,8 @@ from django.utils import timezone
 from records import models as M
 from records import registries as R
 from records import schedule as S
+from records import views as V
+from records.api import queries as Q
 
 
 def call(client, method, url, payload=None):
@@ -1155,3 +1158,52 @@ def test_the_ui_undo_audits_the_row_it_restored(user, logged_in, course):
     assert M.AuditEntry._default_manager.filter(
         user=user, action="update", object_id=str(original.pk), detail__undone=True
     ).exists()
+
+
+def test_a_delete_rolls_back_when_its_audit_cannot_be_written(user, api, monkeypatch):
+    original = goal(api, target=80).json()
+    replacement = goal(api, target=82, corrects_id=original["id"]).json()
+    write = Q.audit
+
+    def explode(request, action, kind, object_id="", detail=None):
+        if action == "update":
+            raise RuntimeError("audit unavailable")
+        return write(request, action, kind, object_id, detail)
+
+    monkeypatch.setattr(Q, "audit", explode)
+
+    try:
+        response = call(api, "delete", f"/api/v1/goals/{replacement['id']}")
+    except RuntimeError:
+        pass
+    else:
+        assert response.status_code == 500
+
+    assert M.Goal._default_manager.filter(pk=replacement["id"]).exists()
+    assert M.Goal._default_manager.get(pk=original["id"]).valid_until is not None
+
+
+def test_a_ui_delete_rolls_back_when_its_audit_cannot_be_written(
+    user, logged_in, course, monkeypatch
+):
+    original = course(substance="Ramipril")
+    original.save()
+    correction = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril 10",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+        corrects=original,
+    )
+    original.valid_until = timezone.now()
+    original.save(update_fields=["valid_until"])
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(V, "audit", explode)
+
+    with pytest.raises(RuntimeError):
+        logged_in.post(reverse("records:medications_delete", args=[correction.pk]))
+
+    assert M.Medication._default_manager.filter(pk=correction.pk).exists()

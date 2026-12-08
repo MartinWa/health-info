@@ -555,3 +555,40 @@ def test_the_split_refusal_is_translated(user):
     assert str(caught.value.messages[0]) == (
         "En rättelse ersatte den här kuren; redigera ersättningen i stället."
     )
+
+
+def test_a_split_that_renames_the_course_checks_the_new_substance(user):
+    original = M.Medication._default_manager.create(
+        user=user,
+        substance="Ramipril",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 11, 2),
+    )
+    form = F.MedicationForm(
+        user=user,
+        instance=original,
+        data={
+            "kind": "medication",
+            "substance": "Amlodipine",
+            "strength": "10",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": "2026-11-02",
+            "change_date": "2026-11-10",
+            "with_food": "",
+        },
+    )
+    assert form.is_valid(), form.errors
+    M.Medication._default_manager.create(
+        user=user,
+        substance="Amlodipine",
+        schedule={"type": "daily", "times": ["08:00"]},
+        started=date(2026, 12, 1),
+    )
+
+    with pytest.raises(ValidationError):
+        form.save()
+
+    assert M.Medication._default_manager.filter(substance="Amlodipine").count() == 1
