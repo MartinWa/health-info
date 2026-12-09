@@ -105,8 +105,10 @@ def test_two_courses_of_one_substance_cannot_overlap(course, user):
 
 
 @pytest.fixture
-def saved_course(user):
-    def make(**overrides):
+def saved_course(user, known_since):
+    """A stored course whose lineage is as old as its start, unless a test says otherwise."""
+
+    def make(created=None, **overrides):
         values = {
             "user": user,
             "substance": "Candesartan",
@@ -114,7 +116,9 @@ def saved_course(user):
             "started": date(2026, 11, 2),
         }
         values.update(overrides)
-        return M.Medication._default_manager.create(**values)
+        return known_since(
+            M.Medication._default_manager.create(**values), created or values["started"]
+        )
 
     return make
 
@@ -270,3 +274,38 @@ def test_generated_schedules_match_naive_loop(seed, course):
     course(schedule=schedule, started=started, stopped=stopped)
     got = S.due_dates(schedule, started, start, end, stopped)
     assert got == naive_expected_days(schedule, started, start, end, stopped)
+
+
+def test_a_course_written_today_expects_nothing_before_today(user, saved_course):
+    """Recording a history does not assert the doses that came before the row existed."""
+    saved_course(created=timezone.localdate())
+
+    result = S.adherence(user, *WEEK)
+
+    assert (result["expected"], result["unlogged"], result["coverage"]) == (0, 0, None)
+
+
+def test_the_day_the_row_was_written_on_is_expected(user, saved_course):
+    saved_course(created=date(2026, 11, 4))
+
+    result = S.adherence(user, *WEEK)
+
+    assert result["expected"] == 5
+    assert [day["unlogged"] for day in result["days"]] == [0, 0, 1, 1, 1, 1, 1]
+    assert result["coverage"] == 0.0
+
+
+def test_a_correction_inherits_the_day_its_lineage_became_knowable(user, saved_course):
+    old = saved_course(created=date(2026, 11, 2))
+    replacement = M.Medication(
+        user=user,
+        substance="Candesartan",
+        schedule={"type": "daily", "times": ["20:00"]},
+        started=date(2026, 11, 2),
+    )
+    M.apply_correction(old, replacement)
+
+    result = S.adherence(user, *WEEK)
+
+    assert result["expected"] == 7
+    assert len(S.expected_doses_for_user(user, *WEEK)) == 7

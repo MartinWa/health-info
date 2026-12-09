@@ -10,6 +10,7 @@ from records import schedule as S
 from ..contract import envelope, invalid_field
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -69,7 +70,12 @@ def list_doses(
 
 @router.post("/doses", response={200: DoseItem, 201: DoseItem}, summary="Log a dose")
 @transaction.atomic
-def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
+def create_dose(
+    request,
+    payload: DoseIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     medication = fetch(M.Medication, request, data.pop("medication_id"), path="medication_id")
     if medication.valid_until is not None:
@@ -91,7 +97,7 @@ def create_dose(request, payload: DoseIn, query: NoQuery = NO_VALUE):
             # A retried tap is a no-op, not a second dose.
             return render(DoseOut, existing)
     obj = create_and_audit(M.Dose, request, data, medication=medication)
-    return created(request, render(DoseOut, obj))
+    return created(request, render(DoseOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/doses/{id}", response=DoseItem, summary="Dose detail")

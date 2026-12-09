@@ -19,6 +19,7 @@ from records.api.contract import invalid
 from records.middleware import ApiGuardMiddleware
 
 SCHEMA = A.api.get_openapi_schema()
+CLOCK_TIME = r"^(?:[01]\d|2[0-3]):[0-5]\d$"
 ERROR_REF = "#/components/schemas/ErrorOut"
 ERROR_STATUSES = (400, 403, 404, 405, 409, 413, 415, 422, 500, 503)
 OPERATIONS = [
@@ -59,6 +60,7 @@ def test_the_error_shape_is_a_published_component():
         "allowed",
         "required",
         "unknown",
+        "fields",
     }
     details = error_body["properties"]["details"]
     assert {option.get("type") for option in details["anyOf"]} == {"array", "null"}
@@ -421,8 +423,10 @@ def test_a_collection_carries_the_whole_page_block(api):
     }
 
 
-def test_a_derived_collection_pages_the_same_way(api, course):
-    course().save()
+def test_a_derived_collection_pages_the_same_way(api, course, known_since):
+    prescription = course()
+    prescription.save()
+    known_since(prescription)
     payload = body(api.get("/api/v1/expected-doses?start=2026-11-02&end=2026-11-08&limit=2"))
     assert payload["count"] == 7
     assert payload["has_more"] is True
@@ -450,9 +454,10 @@ def test_a_sort_key_that_is_not_a_column_is_refused(api):
     assert api.get("/api/v1/memory?sort=created_at").status_code == 200
 
 
-def test_adherence_answers_a_day_series_beside_the_window_totals(api, course):
+def test_adherence_answers_a_day_series_beside_the_window_totals(api, course, known_since):
     medication = course()
     medication.save()
+    known_since(medication)
     logged = api.post(
         "/api/v1/doses",
         data=json.dumps(
@@ -579,13 +584,19 @@ def declared_cap(property_schema):
     return None
 
 
-NOT_WRITABLE = {
-    (name, "reported_by") for name, model in WRITE_BODIES.items() if hasattr(model, "reported_by")
-} | {
-    ("MeasurementPatch", "metric"),
-    ("MeasurementPatch", "unit"),
-    ("MemoryPatch", "source_ref"),
-}
+NOT_WRITABLE = (
+    {(name, "reported_by") for name, model in WRITE_BODIES.items() if hasattr(model, "reported_by")}
+    | {
+        (name, "idempotency_key")
+        for name, model in WRITE_BODIES.items()
+        if hasattr(model, "idempotency_key")
+    }
+    | {
+        ("MeasurementPatch", "metric"),
+        ("MeasurementPatch", "unit"),
+        ("MemoryPatch", "source_ref"),
+    }
+)
 
 
 def test_every_write_body_publishes_the_cap_its_model_enforces():
@@ -647,3 +658,55 @@ def test_a_memory_create_says_kind_is_needed_only_without_a_correction():
     kind = SCHEMA["components"]["schemas"]["MemoryIn"]["properties"]["kind"]
 
     assert "corrects_id" in kind["description"]
+
+
+def test_the_write_body_publishes_every_schedule_shape():
+    document = SCHEMA["components"]["schemas"]
+    schedule = document["MedicationIn"]["properties"]["schedule"]
+    union = next(option for option in schedule["anyOf"] if "discriminator" in option)
+
+    assert set(union["discriminator"]["mapping"]) == set(R.SCHEDULE_TYPE)
+    assert {option.get("type") for option in schedule["anyOf"]} == {None, "null"}
+
+
+def test_the_published_bounds_are_the_ones_the_registry_enforces():
+    document = SCHEMA["components"]["schemas"]
+    interval = document["ScheduleInterval"]["properties"]["every_days"]
+    assert (interval["minimum"], interval["maximum"]) == R.INTERVAL_DAYS
+    weekly = document["ScheduleWeekly"]["properties"]["days_of_week"]
+    assert weekly["minItems"] == 1
+    assert (weekly["items"]["minimum"], weekly["items"]["maximum"]) == R.WEEKDAYS
+    cycle = document["ScheduleCycle"]["properties"]
+    assert (cycle["on_days"]["minimum"], cycle["on_days"]["maximum"]) == R.CYCLE_ON_DAYS
+    assert (cycle["off_days"]["minimum"], cycle["off_days"]["maximum"]) == R.CYCLE_OFF_DAYS
+    prn = document["SchedulePrn"]["properties"]["max_per_day"]
+    assert (prn["minimum"], prn["maximum"]) == R.PRN_PER_DAY
+    times = document["ScheduleDaily"]["properties"]["times"]["anyOf"][0]["items"]
+    assert times["pattern"] == CLOCK_TIME
+
+
+def test_every_write_body_that_names_a_metric_publishes_the_registry_codes():
+    document = SCHEMA["components"]["schemas"]
+    published = set(R.METRICS) | set(R.METRIC_ALIASES)
+    for name in ("MeasurementIn", "GoalIn", "GoalPatch"):
+        metric = document[name]["properties"]["metric"]
+        codes = metric.get("enum") or metric["anyOf"][0]["enum"]
+        assert codes[: len(R.METRICS)] == list(R.METRICS), name
+        assert set(codes) == published, name
+
+
+def test_the_vaccination_note_is_capped_where_the_model_caps_it():
+    document = SCHEMA["components"]["schemas"]
+    note = document["VaccinationIn"]["properties"]["note"]
+    assert note["maxLength"] == model_caps(M.Vaccination)["note"]
+
+
+def test_every_create_takes_the_idempotency_key():
+    posts = [(path, operation) for path, verb, operation in OPERATIONS if verb == "post"]
+
+    assert len(posts) >= 15
+    for path, operation in posts:
+        headers = [p for p in operation["parameters"] if p["in"] == "header"]
+        assert [p["name"] for p in headers] == ["Idempotency-Key"], path
+        assert 200 in operation["responses"], path
+        assert 201 in operation["responses"], path

@@ -474,6 +474,7 @@ def test_a_constraint_violation_does_not_name_the_constraint(user, api):
         "allowed": None,
         "required": None,
         "unknown": None,
+        "fields": None,
     }
 
 
@@ -613,9 +614,12 @@ def test_deleting_a_memory_correction_restores_the_claim_it_superseded(user, api
     assert [row["id"] for row in listed] == [original["id"]]
 
 
-def test_a_course_a_correction_dated_out_keeps_the_doses_it_was_logged(user, api, course):
+def test_a_course_a_correction_dated_out_keeps_the_doses_it_was_logged(
+    user, api, course, known_since
+):
     prescription = course()
     prescription.save()
+    known_since(prescription)
     day = prescription.started
     slot = datetime.combine(day, time(8, 0), tzinfo=ZoneInfo(settings.TIME_ZONE)).isoformat()
     logged = call(
@@ -1727,3 +1731,58 @@ def test_a_lock_that_lands_after_the_read_refuses_a_correction(user, api, monkey
     assert error["code"] == "locked"
     assert error["details"] == ["corrects_id"]
     assert not M.MemoryEntry._default_manager.filter(corrects_id=created["id"]).exists()
+
+
+def appointment(client, **body):
+    return call(client, "post", "/api/v1/appointments", body)
+
+
+def test_an_appointment_is_corrected_by_a_row_that_names_it(user, api):
+    first = appointment(api, at="2026-12-15T10:00:00Z").json()
+    M.Appointment._default_manager.filter(pk=first["id"]).update(status="attended")
+
+    second = appointment(api, at="2026-12-15T14:00:00Z", corrects_id=first["id"])
+
+    assert second.status_code == 201, second.json()
+    corrected = second.json()
+    assert corrected["corrects_id"] == first["id"]
+    assert corrected["status"] == "attended"
+    listed = call(api, "get", "/api/v1/appointments?start=2026-12-01&end=2026-12-31").json()
+    assert [item["id"] for item in listed["items"]] == [corrected["id"]]
+    superseded = call(api, "get", f"/api/v1/appointments/{first['id']}").json()
+    assert superseded["valid_until"] is not None
+
+
+def test_a_superseded_appointment_refuses_an_edit_and_leaves_the_dashboard(user, api):
+    first = appointment(api, at="2026-12-15T10:00:00Z").json()
+    second = appointment(api, at="2026-12-15T14:00:00Z", corrects_id=first["id"]).json()
+
+    refused = call(api, "patch", f"/api/v1/appointments/{first['id']}", {"reason": "checkup"})
+    assert refused.status_code == 422
+    assert refused.json()["error"]["message"] == "This row has already been corrected."
+    assert [row.pk for row in M.upcoming_appointments(user)] == [second["id"]]
+
+
+def test_the_owner_cannot_edit_a_superseded_appointment(user, api, logged_in):
+    first = appointment(api, at="2026-12-15T10:00:00Z").json()
+    appointment(api, at="2026-12-15T14:00:00Z", corrects_id=first["id"])
+
+    response = logged_in.post(
+        reverse("records:appointments_edit", args=[first["id"]]), {"reason": "checkup"}
+    )
+
+    assert response.status_code == 303
+    assert response.headers["Location"].endswith(f"/appointments/{first['id']}")
+    assert M.Appointment._default_manager.get(pk=first["id"]).reason == ""
+
+
+def test_a_correction_of_an_appointment_carries_its_day_or_its_time(user, api):
+    first = appointment(api, on="2026-12-15").json()
+
+    second = appointment(api, at="2026-12-16T09:00:00Z", corrects_id=first["id"])
+
+    assert second.status_code == 201, second.json()
+    assert (second.json()["on"], second.json()["at"].startswith("2026-12-16T09:00:00")) == (
+        None,
+        True,
+    )

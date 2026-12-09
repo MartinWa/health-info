@@ -15,6 +15,9 @@ from .contract import DELETE_CONFLICTS, Problem, envelope, from_status, invalid,
 from .core import api
 from .params import build_page, sorted_queryset, validate_pagination, validate_window
 
+IDEMPOTENCY_HEADER = "Idempotency-Key"
+IDEMPOTENCY_MAX = 64
+
 
 def user_of(request: HttpRequest):
     return request.auth.user
@@ -157,9 +160,35 @@ def audit(request, action, kind, object_id="", detail=None):
     )
 
 
+def idempotency_key(request) -> str:
+    """The client's attempt identifier, which a retried write repeats and a new one does not."""
+    return request.headers.get(IDEMPOTENCY_HEADER, "").strip()[:IDEMPOTENCY_MAX]
+
+
+def repeated(model, request):
+    """The row this owner already wrote under the request's key, marked as a replay."""
+    key = idempotency_key(request)
+    if not key:
+        return None
+    row = model._default_manager.filter(user=user_of(request), idempotency_key=key).first()
+    if row is not None:
+        row.replayed = True
+    return row
+
+
 def commit_and_audit(request, obj, action, kind, detail=None, old=None):
-    """The row and the audit row that names it land together, or neither does."""
+    """The row and the audit row that names it land together, or neither does.
+
+    A key the client has already used answers the row that attempt wrote, and writes nothing:
+    a retry after a timeout cannot leave a second row. The lookup runs inside this transaction,
+    which SQLite opens IMMEDIATE, so no other writer can land between it and the save.
+    """
     with transaction.atomic():
+        if action == "create":
+            existing = repeated(type(obj), request)
+            if existing is not None:
+                return existing
+            obj.idempotency_key = idempotency_key(request)
         save_record(obj, old)
         audit(request, action, kind, obj.pk, detail)
     return obj
@@ -202,8 +231,9 @@ def remove(obj, request, kind, path="id"):
     return HttpResponse(status=204)
 
 
-def created(request, payload):
-    response = api.create_response(request, payload, status=201)
+def created(request, payload, replayed=False):
+    """A write answer: `201` for a new row, `200` for the one this key already wrote."""
+    response = api.create_response(request, payload, status=200 if replayed else 201)
     response["Location"] = f"{request.path.rstrip('/')}/{payload['id']}"
     return response
 

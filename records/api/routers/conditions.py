@@ -4,7 +4,15 @@ from ninja import Router
 
 from records import models as M
 
-from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
+from ..params import (
+    IDEMPOTENCY_QUERY,
+    LIMIT_QUERY,
+    NO_VALUE,
+    OFFSET_QUERY,
+    IntParam,
+    NoQuery,
+    sort_query,
+)
 from ..queries import (
     apply_client_edit,
     apply_practitioner,
@@ -37,8 +45,15 @@ def list_conditions(
     )
 
 
-@router.post("/conditions", response={201: ConditionItem}, summary="Create a condition")
-def create_condition(request, payload: ConditionIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/conditions", response={200: ConditionItem, 201: ConditionItem}, summary="Create a condition"
+)
+def create_condition(
+    request,
+    payload: ConditionIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = create_and_audit(
@@ -48,7 +63,7 @@ def create_condition(request, payload: ConditionIn, query: NoQuery = NO_VALUE):
         verification_status="unconfirmed",
         practitioner=practitioner,
     )
-    return created(request, render(ConditionOut, obj))
+    return created(request, render(ConditionOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/conditions/{id}", response=ConditionItem, summary="Condition detail")

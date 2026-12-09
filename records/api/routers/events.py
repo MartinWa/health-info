@@ -6,6 +6,7 @@ from records import models as M
 
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -56,10 +57,15 @@ def list_events(
     )
 
 
-@router.post("/events", response={201: EventItem}, summary="Create an event")
-def create_event(request, payload: EventIn, query: NoQuery = NO_VALUE):
+@router.post("/events", response={200: EventItem, 201: EventItem}, summary="Create an event")
+def create_event(
+    request,
+    payload: EventIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     obj = create_and_audit(M.Event, request, payload.model_dump())
-    return created(request, render(EventOut, obj))
+    return created(request, render(EventOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/events/{id}", response=EventItem, summary="Event detail")

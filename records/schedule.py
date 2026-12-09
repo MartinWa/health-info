@@ -86,7 +86,32 @@ def expected_doses(course, start, end):
     return slots
 
 
+CHAIN_LIMIT = 64
+
+
+def earliest_known(row):
+    """When the row's lineage became knowable: a correction inherits its predecessor's moment.
+
+    A row is dated out by the correction that replaces it, so the lineage's first row carries
+    the moment the course was recorded rather than the moment it was last restated. The walk
+    stops at a chain long enough to be a cycle rather than a history.
+    """
+    seen = row
+    for _hop in range(CHAIN_LIMIT):
+        if seen.corrects_id is None or seen.corrects is None:
+            break
+        seen = seen.corrects
+    return seen.created_at
+
+
 def expected_doses_for_user(user, start, end, medication=None):
+    """One element per (date, course, slot) a course was on file for, not one per week of it.
+
+    No slot of a day that ended before the row existed was missable, so the expansion starts at
+    the day the course became knowable: writing a course's history asserts no dose before it.
+    The clamp is the day rather than the instant, so the day's own slots stay loggable after
+    the fact.
+    """
     courses = Medication._default_manager.filter(
         user=user, started__lte=end, verification_status__in=R.TAKEN_AS_TRUE
     ).filter(Q(stopped__isnull=True) | Q(stopped__gte=start))
@@ -94,9 +119,13 @@ def expected_doses_for_user(user, start, end, medication=None):
         courses = courses.filter(pk=medication.pk)
     else:
         courses = courses.filter(valid_until__isnull=True)
+    zone = account_timezone(user)
     slots = []
     for course in courses:
-        slots.extend(expected_doses(course, start, end))
+        known = max(start, timezone.localtime(earliest_known(course), zone).date())
+        if known > end:
+            continue
+        slots.extend(expected_doses(course, known, end))
     return sorted(slots, key=lambda slot: slot["scheduled_for"])
 
 

@@ -6,7 +6,15 @@ from records import models as M
 from records import registries as R
 
 from ..contract import invalid_field
-from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
+from ..params import (
+    IDEMPOTENCY_QUERY,
+    LIMIT_QUERY,
+    NO_VALUE,
+    OFFSET_QUERY,
+    IntParam,
+    NoQuery,
+    sort_query,
+)
 from ..queries import (
     apply_client_edit,
     collection,
@@ -37,13 +45,18 @@ def list_injuries(
     )
 
 
-@router.post("/injuries", response={201: InjuryItem}, summary="Create an injury")
-def create_injury(request, payload: InjuryIn, query: NoQuery = NO_VALUE):
+@router.post("/injuries", response={200: InjuryItem, 201: InjuryItem}, summary="Create an injury")
+def create_injury(
+    request,
+    payload: InjuryIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     data["limits"] = _limits(payload.limits)
     _check_limits(data["limits"])
     obj = create_and_audit(M.Injury, request, data, verification_status="unconfirmed")
-    return created(request, render(InjuryOut, obj))
+    return created(request, render(InjuryOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/injuries/{id}", response=InjuryItem, summary="Injury detail")

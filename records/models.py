@@ -35,6 +35,7 @@ class OwnedRecord(models.Model):
     reported_by = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    idempotency_key = models.CharField(max_length=64, blank=True, default="", editable=False)
 
     class Meta:
         abstract = True
@@ -390,7 +391,7 @@ class Medication(Correctable):
     practitioner = models.ForeignKey(
         Practitioner, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    purpose_note = models.TextField(blank=True)
+    purpose_note = models.TextField(blank=True, validators=[MaxLengthValidator(2000)])
     verification_status = models.CharField(
         max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
     )
@@ -471,6 +472,7 @@ class Vaccination(Correctable):
     lot = models.CharField(max_length=100, blank=True)
     at = models.DateField(null=True, blank=True)
     site = models.CharField(max_length=100, blank=True)
+    note = models.TextField(blank=True, validators=[MaxLengthValidator(2000)])
     verification_status = models.CharField(
         max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
     )
@@ -769,6 +771,8 @@ def apply_correction(old, correction):
             old.valid_until = correction.observed_at
             old.save(update_fields=["status", "valid_until", "updated_at"])
             return correction
+        if isinstance(old, Appointment):
+            correction.status = old.status
         old.valid_until = timezone.now()
         old.save(update_fields=["valid_until", "updated_at"])
         correction.full_clean()
@@ -817,7 +821,7 @@ def account_midnight(day):
     return start.astimezone(UTC).astimezone(zone)
 
 
-class Appointment(OwnedRecord):
+class Appointment(Correctable):
     at = models.DateTimeField()
     on = models.DateField(null=True, blank=True)
     practitioner = models.ForeignKey(
@@ -852,6 +856,7 @@ def upcoming_appointments(user):
         Q(on__gte=timezone.localdate()) | Q(on__isnull=True, at__gte=timezone.now()),
         user=user,
         status="planned",
+        valid_until__isnull=True,
     )
 
 

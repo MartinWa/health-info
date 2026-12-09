@@ -147,11 +147,12 @@ def test_a_refuted_course_schedules_nothing(user, api):
     }
 
 
-def test_a_confirmed_course_still_schedules(user):
+def test_a_confirmed_course_still_schedules(user, known_since):
     schedule = {"type": "daily", "times": ["08:00"]}
-    M.Medication._default_manager.create(
+    course = M.Medication._default_manager.create(
         user=user, substance="Ramipril", schedule=schedule, started=date(2026, 11, 2)
     )
+    known_since(course)
     day = date(2026, 11, 2)
 
     assert len(S.planned_slots(user, day, day)) == 1
@@ -272,9 +273,11 @@ def test_a_refuted_allergy_is_still_listed_with_its_flag(user, api, logged_in):
     assert [item["verification_status"] for item in block["items"]] == ["refuted"]
 
 
-def test_a_suspected_or_unconfirmed_course_still_schedules(user, course):
+def test_a_suspected_or_unconfirmed_course_still_schedules(user, course, known_since):
     for status in ("suspected", "unconfirmed"):
-        course(substance=f"Course {status}", verification_status=status).save()
+        suspected = course(substance=f"Course {status}", verification_status=status)
+        suspected.save()
+        known_since(suspected)
     day = date(2026, 11, 2)
 
     assert len(S.planned_slots(user, day, day)) == 2
@@ -366,9 +369,10 @@ def test_every_reviewed_collection_offers_the_verified_field(slug):
     assert "verification_status" in V.RESOURCES[slug]["form"].base_fields
 
 
-def test_the_verified_field_undoes_a_dismissal(user, logged_in, course):
+def test_the_verified_field_undoes_a_dismissal(user, logged_in, course, known_since):
     prescription = course(substance="Ramipril")
     prescription.save()
+    known_since(prescription)
     M.Medication._default_manager.filter(pk=prescription.pk).update(verification_status="refuted")
 
     response = logged_in.post(
@@ -586,7 +590,7 @@ def test_a_row_holding_a_value_the_registries_dropped_can_still_be_confirmed(
     assert model._default_manager.get(pk=created["id"]).verification_status == "confirmed"
 
 
-def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_in):
+def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_in, known_since):
     first = call(
         api,
         "post",
@@ -594,12 +598,12 @@ def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_i
         {"substance": "Ramipril", "started": "2026-11-01", "schedule": DAILY},
     ).json()
     dismiss(logged_in, "medications", first["id"])
-    call(
+    second = call(
         api,
         "post",
         "/api/v1/medications",
         {"substance": "Ramipril", "started": "2026-11-02", "schedule": DAILY},
-    )
+    ).json()
 
     confirmed = logged_in.post(
         reverse("records:memory_review"),
@@ -608,6 +612,7 @@ def test_confirming_a_dismissed_course_runs_the_overlap_rule(user, api, logged_i
 
     assert confirmed.status_code == 303
     assert M.Medication._default_manager.get(pk=first["id"]).verification_status == "refuted"
+    known_since(M.Medication._default_manager.get(pk=second["id"]), date(2026, 11, 2))
     assert len(S.expected_doses_for_user(user, date(2026, 11, 3), date(2026, 11, 3))) == 1
 
 
@@ -826,6 +831,7 @@ PATCHED_ON_A_CONFIRMED_ROW = {
             "lot": "AB123",
             "at": "2025-01-01",
             "site": "left deltoid",
+            "note": "booster due 2030",
         },
     ),
 }

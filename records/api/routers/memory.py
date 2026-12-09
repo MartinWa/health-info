@@ -8,6 +8,7 @@ from records import models as M
 from ..contract import invalid, invalid_field
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -68,8 +69,15 @@ def list_memory(
     )
 
 
-@router.post("/memory", response={201: MemoryItem}, summary="Record a claim or a correction")
-def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/memory", response={200: MemoryItem, 201: MemoryItem}, summary="Record a claim or a correction"
+)
+def create_memory(
+    request,
+    payload: MemoryIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     corrects_id = data.pop("corrects_id")
     if corrects_id is None:
@@ -95,7 +103,7 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
         except DjangoValidationError as exc:
             raise invalid(exc, instance=entry) from exc
         obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
-    return created(request, render(MemoryOut, obj))
+    return created(request, render(MemoryOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/memory/{id}", response=MemoryItem, summary="Memory entry detail")

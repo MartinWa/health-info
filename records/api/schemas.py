@@ -2,19 +2,24 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from ninja import Schema
 from pydantic import (
     AfterValidator,
     AwareDatetime,
+    BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
+    TypeAdapter,
     create_model,
     field_validator,
+    model_serializer,
 )
+from pydantic_core import PydanticCustomError
 
 from records import registries as R
 
@@ -39,6 +44,27 @@ def fold_unit(value):
 
 Unit = Annotated[str, AfterValidator(fold_unit)]
 
+# The second closed set a write has to satisfy. The codes are the registry's, and the aliases
+# are listed beside them because the write endpoints fold one onto the other.
+METRIC_CODES = [
+    *R.METRICS,
+    *(alias for alias in sorted(R.METRIC_ALIASES) if alias not in R.METRICS),
+]
+
+MetricCode = Annotated[
+    str,
+    Field(
+        max_length=32,
+        json_schema_extra={"enum": METRIC_CODES},
+        description=(
+            "A code `GET /api/v1/metrics` publishes, or one of the registry's short aliases, "
+            "stored under the canonical code. `blood_pressure` is a panel and takes "
+            "`components` rather than a value; `systolic_bp`, `diastolic_bp` and `pulse` are "
+            "codes of their own, and `workout_sessions` carries goals only."
+        ),
+    ),
+]
+
 
 class Envelope(Schema):
     contract_version: str
@@ -53,6 +79,7 @@ class ErrorBody(Schema):
     allowed: list[str] | None = None
     required: list[str] | None = None
     unknown: list[str] | None = None
+    fields: dict[str, str] | None = None
 
 
 class ErrorOut(Envelope):
@@ -204,6 +231,7 @@ class VaccinationOut(RecordOut):
     lot: str
     at: date | None = None
     site: str
+    note: str
     verification_status: str
 
 
@@ -290,6 +318,8 @@ class NoteOut(RecordOut):
 
 
 class AppointmentOut(RecordOut):
+    corrects_id: int | None = None
+    valid_until: datetime | None = None
     at: datetime
     on: date | None = None
     practitioner_id: int | None = None
@@ -593,13 +623,104 @@ class Strict(Schema):
     model_config = ConfigDict(extra="forbid")
 
 
+ClockTime = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
+Weekday = Annotated[int, Field(ge=R.WEEKDAYS[0], le=R.WEEKDAYS[1])]
+WithFood = Literal[*R.WITH_FOOD]
+
+
+class ScheduleShape(Strict):
+    """The keys every schedule shape shares; a shape adds the one its type requires."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    times: list[ClockTime] | None = Field(
+        default=None, description="24-hour HH:MM, deduplicated and sorted on the way in."
+    )
+    with_food: WithFood | None = None
+
+    @model_serializer(mode="wrap")
+    def _stored(self, handler):
+        """Only the keys the body named, because the column holds the body's own dict."""
+        return {key: value for key, value in handler(self).items() if value is not None}
+
+
+class ScheduleDaily(ScheduleShape):
+    type: Literal["daily"]
+
+
+class ScheduleInterval(ScheduleShape):
+    type: Literal["interval"]
+    every_days: int = Field(ge=R.INTERVAL_DAYS[0], le=R.INTERVAL_DAYS[1])
+
+
+class ScheduleWeekly(ScheduleShape):
+    type: Literal["weekly"]
+    days_of_week: list[Weekday] = Field(
+        min_length=1, description="ISO weekdays: Monday is 1 and Sunday is 7."
+    )
+
+
+class ScheduleCycle(ScheduleShape):
+    type: Literal["cycle"]
+    on_days: int = Field(ge=R.CYCLE_ON_DAYS[0], le=R.CYCLE_ON_DAYS[1])
+    off_days: int = Field(ge=R.CYCLE_OFF_DAYS[0], le=R.CYCLE_OFF_DAYS[1])
+
+
+class SchedulePrn(ScheduleShape):
+    type: Literal["prn"]
+    max_per_day: int = Field(ge=R.PRN_PER_DAY[0], le=R.PRN_PER_DAY[1])
+
+
+Schedule = Annotated[
+    ScheduleDaily | ScheduleInterval | ScheduleWeekly | ScheduleCycle | SchedulePrn,
+    Field(discriminator="type"),
+]
+ScheduleIn = Annotated[
+    Schedule | None,
+    BeforeValidator(lambda value: value or None),
+    Field(
+        description=(
+            "One of five shapes, chosen by `type`: `daily`, `interval` (every_days 1-365), "
+            "`weekly` (ISO weekdays 1-7, Monday first), `cycle` (on_days 1-365, off_days "
+            "0-365) or `prn` (max_per_day 1-24). `times` and `with_food` apply to every shape, "
+            "and an interval is counted from `started`. An empty object, or no field at all, "
+            "means the course carries no schedule."
+        )
+    ),
+]
+
+_SCHEDULE = TypeAdapter(Schedule)
+
+
+def canonical_schedule(value):
+    """The dict the column stores, from a shape the registry itself accepted."""
+    if value is None:
+        return None
+    try:
+        return _SCHEDULE.validate_python(R.validate_schedule(value.model_dump()))
+    except DjangoValidationError as exc:
+        raise PydanticCustomError(
+            "schedule_rule", exc.messages[0], {"code": exc.code or "invalid"}
+        ) from None
+
+
+def local_date(value):
+    """A stored day is the account's own day, so an instant is read in the active zone."""
+    if isinstance(value, datetime):
+        return timezone.localtime(value).date()
+    return value
+
+
+LocalDate = Annotated[date | AwareDatetime, AfterValidator(local_date)]
+
+
 class StateIn(Strict):
     state: str
 
 
 class GoalIn(Strict):
     corrects_id: int | None = None
-    metric: str = Field(max_length=32)
+    metric: MetricCode
     direction: str
     target: Decimal
     target_high: Decimal | None = None
@@ -613,7 +734,7 @@ class GoalIn(Strict):
 
 
 class GoalPatch(Strict):
-    metric: str | None = Field(default=None, max_length=32)
+    metric: MetricCode | None = None
     direction: str | None = None
     target: Decimal | None = None
     target_high: Decimal | None = None
@@ -741,7 +862,7 @@ class ComponentsIn(Strict):
 
 class MeasurementIn(Strict):
     corrects_id: int | None = None
-    metric: str = Field(max_length=32)
+    metric: MetricCode
     value: Decimal | None = None
     unit: str | None = Field(default=None, max_length=16)
     at: AwareDatetime | None = None
@@ -821,6 +942,7 @@ class NotePatch(Strict):
 
 
 class AppointmentIn(Strict):
+    corrects_id: int | None = None
     at: AwareDatetime | None = None
     on: date | None = None
     practitioner_id: int | None = None
@@ -895,12 +1017,18 @@ class MedicationIn(Strict):
     strength: Decimal | None = None
     unit: Unit = ""
     route: str = ""
-    schedule: dict[str, Any] = Field(default_factory=dict)
+    schedule: ScheduleIn = None
     started: date | None = None
     stopped: date | None = None
     indication: str = ""
     practitioner_id: int | None = None
-    purpose_note: str = ""
+    purpose_note: str = Field(default="", max_length=2000)
+
+    @field_validator("schedule")
+    @classmethod
+    def _canonical_schedule(cls, value):
+        """The registry stays the one enforcer, and returns the dict the column stores."""
+        return canonical_schedule(value)
 
 
 class MedicationPatch(Strict):
@@ -909,12 +1037,17 @@ class MedicationPatch(Strict):
     strength: Decimal | None = None
     unit: Unit | None = None
     route: str | None = None
-    schedule: dict[str, Any] | None = None
+    schedule: ScheduleIn = None
     started: date | None = None
     stopped: date | None = None
     indication: str | None = None
     practitioner_id: int | None = None
-    purpose_note: str | None = None
+    purpose_note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("schedule")
+    @classmethod
+    def _canonical_schedule(cls, value):
+        return canonical_schedule(value)
 
 
 class VaccinationIn(Strict):
@@ -923,8 +1056,9 @@ class VaccinationIn(Strict):
     status: str = "completed"
     dose_number: int | None = None
     lot: str = Field(default="", max_length=100)
-    at: date | None = None
+    at: LocalDate | None = None
     site: str = Field(default="", max_length=100)
+    note: str = Field(default="", max_length=2000)
 
 
 class VaccinationPatch(Strict):
@@ -932,8 +1066,9 @@ class VaccinationPatch(Strict):
     status: str | None = None
     dose_number: int | None = None
     lot: str | None = Field(default=None, max_length=100)
-    at: date | None = None
+    at: LocalDate | None = None
     site: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class EnvironmentPatch(Strict):

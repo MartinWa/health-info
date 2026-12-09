@@ -6,6 +6,7 @@ from records import models as M
 
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -20,9 +21,9 @@ from ..queries import (
     appointment_start,
     collection,
     commit_and_audit,
+    create_and_audit,
     created,
     fetch,
-    new_object,
     practitioner_for,
     remove,
     render,
@@ -58,15 +59,24 @@ def list_appointments(
     )
 
 
-@router.post("/appointments", response={201: AppointmentItem}, summary="Create an appointment")
-def create_appointment(request, payload: AppointmentIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/appointments",
+    response={200: AppointmentItem, 201: AppointmentItem},
+    summary="Create an appointment",
+)
+def create_appointment(
+    request,
+    payload: AppointmentIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     appointment_start(data)
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
-    obj = new_object(M.Appointment, request, data, status="planned")
-    obj.practitioner = practitioner
-    commit_and_audit(request, obj, "create", "records.Appointment")
-    return created(request, render(AppointmentOut, obj))
+    obj = create_and_audit(
+        M.Appointment, request, data, status="planned", practitioner=practitioner
+    )
+    return created(request, render(AppointmentOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/appointments/{id}", response=AppointmentItem, summary="Appointment detail")

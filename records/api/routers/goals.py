@@ -4,7 +4,15 @@ from ninja import Router
 
 from records import models as M
 
-from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
+from ..params import (
+    IDEMPOTENCY_QUERY,
+    LIMIT_QUERY,
+    NO_VALUE,
+    OFFSET_QUERY,
+    IntParam,
+    NoQuery,
+    sort_query,
+)
 from ..queries import (
     collection,
     commit_and_audit,
@@ -49,8 +57,13 @@ def list_goals(
     )
 
 
-@router.post("/goals", response={201: GoalItem}, summary="Create a goal")
-def create_goal(request, payload: GoalIn, query: NoQuery = NO_VALUE):
+@router.post("/goals", response={200: GoalItem, 201: GoalItem}, summary="Create a goal")
+def create_goal(
+    request,
+    payload: GoalIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     metric = resolve_metric_or_422(data.pop("metric"))
     data["metric"] = metric.code
@@ -62,6 +75,7 @@ def create_goal(request, payload: GoalIn, query: NoQuery = NO_VALUE):
             obj,
             goal_warnings(user_of(request), obj.metric, obj.direction, obj.status, obj.pk),
         ),
+        getattr(obj, "replayed", False),
     )
 
 

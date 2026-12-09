@@ -576,6 +576,7 @@ class VaccinationForm(OwnerForm):
             "lot",
             "at",
             "site",
+            "note",
             "verification_status",
         ]
 
@@ -620,6 +621,16 @@ class AppointmentForm(OwnerForm):
         elif at is None:
             cleaned["at"] = M.account_midnight(on)
         return cleaned
+
+    @transaction.atomic
+    def save(self, commit=True):
+        if self.instance.pk:
+            old = M.Appointment.objects.select_for_update().get(pk=self.instance.pk)
+            if old.valid_until is not None:
+                raise ValidationError(
+                    gettext("A correction replaced this appointment; edit its replacement.")
+                )
+        return super().save(commit=commit)
 
 
 class EventForm(OwnerForm):

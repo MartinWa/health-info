@@ -10,6 +10,7 @@ from records import registries as R
 from ..contract import Problem, invalid_field
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -28,10 +29,12 @@ from ..queries import (
     created,
     fetch,
     filtered,
+    idempotency_key,
     listing,
     reject_corrected,
     remove,
     render,
+    repeated,
     resolve_metric_or_422,
     user_of,
     validate_fields,
@@ -70,8 +73,17 @@ def list_measurements(
     )
 
 
-@router.post("/measurements", response={201: MeasurementItem}, summary="Log a measurement")
-def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/measurements",
+    response={200: MeasurementItem, 201: MeasurementItem},
+    summary="Log a measurement",
+)
+def create_measurement(
+    request,
+    payload: MeasurementIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     metric = resolve_metric_or_422(payload.metric)
     at = payload.at or timezone.now()
     if metric.code == "blood_pressure":
@@ -106,8 +118,8 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
         note=payload.note,
         **{key: value for key, value in context.items() if value is not None},
     )
-    commit_and_audit(request, obj, "create", "records.Measurement", old=old)
-    return created(request, render(MeasurementOut, obj, warnings))
+    obj = commit_and_audit(request, obj, "create", "records.Measurement", old=old)
+    return created(request, render(MeasurementOut, obj, warnings), getattr(obj, "replayed", False))
 
 
 def _check_context(metric, context):
@@ -119,6 +131,9 @@ def _check_context(metric, context):
 
 @transaction.atomic
 def _create_blood_pressure(request, payload: MeasurementIn, at):
+    existing = repeated(M.Measurement, request)
+    if existing is not None:
+        return created(request, render(MeasurementOut, existing), replayed=True)
     if payload.value is not None:
         raise invalid_field("value", "A blood pressure reading carries components, not a value.")
     if payload.components is None:
@@ -146,6 +161,7 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         user=user,
         source=M.Source.CLIENT,
         reported_by=name,
+        idempotency_key=idempotency_key(request),
         metric="blood_pressure",
         at=at,
         note=payload.note,

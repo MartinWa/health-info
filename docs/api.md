@@ -78,13 +78,35 @@ parameter, so paging never loses a filter or a sort:
 ## Errors
 
 Errors are the envelope plus an `error` object with `code`, `message`, `details`, `allowed`,
-`required` and `unknown`. `details` is `null` when there is nothing more to say, and a list of
-the offending **parameter names** when there is — never the payload it refused, and, apart from
-the two exceptions below, never a value. `required` names the fields a body left out and
-`unknown` the ones it sent that its shape does not declare; `details` holds both of them, so a
-client that reads only `details` loses nothing. `allowed` is `null` except where the answer is a
-closed set: the state route names the domains that accept a state, or the states it takes, and a
-field declared with a closed vocabulary names its members, which `/vocabulary` publishes anyway.
+`required`, `unknown` and `fields`. `details` is `null` when there is nothing more to say, and a
+list of the offending **parameter names** when there is — never the payload it refused, and,
+apart from the two exceptions below, never a value. `required` names the fields a body left out
+and `unknown` the ones it sent that its shape does not declare; `details` holds both of them, so
+a client that reads only `details` loses nothing. `allowed` is `null` except where the answer is
+a closed set: the state route names the domains that accept a state, or the states it takes, and
+a field declared with a closed vocabulary names its members, which `/vocabulary` publishes
+anyway. `fields` says **what went wrong with each name** in a body the schema refused, one word
+per name and in the same order as `details`, so a client can retry only the fields it can fix.
+A refusal a rule makes later — a code the registry does not know, a dose without its slot — is
+`null` here, because the rule names the field and says the reason in `message`:
+
+| `fields` value | what it means |
+| --- | --- |
+| `required` | the body left the field out |
+| `unknown` | the body sent a field its shape does not declare |
+| `type` | the right field, the wrong JSON type |
+| `member` | not a member of the closed set that field takes |
+| `range` | outside the bounds the generated document publishes |
+| `format` | a string that misses the published pattern, or a day that does not parse |
+| `precision` | a day where an instant is required, or the reverse |
+| `timezone` | a timestamp with no zone, which would name two instants |
+| `too_long`, `too_short` | over or under the length the document publishes |
+| a registry code (`every_days`, `days_of_week`, `on_days`, `off_days`, `max_per_day`, `times`) | a schedule the registry refused, named by the rule that refused it |
+| anything else | pydantic's own error type, passed through when it is none of the above |
+
+A name is a path into the body: `schedule.interval.every_days` names the field, the schedule
+shape the body chose and the key the shape requires, and `limits.0.kind` names one entry of a
+list. A field's path is its own name, so `{"at": 5}` is `details: ["at"]`.
 
 ```json
 {
@@ -97,7 +119,8 @@ field declared with a closed vocabulary names its members, which `/vocabulary` p
     "details": ["foo"],
     "allowed": null,
     "required": null,
-    "unknown": null
+    "unknown": null,
+    "fields": null
   }
 }
 ```
@@ -171,7 +194,7 @@ Twelve further collections share one shape — `GET` the page, `POST` a row, and
 
 A wrong row is corrected, never edited: `POST` the shape again with `corrects_id` set to the
 row it replaces. `goals`, `programs`, `conditions`, `injuries`, `doses`, `measurements`,
-`allergies`, `medications`, `vaccinations` and `memory` accept the field. The new row is
+`allergies`, `medications`, `vaccinations`, `appointments` and `memory` accept the field. The new row is
 stored and the old one keeps its values and gains a `valid_until`: it leaves every collection
 and every total, and `GET /{id}` still answers for it, so the history stays readable without
 being counted. A refuted row is read as not true: a course whose `verification_status` is
@@ -201,9 +224,15 @@ is optional in the body and is ignored; a body that sends `due_at` with `correct
 naming the field. A body that creates a memory row does need a `kind`, and one that omits it is a
 `422` naming it.
 
+An appointment is corrected like the rest: the replacement states its own `at` or `on`, never
+both, and keeps the `status` the row it replaces had, because the status is the practitioner's
+answer and a `POST` never sets it. A correction re-states the whole row rather than patching it,
+so a client reads the row it replaces, changes what is wrong and posts the whole thing back.
+`GET /appointments` lists the replacement only, and the dashboard's upcoming list follows it.
+
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
-current row; `events`, `symptoms`, `checkins`, `notes`, `appointments`, `labs` and
-`practitioners` carry neither key, because nothing replaces them. `valid_until` is what
+current row; `events`, `symptoms`, `checkins`, `notes`, `labs` and `practitioners` carry neither
+key, because nothing replaces them. `valid_until` is what
 "current" means: a corrected row is counted in no total, no goal list, no trend and no `/health`
 count, and no adherence figure unless that course's own id is the one asked for, which answers
 the slots that course expected and none of the doses the correction moved onto its replacement —
@@ -268,10 +297,37 @@ ranges, `use`, `contexts` and `paired`:
 - `contexts` lists what the code accepts besides a value — `posture`, `side`, `fasted`.
 - `paired` names the code a value is meaningless without: systolic for diastolic and back.
 
-The route lists canonical codes. The write endpoints also accept the registry's short aliases
-(`weight`, `bp`, `hr`). A code the registry does not know is a `422` naming `metric`, and so is
-logging one whose `use` has no `log` — except the panel, which is accepted when it carries
-`components`.
+The document carries the codes: `metric` in a measurement or goal body is a string whose `enum`
+is every canonical code followed by every short alias (`weight`, `bp`, `hr`), generated from the
+registry rather than written down twice, and `maxLength: 32` still bounds it. A code the registry
+does not know is a `422` naming `metric`, and so is logging one whose `use` has no `log` — except
+the panel, which is accepted when it carries `components`. An enum says which codes exist, not
+which shape each one wants, so the description says it: `blood_pressure` takes
+`components: {systolic, diastolic}` and no `value`; `systolic_bp`, `diastolic_bp` and `pulse` are
+readings of their own; `workout_sessions` carries goals only. A stored row is read back as it
+holds whatever code it holds, because a code retired after a row was written still names it.
+
+### The schedule shapes
+
+`schedule` is one of five shapes, chosen by `type`, published as a discriminated union so a
+client can read the keys each one requires before it posts. `times` and `with_food` apply to all
+five:
+
+| `type` | its own required keys |
+| --- | --- |
+| `daily` | none |
+| `interval` | `every_days`, 1 to 365, counted from `started` |
+| `weekly` | `days_of_week`, ISO weekdays 1 to 7 with Monday as 1, at least one |
+| `cycle` | `on_days`, 1 to 365, and `off_days`, 0 to 365 |
+| `prn` | `max_per_day`, 1 to 24 |
+
+`times` is a list of `HH:MM`, 24-hour, and `with_food` is `no_requirement`, `with` or `without`.
+The write normalises `times` and `days_of_week` — deduplicated and sorted, which is what the
+answer and a later `GET` show — and a key that belongs to another shape is dropped rather than
+refused, which is what the registry has always done. An empty object, or no field at all, is a
+course with no schedule. A shape the service refuses is a `422` whose `details` names `schedule`
+and whose `fields` names the key at fault. A stored schedule is read back as the object the row
+holds, so the read is permissive even where the write is not.
 
 ### The enum vocabulary
 
@@ -312,6 +368,17 @@ A day that expects nothing stays in the list with every count at `0`, so a clien
 streak has no missing day to fill in, and the day counts add up to the totals. A dose counts on
 the local day of its `at`, not on the day of the slot it answers, so a dose logged on the wrong
 side of midnight lands on the day it was taken.
+
+`expected` counts only the days the course was **on file** for: the expansion starts at the later
+of `started` and the local day the row was written, so a course written today that states a
+`started` of last year asserts no dose before today. Recording a history therefore reports no
+missing dose from the days before it, and `coverage` answers about the days the owner could have
+logged. The clamp is the day, not the instant: a course written at 10:50 still expects that
+day's 08:00 slot, so the checklist can be filled in after the fact. A corrected
+course inherits the day its lineage became knowable rather than the day the correction was
+written, so restating a course does not reset its history. The same window is what
+`expected-doses` and the today grid read, so a window that ends before the row existed answers
+nothing.
 
 ### Every other route
 
@@ -385,19 +452,32 @@ these are `422` with `error.code: "validation_error"` and the parameter named in
 | A timestamp without a time zone | a field error naming `at` |
 | A value a registry rejects | `Unknown metric.`, `Unknown equipment.`, `Unknown movement pattern.` |
 | A dose of a scheduled course without `scheduled_for` | `A scheduled course requires the slot it answers.` |
+| A field of the wrong JSON type | `Some fields are invalid.`, with `fields` saying `type` |
+| A member outside a closed set | `Some fields are invalid.`, or `Unknown value.` when the model checks it |
+| A schedule shape a key short of its own | `Some fields are invalid.`, with `fields` naming the key |
+| A value outside a published bound | `Some fields are invalid.`, with `fields` saying `range` |
 
 A `PATCH` distinguishes an absent field from an explicit `null`: an absent field is left alone,
-and `null` on a column that cannot hold one is a `422` naming it.
+and `null` on a column that cannot hold one is a `422` naming it. A course's `schedule` is the
+one column where `null` and `{}` both answer "no schedule", because an empty object has to mean
+that on the create path.
 
 ## Writes
 
-A write is the resource plus the envelope, so a `201` answers with everything a `GET` would,
-plus `warnings`:
+A write is the resource plus the envelope, so a `201` — or a `200` for a repeated
+`Idempotency-Key` — answers with everything a `GET` would, plus `warnings`:
 
 - `source` is `client` and `reported_by` is the token's name, so an imported row and a client
   row stay distinguishable.
-- A successful `POST` answers `201` with a `Location` header pointing at the new item. A
-  `DELETE` answers `204` with no body.
+- A successful `POST` answers `201` with a `Location` header pointing at the new item, and
+  `200` with the same body and `Location` when the request repeats an `Idempotency-Key` this
+  owner already used. A `DELETE` answers `204` with no body.
+- `Idempotency-Key` names one client **attempt**, never the body it sent. A write that timed
+  out after the row committed can be retried with the same key and adds nothing; a write with a
+  new key is a new row even when every field matches, which is what keeps a correction — a
+  second row that names the first — from being read as a duplicate. The key is up to 64
+  characters, scoped to one owner and one collection, and optional: without it every `POST`
+  appends. It is declared on every create in the generated document.
 - `warnings` is a list of human-readable notes: an outlier value that was stored anyway, a goal
   whose metric is recorded elsewhere, a second active goal pointing the other way. A warning is
   never an error; a value outside the hard range is a `422` instead.
@@ -406,6 +486,11 @@ plus `warnings`:
   unknown field, and a `422`.
 - `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
   and every other field are yours to write, while a body that sends `status` is a `422`.
+- `vaccinations` carries `note`, free text capped at 2000, so what an owner knows about a
+  course of doses — "all doses taken, refill 2028" — has somewhere to go that is not the batch
+  number in `lot`. `at` takes a day, as it always has, or an instant: an aware datetime is read
+  in the account's own zone and stored as that local day, because the column is a date. The
+  answer echoes the day it stored, so a client that sent a time can see the time was dropped.
 - An appointment names `at`, or `on` for a day whose time the owner does not know: exactly one
   of the two, never both. `on` is the flag and `at` never disagrees with it, because a `PATCH`
   that sets one clears the other. While `on` is set, `at` holds that day's first instant in the

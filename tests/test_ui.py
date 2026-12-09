@@ -184,10 +184,13 @@ def test_person_form_saves_and_sets_the_account_timezone(user, logged_in):
     assert person.age_years > 30
 
 
-def test_medication_course_change_splits_the_course_at_the_change_date(user, logged_in, course):
+def test_medication_course_change_splits_the_course_at_the_change_date(
+    user, logged_in, course, known_since
+):
     medication = course(started=date(2026, 11, 1), strength=Decimal("8"))
     medication.full_clean()
     medication.save()
+    known_since(medication)
     response = logged_in.post(
         reverse("records:medications_edit", args=[medication.pk]),
         {
@@ -210,6 +213,7 @@ def test_medication_course_change_splits_the_course_at_the_change_date(user, log
     assert [c.strength for c in courses] == [8, 16]
     from records import schedule as S
 
+    known_since(courses[1], date(2026, 11, 4))
     slots = S.expected_doses_for_user(user, date(2026, 11, 1), date(2026, 11, 7))
     assert len(slots) == 7
     assert len({slot["date"] for slot in slots}) == 7
