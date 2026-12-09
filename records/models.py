@@ -25,6 +25,19 @@ class Source:
     OWNER, CLIENT, IMPORT, DEVICE = R.SOURCE
 
 
+def idempotent_key_constraint():
+    """One row per owner per key: a retried write cannot leave a second one behind.
+
+    A row written without a key carries the empty string, which is not an attempt, so the
+    condition leaves every ordinary write unconstrained.
+    """
+    return models.UniqueConstraint(
+        fields=["user", "idempotency_key"],
+        condition=~Q(idempotency_key=""),
+        name="%(app_label)s_%(class)s_idem",
+    )
+
+
 class OwnedRecord(models.Model):
     """Every health or memory row: whose it is, who reported it, when it changed."""
 
@@ -40,6 +53,7 @@ class OwnedRecord(models.Model):
     class Meta:
         abstract = True
         ordering = ["-created_at"]
+        constraints = [idempotent_key_constraint()]
 
     @property
     def is_client_written(self):
@@ -244,6 +258,7 @@ class Goal(Correctable):
 
     class Meta(OwnedRecord.Meta):
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(condition=Q(priority__gte=1), name="goal_priority_min"),
         ]
 
@@ -269,12 +284,13 @@ class Program(Correctable):
 
     class Meta(OwnedRecord.Meta):
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(ended__gte=F("started"))
                 | Q(ended__isnull=True)
                 | Q(started__isnull=True),
                 name="program_ended_after_started",
-            )
+            ),
         ]
 
     def __str__(self):
@@ -290,10 +306,11 @@ class Event(OwnedRecord):
     class Meta(OwnedRecord.Meta):
         indexes = [models.Index(fields=["user", "start"])]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(end__gte=F("start")) | Q(end__isnull=True),
                 name="event_end_after_start",
-            )
+            ),
         ]
 
     def __str__(self):
@@ -398,12 +415,13 @@ class Medication(Correctable):
 
     class Meta(OwnedRecord.Meta):
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(stopped__gte=F("started"))
                 | Q(stopped__isnull=True)
                 | Q(started__isnull=True),
                 name="medication_stopped_after_started",
-            )
+            ),
         ]
 
     def check_overlap(self):
@@ -452,11 +470,12 @@ class Dose(Correctable):
             models.Index(fields=["medication", "at"]),
         ]
         constraints = [
+            idempotent_key_constraint(),
             models.UniqueConstraint(
                 fields=["user", "medication", "scheduled_for"],
                 condition=Q(scheduled_for__isnull=False, valid_until__isnull=True),
                 name="uniq_dose_per_slot",
-            )
+            ),
         ]
 
     def __str__(self):
@@ -500,11 +519,12 @@ class Lab(OwnedRecord):
         ordering = ["-collected_at"]
         indexes = [models.Index(fields=["user", "-collected_at"])]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=(Q(value__isnull=False) & Q(value_text__isnull=True))
                 | (Q(value__isnull=True) & Q(value_text__isnull=False)),
                 name="lab_value_xor_text",
-            )
+            ),
         ]
 
     def clean(self):
@@ -613,6 +633,7 @@ class Symptom(OwnedRecord):
         ordering = ["-onset_at"]
         indexes = [models.Index(fields=["user", "-onset_at"])]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(severity__gte=0, severity__lte=R.SYMPTOM_SEVERITY_MAX)
                 | Q(severity__isnull=True),
@@ -648,7 +669,7 @@ class Checkin(OwnedRecord):
                 name=f"checkin_{field}_range",
             )
             for field in R.CHECKIN_FIELDS
-        ]
+        ] + [idempotent_key_constraint()]
 
     def __str__(self):
         return f"Check-in {self.at:%Y-%m-%d}"
@@ -694,6 +715,7 @@ class MemoryEntry(OwnedRecord):
             models.Index(fields=["user", "pinned", "-observed_at"]),
         ]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(importance__gte=1, importance__lte=5), name="memory_importance_range"
             ),

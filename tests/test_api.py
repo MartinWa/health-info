@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from django.test import Client, RequestFactory
 from django.utils import timezone
@@ -1370,3 +1370,32 @@ def test_a_repeated_correction_answers_the_row_it_wrote(api):
     assert body(second)["id"] == body(first)["id"]
     assert body(second)["corrects_id"] == original["id"]
     assert body(api.get("/api/v1/measurements"))["count"] == 1
+
+
+def test_a_key_the_body_left_out_never_names_a_schedule_type(api):
+    response = post(
+        api, "/api/v1/medications", {"substance": "Ramipril", "schedule": {"every_days": 5}}
+    )
+
+    assert response.status_code == 422
+    error = body(response)["error"]
+    assert error["details"] == ["schedule"]
+    assert error["fields"] == {"schedule": "required"}
+    assert error["required"] == ["schedule"]
+
+
+def test_the_key_is_unique_per_owner_in_the_database_itself(user, stranger):
+    def note(owner, body, key=""):
+        return M.Note._default_manager.create(
+            user=owner, body=body, at=timezone.now(), idempotency_key=key
+        )
+
+    note(user, "a", "attempt-1")
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        note(user, "b", "attempt-1")
+
+    note(stranger, "c", "attempt-1")
+    note(user, "d")
+    note(user, "e")
+    assert M.Note._default_manager.filter(user=user).count() == 3

@@ -477,7 +477,8 @@ A write is the resource plus the envelope, so a `201` — or a `200` for a repea
   new key is a new row even when every field matches, which is what keeps a correction — a
   second row that names the first — from being read as a duplicate. The key is up to 64
   characters, scoped to one owner and one collection, and optional: without it every `POST`
-  appends. It is declared on every create in the generated document.
+  appends. The pair is unique in the database as well as in the lookup, so a second row with
+  the same key for the same owner cannot be written even by a path that skips the check. It is declared on every create in the generated document.
 - `warnings` is a list of human-readable notes: an outlier value that was stored anyway, a goal
   whose metric is recorded elsewhere, a second active goal pointing the other way. A warning is
   never an error; a value outside the hard range is a `422` instead.

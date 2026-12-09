@@ -129,6 +129,17 @@ def expected_doses_for_user(user, start, end, medication=None):
     return sorted(slots, key=lambda slot: slot["scheduled_for"])
 
 
+def known_days(user, events):
+    """The local day each course a set of doses names became knowable, by course id."""
+    zone = account_timezone(user)
+    courses = Medication._default_manager.filter(
+        user=user, pk__in={event.medication_id for event in events}
+    )
+    return {
+        course.pk: timezone.localtime(earliest_known(course), zone).date() for course in courses
+    }
+
+
 def planned_slots(user, start, end):
     """Today's expected doses with the logged status of each slot, for the UI."""
     zone = account_timezone(user)
@@ -200,14 +211,20 @@ def adherence_by_day(user, start, end, medication=None):
     )
     if medication is not None:
         events = events.filter(medication=medication)
+    events = list(events)
+    known = known_days(user, events)
     taken_by_day = Counter()
     skipped_by_day = Counter()
     for event in events:
-        day = timezone.localtime(event.at, zone).date().isoformat()
+        day = timezone.localtime(event.at, zone).date()
+        if day < known.get(event.medication_id, day):
+            # A dose the course was not on file for answers nothing: counting it would put
+            # more taken doses on a day than that day ever expected.
+            continue
         if event.status == "taken":
-            taken_by_day[day] += 1
+            taken_by_day[day.isoformat()] += 1
         else:
-            skipped_by_day[day] += 1
+            skipped_by_day[day.isoformat()] += 1
     days = {}
     day = start
     while day <= end:

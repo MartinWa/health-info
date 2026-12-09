@@ -309,3 +309,15 @@ def test_a_correction_inherits_the_day_its_lineage_became_knowable(user, saved_c
 
     assert result["expected"] == 7
     assert len(S.expected_doses_for_user(user, *WEEK)) == 7
+
+
+def test_a_dose_from_before_the_course_was_on_file_answers_nothing(user, saved_course):
+    medication = saved_course(created=date(2026, 11, 4))
+    for day in (2, 3, 4):
+        dose(user, medication, local(date(2026, 11, day)))
+
+    result = S.adherence(user, *WEEK)
+
+    assert (result["expected"], result["taken"]) == (5, 1)
+    assert result["coverage"] == 0.2
+    assert result["days"][0]["taken"] == result["days"][1]["taken"] == 0

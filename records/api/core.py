@@ -48,6 +48,7 @@ _TELLS = {
     "enum": "member",
     "literal_error": "member",
     "union_tag_invalid": "member",
+    "union_tag_not_found": "required",
     "less_than": "range",
     "less_than_equal": "range",
     "greater_than": "range",
