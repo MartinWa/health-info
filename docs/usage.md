@@ -108,12 +108,13 @@ Goals have their own list at `/context/goals`: a metric, a direction, a target a
 optional review date. A goal whose metric is recorded elsewhere, or a second active goal
 pointing the other way, is saved with a warning rather than refused.
 
-Programmes have their own list at `/programs`, newest first: name, phase, started and
+Programmes have their own list at `/programs`, newest added first: name, phase, started and
 sessions a week. Each row opens its detail page, which carries the dates, deload, progression
 and the workout types. `/context/program` was the single current programme page and now
-permanently redirects to that list, so an old bookmark still lands; only a `GET` or `HEAD` is
-redirected, and any other method answers `405`, so a stale open form cannot submit into
-nothing.
+permanently redirects, so an old bookmark still lands: a link carrying `?id=` lands on that
+programme's page, and any other `/context/program` URL lands on the list. Only a `GET` or
+`HEAD` is redirected, and any other method answers `405`, so a stale open form cannot submit
+into nothing.
 
 ## Medication and adherence
 

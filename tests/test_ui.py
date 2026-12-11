@@ -988,8 +988,11 @@ def test_the_programmes_list_opens_each_row_on_its_own_page(user, logged_in):
         reverse("records:programs_detail", args=[second.pk]),
         reverse("records:programs_detail", args=[first.pk]),
     ]
-    for programme in (first, second):
-        detail = logged_in.get(reverse("records:programs_detail", args=[programme.pk]))
+    body = listing.content.decode()
+    for row, programme in zip(listing.context["rows"], (second, first), strict=True):
+        detail_url = row["detail_url"]
+        assert f'href="{detail_url}"' in body
+        detail = logged_in.get(detail_url)
         assert detail.status_code == 200
         assert programme.name in detail.content.decode()
 
@@ -1031,11 +1034,14 @@ def test_a_programme_a_correction_dated_out_is_badged_and_cannot_be_edited(user,
 
     listing = logged_in.get(reverse("records:programs_list"))
     response = logged_in.get(reverse("records:programs_edit", args=[original.pk]))
+    detail = logged_in.get(reverse("records:programs_detail", args=[original.pk]))
 
     assert {row["detail_url"]: row["corrected"] for row in listing.context["rows"]} == {
         reverse("records:programs_detail", args=[replacement.pk]): False,
         reverse("records:programs_detail", args=[original.pk]): True,
     }
+    assert listing.content.decode().count("Corrected") == 1
+    assert "Valid until" in detail.content.decode()
     assert response.status_code == 303
     assert response["Location"] == reverse("records:programs_detail", args=[original.pk])
     texts = [str(message) for message in get_messages(response.wsgi_request)]
@@ -1052,6 +1058,26 @@ def test_the_old_programme_page_redirects_a_get_and_refuses_a_post(user, logged_
 
     assert refused.status_code == 405
     assert not M.Program._default_manager.filter(user=user).exists()
+
+
+def test_the_old_programme_page_takes_a_bookmarked_id_to_that_programme(user, stranger, logged_in):
+    mine = M.Program._default_manager.create(user=user, name="Base block")
+    theirs = M.Program._default_manager.create(user=stranger, name="Build block")
+    old = reverse("records:program")
+
+    own = logged_in.get(f"{old}?id={mine.pk}")
+    other = logged_in.get(f"{old}?id={theirs.pk}")
+    missing = logged_in.get(f"{old}?id={mine.pk + theirs.pk}")
+    unnumbered = logged_in.get(f"{old}?id=%C2%B2")
+
+    assert own.status_code == 301
+    assert own["Location"] == reverse("records:programs_detail", args=[mine.pk])
+    assert other.status_code == 301
+    assert other["Location"] == reverse("records:programs_list")
+    assert missing.status_code == 301
+    assert missing["Location"] == reverse("records:programs_list")
+    assert unnumbered.status_code == 301
+    assert unnumbered["Location"] == reverse("records:programs_list")
 
 
 def test_deleting_a_programme_a_correction_replaced_is_refused(user, logged_in):

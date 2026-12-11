@@ -57,9 +57,6 @@ msgstr "Miljö"
 msgid "Goals"
 msgstr "Mål"
 
-msgid "Programme"
-msgstr "Program"
-
 msgid "Conditions"
 msgstr "Diagnoser"
 

@@ -282,8 +282,8 @@ takes the domain back to `present`, so a state can never hide data recorded late
 that 2023 injury is enough to retire the `none`; one recorded after it and then dismissed does
 not. A course split at a change date carries the day its history began rather than the day the
 change was written, but the change itself is a later statement, so it answers the none like any
-other. `identity` and `environment` are singletons the UI edits in place, and no page
-offers the programme a control, so all three are refused with `invalid_state`. The answer is
+other. `identity` and `environment` are singletons the UI edits in place, and the programmes
+list carries no state control, so all three are refused with `invalid_state`. The answer is
 audited as `domain_state` with the domain and the state, and no value.
 
 ### The metric vocabulary

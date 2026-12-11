@@ -1212,6 +1212,15 @@ def environment(request):
 def program_page_moved(request):
     if request.method not in ("GET", "HEAD"):
         return HttpResponseNotAllowed(["GET", "HEAD"])
+    program_id = request.GET.get("id", "")
+    if (
+        program_id.isdecimal()
+        and request.user.is_authenticated
+        and M.Program._default_manager.filter(user=request.user, pk=int(program_id)).exists()
+    ):
+        return HttpResponsePermanentRedirect(
+            reverse("records:programs_detail", args=[int(program_id)])
+        )
     return HttpResponsePermanentRedirect(reverse("records:programs_list"))
 
 
@@ -1985,7 +1994,7 @@ def purge(request):
 SEARCH_LIMIT = 10
 
 # (model, searched fields, page, how the page addresses this row): None takes the row's pk,
-# "" is a page with no identity of its own, "?id={pk}" is a page that shows the named row.
+# "" is a page with no identity of its own.
 # Free text only: no codes and no JSON fields.
 SEARCH_TARGETS = (
     (M.MemoryEntry, ("statement", "subject"), "records:memory_detail", None),
