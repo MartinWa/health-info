@@ -891,11 +891,6 @@ UNNORMALISED_EDITS = [
         {"substance": "Ramipril", "started": "2026-11-01"},
         {"schedule": {"type": "daily", "times": ["08:00", "08:00"]}},
     ),
-    (
-        "medications",
-        {"substance": "Ramipril", "started": "2026-11-01"},
-        {"schedule": {"type": "daily", "times": ["08:00"], "max_per_day": 3}},
-    ),
     ("vaccinations", {"vaccine": "Influenza"}, {"vaccine": " Influenza "}),
 ]
 

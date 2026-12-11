@@ -11,11 +11,13 @@ from django.db import OperationalError
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
 from django.utils import timezone
+from pydantic import TypeAdapter
 
 from records import api as A
 from records import models as M
 from records import registries as R
 from records.api.contract import invalid
+from records.api.schemas import ScheduleIn
 from records.middleware import ApiGuardMiddleware
 
 SCHEMA = A.api.get_openapi_schema()
@@ -667,6 +669,29 @@ def test_the_write_body_publishes_every_schedule_shape():
 
     assert set(union["discriminator"]["mapping"]) == set(R.SCHEDULE_TYPE)
     assert {option.get("type") for option in schedule["anyOf"]} == {None, "null"}
+
+
+SCHEDULE_SAMPLES = {
+    "daily": {},
+    "interval": {"every_days": 14},
+    "weekly": {"days_of_week": [4, 1]},
+    "cycle": {"on_days": 5, "off_days": 2},
+    "prn": {"max_per_day": 2},
+}
+SCHEDULE_UNION = TypeAdapter(ScheduleIn)
+
+
+def test_every_shape_the_registry_publishes_round_trips_through_the_union():
+    schedule = SCHEMA["components"]["schemas"]["MedicationIn"]["properties"]["schedule"]
+    union = next(option for option in schedule["anyOf"] if "discriminator" in option)
+
+    assert set(union["discriminator"]["mapping"]) == set(R.SCHEDULE_TYPE)
+    assert set(SCHEDULE_SAMPLES) == set(R.SCHEDULE_TYPE), "a new tag needs a sample shape"
+    for tag in R.SCHEDULE_TYPE:
+        accepted = R.validate_schedule({"type": tag, **SCHEDULE_SAMPLES[tag]})
+        shape = SCHEDULE_UNION.validate_python(accepted)
+        assert shape.type == tag
+        assert R.validate_schedule(shape.model_dump()) == accepted
 
 
 def test_the_published_bounds_are_the_ones_the_registry_enforces():

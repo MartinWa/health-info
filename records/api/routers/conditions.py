@@ -62,6 +62,7 @@ def create_condition(
         data,
         verification_status="unconfirmed",
         practitioner=practitioner,
+        key=idempotency_key,
     )
     return created(request, render(ConditionOut, obj), getattr(obj, "replayed", False))
 

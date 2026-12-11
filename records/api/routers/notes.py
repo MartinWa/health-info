@@ -66,7 +66,7 @@ def create_note(
 ):
     data = payload.model_dump()
     data["at"] = data["at"] or timezone.now()
-    obj = create_and_audit(M.Note, request, data)
+    obj = create_and_audit(M.Note, request, data, key=idempotency_key)
     return created(request, render(NoteOut, obj), getattr(obj, "replayed", False))
 
 

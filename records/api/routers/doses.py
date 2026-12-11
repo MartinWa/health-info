@@ -96,7 +96,7 @@ def create_dose(
         if existing is not None:
             # A retried tap is a no-op, not a second dose.
             return render(DoseOut, existing)
-    obj = create_and_audit(M.Dose, request, data, medication=medication)
+    obj = create_and_audit(M.Dose, request, data, medication=medication, key=idempotency_key)
     return created(request, render(DoseOut, obj), getattr(obj, "replayed", False))
 
 

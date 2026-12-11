@@ -1,6 +1,6 @@
 """Measurements: one panel per reading, its components, and the context each metric takes."""
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from ninja import Router
 
@@ -23,13 +23,13 @@ from ..params import (
 )
 from ..queries import (
     audit,
+    beaten_or_raise,
     commit,
     commit_and_audit,
     corrects_target,
     created,
     fetch,
     filtered,
-    idempotency_key,
     listing,
     reject_corrected,
     remove,
@@ -89,7 +89,7 @@ def create_measurement(
     if metric.code == "blood_pressure":
         if payload.corrects_id is not None:
             raise invalid_field("corrects_id", "A panel is corrected as a whole in the UI.")
-        return _create_blood_pressure(request, payload, at)
+        return _create_blood_pressure(request, payload, at, idempotency_key)
     if payload.components is not None:
         raise invalid_field("components", "Only a blood pressure reading has components.")
     if payload.pulse is not None:
@@ -118,7 +118,9 @@ def create_measurement(
         note=payload.note,
         **{key: value for key, value in context.items() if value is not None},
     )
-    obj = commit_and_audit(request, obj, "create", "records.Measurement", old=old)
+    obj = commit_and_audit(
+        request, obj, "create", "records.Measurement", old=old, key=idempotency_key
+    )
     return created(request, render(MeasurementOut, obj, warnings), getattr(obj, "replayed", False))
 
 
@@ -130,8 +132,9 @@ def _check_context(metric, context):
 
 
 @transaction.atomic
-def _create_blood_pressure(request, payload: MeasurementIn, at):
-    existing = repeated(M.Measurement, request)
+def _create_blood_pressure(request, payload: MeasurementIn, at, key):
+    key = key.strip()
+    existing = repeated(M.Measurement, request, key)
     if existing is not None:
         return created(request, render(MeasurementOut, existing), replayed=True)
     if payload.value is not None:
@@ -161,7 +164,7 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         user=user,
         source=M.Source.CLIENT,
         reported_by=name,
-        idempotency_key=idempotency_key(request),
+        idempotency_key=key,
         metric="blood_pressure",
         at=at,
         note=payload.note,
@@ -169,8 +172,13 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         posture=context.get("posture") or "",
         side=context.get("side") or "",
     )
-    validate_fields(panel)
-    panel.save()
+    try:
+        with transaction.atomic():
+            validate_fields(panel)
+            panel.save()
+    except (IntegrityError, Problem) as exc:
+        beaten = beaten_or_raise(exc, M.Measurement, request, key)
+        return created(request, render(MeasurementOut, beaten, warnings), replayed=True)
     for code, value in readings.items():
         metric = R.METRICS[code]
         M.Measurement._default_manager.create(

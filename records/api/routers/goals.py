@@ -67,7 +67,7 @@ def create_goal(
     data = payload.model_dump()
     metric = resolve_metric_or_422(data.pop("metric"))
     data["metric"] = metric.code
-    obj = create_and_audit(M.Goal, request, data)
+    obj = create_and_audit(M.Goal, request, data, key=idempotency_key)
     return created(
         request,
         render(

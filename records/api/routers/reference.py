@@ -165,7 +165,11 @@ def create_allergy(
     query: NoQuery = NO_VALUE,
 ):
     obj = create_and_audit(
-        M.Allergy, request, payload.model_dump(), verification_status="unconfirmed"
+        M.Allergy,
+        request,
+        payload.model_dump(),
+        verification_status="unconfirmed",
+        key=idempotency_key,
     )
     return created(request, render(AllergyOut, obj), getattr(obj, "replayed", False))
 
@@ -203,6 +207,7 @@ def create_medication(
         data,
         verification_status="unconfirmed",
         practitioner=practitioner,
+        key=idempotency_key,
     )
     return created(request, render(MedicationOut, obj), getattr(obj, "replayed", False))
 
@@ -238,7 +243,11 @@ def create_vaccination(
     query: NoQuery = NO_VALUE,
 ):
     obj = create_and_audit(
-        M.Vaccination, request, payload.model_dump(), verification_status="unconfirmed"
+        M.Vaccination,
+        request,
+        payload.model_dump(),
+        verification_status="unconfirmed",
+        key=idempotency_key,
     )
     return created(request, render(VaccinationOut, obj), getattr(obj, "replayed", False))
 

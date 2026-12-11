@@ -101,12 +101,13 @@ A refusal a rule makes later — a code the registry does not know, a dose witho
 | `precision` | a day where an instant is required, or the reverse |
 | `timezone` | a timestamp with no zone, which would name two instants |
 | `too_long`, `too_short` | over or under the length the document publishes |
-| a registry code (`every_days`, `days_of_week`, `on_days`, `off_days`, `max_per_day`, `times`) | a schedule the registry refused, named by the rule that refused it |
+| `invalid` | a value the parameter itself refused, such as a page size that is not a number |
 | anything else | pydantic's own error type, passed through when it is none of the above |
 
-A name is a path into the body: `schedule.interval.every_days` names the field, the schedule
-shape the body chose and the key the shape requires, and `limits.0.kind` names one entry of a
-list. A field's path is its own name, so `{"at": 5}` is `details: ["at"]`.
+A name is a path into the body: `schedule.every_days` names the field and the key the schedule
+shape it chose requires, and `limits.0.kind` names one entry of a list. The shape itself is not
+part of the name — the body chose it, so there is nothing there for a client to fix. A field's
+path is its own name, so `{"at": 5}` is `details: ["at"]`.
 
 ```json
 {
@@ -274,11 +275,14 @@ never answered and whose every row is refuted answers `unknown` and is asked aga
 and `unknown` are the owner's own answers, written with `PUT /api/v1/state/{domain}`: `unknown`
 says the question was never put, and is also what a domain that was never answered answers
 while every row it holds is refuted; `none` says it was and the answer is "no current ones",
-and it outlives a refuted row of its own. A row older than the answer does not erase it — that
-is how "no current injuries" survives a 2023 injury that stays readable in `/injuries`. A live
-row written *after* the answer takes the domain back to `present`, so a state can never hide data
-recorded later; one written after it and then dismissed does not. `identity` and `environment`
-are singletons the UI edits in place, and no page
+and it outlives a refuted row of its own. A row older than the answer, left alone, does not erase
+it — that is how "no current injuries" survives a 2023 injury that stays readable in `/injuries`
+and, untouched, leaves the `none` standing. A live row recorded or changed *after* the answer
+takes the domain back to `present`, so a state can never hide data recorded later — annotating
+that 2023 injury is enough to retire the `none`; one recorded after it and then dismissed does
+not. A course split at a change date carries the day its history began rather than the day the
+change was written, but the change itself is a later statement, so it answers the none like any
+other. `identity` and `environment` are singletons the UI edits in place, and no page
 offers the programme a control, so all three are refused with `invalid_state`. The answer is
 audited as `domain_state` with the domain and the state, and no value.
 
@@ -323,11 +327,19 @@ five:
 
 `times` is a list of `HH:MM`, 24-hour, and `with_food` is `no_requirement`, `with` or `without`.
 The write normalises `times` and `days_of_week` — deduplicated and sorted, which is what the
-answer and a later `GET` show — and a key that belongs to another shape is dropped rather than
-refused, which is what the registry has always done. An empty object, or no field at all, is a
-course with no schedule. A shape the service refuses is a `422` whose `details` names `schedule`
-and whose `fields` names the key at fault. A stored schedule is read back as the object the row
-holds, so the read is permissive even where the write is not.
+answer and a later `GET` show. The five tags are the registry's own list and the shapes are built
+from it, so the document cannot publish a shape the registry does not accept: a sixth tag added
+there is published as soon as the document has an annotation for every field it names, and fails
+at import until it does, rather than serving a shape it cannot describe.
+
+A key that belongs to another shape is not dropped quietly: `{"type": "daily", "every_days": 3}`
+is a `422` whose `details` names `schedule.every_days` and whose `fields` says `unknown`, because
+a bound sent against the wrong shape is more often a mistake than a spare. A count is an integer
+and nothing else — `true`, `"3"` and `3.0` are all a `422` saying `type`, which is the check the
+registry has always made and the document now makes first. An empty object, or no field at all,
+is a course with no schedule; a schedule that is not an object — a list, a number, `false` — is a
+`422` naming `schedule` rather than a course with no schedule. A stored schedule is read back as
+the object the row holds, so the read is permissive even where the write is not.
 
 ### The enum vocabulary
 
@@ -477,10 +489,23 @@ A write is the resource plus the envelope, so a `201` — or a `200` for a repea
 - `Idempotency-Key` names one client **attempt**, never the body it sent. A write that timed
   out after the row committed can be retried with the same key and adds nothing; a write with a
   new key is a new row even when every field matches, which is what keeps a correction — a
-  second row that names the first — from being read as a duplicate. The key is up to 64
-  characters, scoped to one owner and one collection, and optional: without it every `POST`
-  appends. The pair is unique in the database as well as in the lookup, so a second row with
-  the same key for the same owner cannot be written even by a path that skips the check. It is declared on every create in the generated document.
+  second row that names the first — from being read as a duplicate. The key is scoped to one
+  owner and one collection, and optional: without it every `POST` appends. The pair is unique in
+  the database, so a second row with the same key for the same owner cannot be written even by a
+  path that skips the lookup, and a write that loses that race answers the row that won with the
+  same `200`.
+- A repeat answers the row that **stands** now: when the row that attempt wrote has since been
+  corrected, the `200` carries the replacement, because a client asking again should see what a
+  `GET` would show rather than a row no list returns. The walk forward stops 64 corrections
+  along, which bounds a pathology rather than promising anything about a row restated that many
+  times. The row the first attempt wrote is still readable at its own `/{id}`, carrying the
+  `valid_until` the correction gave it.
+- On `/measurements` the key names the attempt within the collection rather than within one
+  metric, so a key reused for a different metric answers the row it already wrote.
+- The key is up to 64 characters, and that is a refusal rather than a truncation: a longer key
+  is a `422` naming `Idempotency-Key` in `details` with `too_long` in `fields`, never shortened
+  into a key another attempt could share. It is declared on every create in the
+  generated document.
 - `warnings` is a list of human-readable notes: an outlier value that was stored anyway, a goal
   whose metric is recorded elsewhere, a second active goal pointing the other way. A warning is
   never an error; a value outside the hard range is a `422` instead.

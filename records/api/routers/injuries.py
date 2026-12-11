@@ -55,7 +55,9 @@ def create_injury(
     data = payload.model_dump()
     data["limits"] = _limits(payload.limits)
     _check_limits(data["limits"])
-    obj = create_and_audit(M.Injury, request, data, verification_status="unconfirmed")
+    obj = create_and_audit(
+        M.Injury, request, data, verification_status="unconfirmed", key=idempotency_key
+    )
     return created(request, render(InjuryOut, obj), getattr(obj, "replayed", False))
 
 

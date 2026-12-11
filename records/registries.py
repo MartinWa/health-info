@@ -64,7 +64,17 @@ ALLERGY_TYPE = ("allergy", "intolerance")
 ALLERGY_SEVERITY = ("mild", "moderate", "severe", "anaphylaxis")
 ALLERGY_CRITICALITY = ("low", "high", "unable_to_assess")
 MEDICATION_KIND = ("medication", "supplement")
-SCHEDULE_TYPE = ("daily", "interval", "weekly", "cycle", "prn")
+# The fields each schedule shape adds to the two keys they all carry. The API document builds
+# its shapes from this table, so a tag added here is published with it, never refused as
+# `union_tag_invalid`.
+SCHEDULE_SHAPES = {
+    "daily": (),
+    "interval": ("every_days",),
+    "weekly": ("days_of_week",),
+    "cycle": ("on_days", "off_days"),
+    "prn": ("max_per_day",),
+}
+SCHEDULE_TYPE = tuple(SCHEDULE_SHAPES)
 # The bounds each shape accepts, shared by the enforcer below and the API's own document.
 INTERVAL_DAYS = (1, 365)
 WEEKDAYS = (1, 7)

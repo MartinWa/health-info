@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Union
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
@@ -14,6 +14,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    StrictInt,
     TypeAdapter,
     create_model,
     field_validator,
@@ -624,14 +625,26 @@ class Strict(Schema):
 
 
 ClockTime = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
-Weekday = Annotated[int, Field(ge=R.WEEKDAYS[0], le=R.WEEKDAYS[1])]
+Weekday = Annotated[int, Field(ge=R.WEEKDAYS[0], le=R.WEEKDAYS[1], strict=True)]
 WithFood = Literal[*R.WITH_FOOD]
+
+# One annotation per field a schedule shape can add, keyed by the registry's own field name: a
+# shape the registry declares with a field missing here is a KeyError at import, not a runtime
+# `union_tag_invalid`.
+_SHAPE_FIELDS = {
+    "every_days": Annotated[StrictInt, Field(ge=R.INTERVAL_DAYS[0], le=R.INTERVAL_DAYS[1])],
+    "days_of_week": Annotated[
+        list[Weekday],
+        Field(min_length=1, description="ISO weekdays: Monday is 1 and Sunday is 7."),
+    ],
+    "on_days": Annotated[StrictInt, Field(ge=R.CYCLE_ON_DAYS[0], le=R.CYCLE_ON_DAYS[1])],
+    "off_days": Annotated[StrictInt, Field(ge=R.CYCLE_OFF_DAYS[0], le=R.CYCLE_OFF_DAYS[1])],
+    "max_per_day": Annotated[StrictInt, Field(ge=R.PRN_PER_DAY[0], le=R.PRN_PER_DAY[1])],
+}
 
 
 class ScheduleShape(Strict):
-    """The keys every schedule shape shares; a shape adds the one its type requires."""
-
-    model_config = ConfigDict(extra="ignore")
+    """The keys every schedule shape shares; a shape adds its own."""
 
     times: list[ClockTime] | None = Field(
         default=None, description="24-hour HH:MM, deduplicated and sorted on the way in."
@@ -644,40 +657,20 @@ class ScheduleShape(Strict):
         return {key: value for key, value in handler(self).items() if value is not None}
 
 
-class ScheduleDaily(ScheduleShape):
-    type: Literal["daily"]
-
-
-class ScheduleInterval(ScheduleShape):
-    type: Literal["interval"]
-    every_days: int = Field(ge=R.INTERVAL_DAYS[0], le=R.INTERVAL_DAYS[1])
-
-
-class ScheduleWeekly(ScheduleShape):
-    type: Literal["weekly"]
-    days_of_week: list[Weekday] = Field(
-        min_length=1, description="ISO weekdays: Monday is 1 and Sunday is 7."
+_SCHEDULE_SHAPES = {
+    tag: create_model(
+        f"Schedule{tag.title()}",
+        __base__=ScheduleShape,
+        type=(Literal[tag], ...),
+        **{name: _SHAPE_FIELDS[name] for name in fields},
     )
+    for tag, fields in R.SCHEDULE_SHAPES.items()
+}
 
-
-class ScheduleCycle(ScheduleShape):
-    type: Literal["cycle"]
-    on_days: int = Field(ge=R.CYCLE_ON_DAYS[0], le=R.CYCLE_ON_DAYS[1])
-    off_days: int = Field(ge=R.CYCLE_OFF_DAYS[0], le=R.CYCLE_OFF_DAYS[1])
-
-
-class SchedulePrn(ScheduleShape):
-    type: Literal["prn"]
-    max_per_day: int = Field(ge=R.PRN_PER_DAY[0], le=R.PRN_PER_DAY[1])
-
-
-Schedule = Annotated[
-    ScheduleDaily | ScheduleInterval | ScheduleWeekly | ScheduleCycle | SchedulePrn,
-    Field(discriminator="type"),
-]
+Schedule = Annotated[Union[*_SCHEDULE_SHAPES.values()], Field(discriminator="type")]
 ScheduleIn = Annotated[
     Schedule | None,
-    BeforeValidator(lambda value: value or None),
+    BeforeValidator(lambda value: None if value is None or value == {} else value),
     Field(
         description=(
             "One of five shapes, chosen by `type`: `daily`, `interval` (every_days 1-365), "
@@ -693,15 +686,10 @@ _SCHEDULE = TypeAdapter(Schedule)
 
 
 def canonical_schedule(value):
-    """The dict the column stores, from a shape the registry itself accepted."""
+    """The dict the column stores: the registry's own normalisation of a shape already accepted."""
     if value is None:
         return None
-    try:
-        return _SCHEDULE.validate_python(R.validate_schedule(value.model_dump()))
-    except DjangoValidationError as exc:
-        raise PydanticCustomError(
-            "schedule_rule", exc.messages[0], {"code": exc.code or "invalid"}
-        ) from None
+    return _SCHEDULE.validate_python(R.validate_schedule(value.model_dump()))
 
 
 def local_day(value):

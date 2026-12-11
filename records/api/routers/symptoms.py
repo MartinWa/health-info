@@ -66,7 +66,7 @@ def create_symptom(
 ):
     data = payload.model_dump()
     data["onset_at"] = data["onset_at"] or timezone.now()
-    obj = create_and_audit(M.Symptom, request, data)
+    obj = create_and_audit(M.Symptom, request, data, key=idempotency_key)
     return created(request, render(SymptomOut, obj), getattr(obj, "replayed", False))
 
 

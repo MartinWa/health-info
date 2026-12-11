@@ -74,7 +74,12 @@ def create_appointment(
     appointment_start(data)
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = create_and_audit(
-        M.Appointment, request, data, status="planned", practitioner=practitioner
+        M.Appointment,
+        request,
+        data,
+        status="planned",
+        practitioner=practitioner,
+        key=idempotency_key,
     )
     return created(request, render(AppointmentOut, obj), getattr(obj, "replayed", False))
 

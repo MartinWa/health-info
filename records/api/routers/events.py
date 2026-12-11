@@ -64,7 +64,7 @@ def create_event(
     idempotency_key: str = IDEMPOTENCY_QUERY,
     query: NoQuery = NO_VALUE,
 ):
-    obj = create_and_audit(M.Event, request, payload.model_dump())
+    obj = create_and_audit(M.Event, request, payload.model_dump(), key=idempotency_key)
     return created(request, render(EventOut, obj), getattr(obj, "replayed", False))
 
 

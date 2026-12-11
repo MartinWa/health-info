@@ -14,6 +14,8 @@ from records import api as A
 from records import models as M
 from records import registries as R
 from records import schedule as S
+from records.api import queries
+from records.api.routers import measurements
 from records.middleware import ApiGuardMiddleware
 
 
@@ -1157,7 +1159,6 @@ SAVED_SCHEDULES = [
     {"type": "weekly", "days_of_week": [1, 4], "times": ["08:00"]},
     {"type": "cycle", "on_days": 5, "off_days": 2},
     {"type": "prn", "max_per_day": 2},
-    {"type": "daily", "times": ["08:00"], "max_per_day": 3},
 ]
 
 
@@ -1206,6 +1207,14 @@ REFUSED_SCHEDULES = [
     {"type": "daily", "times": ["25:00"]},
     {"type": "daily", "with_food": "sometimes"},
     {"type": "interval", "every_days": 400},
+    {"type": "daily", "times": ["08:00"], "max_per_day": 3},
+    {"type": "interval", "every_days": True},
+    {"type": "interval", "every_days": "14"},
+    {"type": "interval", "every_days": 14.0},
+    {"type": "weekly", "days_of_week": [True]},
+    {"type": "cycle", "on_days": True, "off_days": 2},
+    {"type": "cycle", "on_days": 5, "off_days": 2.0},
+    {"type": "prn", "max_per_day": False},
 ]
 
 
@@ -1218,6 +1227,55 @@ def test_a_refused_schedule_is_attributed_to_the_schedule_field(schedule, api):
     assert error["details"], body(response)
     assert all(name.startswith("schedule") for name in error["details"])
     assert set(error["fields"]) == set(error["details"])
+
+
+@pytest.mark.parametrize(
+    "schedule, fields",
+    [
+        ({"type": "daily", "every_days": 3}, {"schedule.every_days": "unknown"}),
+        ({"type": "interval", "every_days": True}, {"schedule.every_days": "type"}),
+        ({"type": "weekly", "days_of_week": [True]}, {"schedule.days_of_week.0": "type"}),
+        ({"type": "prn", "max_per_day": "2"}, {"schedule.max_per_day": "type"}),
+        (
+            {"type": "daily", "times": ["08:00"], "max_per_day": 3},
+            {"schedule.max_per_day": "unknown"},
+        ),
+    ],
+)
+def test_a_schedule_key_is_refused_for_its_own_reason(schedule, fields, api):
+    response = post(api, "/api/v1/medications", {"substance": "Ramipril", "schedule": schedule})
+
+    assert response.status_code == 422, body(response)
+    error = body(response)["error"]
+    assert error["fields"] == fields, body(response)
+
+
+def test_a_schedule_key_is_refused_on_edit_too(api):
+    created = post(
+        api,
+        "/api/v1/medications",
+        {"substance": "Ramipril", "schedule": {"type": "daily", "times": ["08:00"]}},
+    )
+    assert created.status_code == 201, body(created)
+
+    response = patch(
+        api,
+        f"/api/v1/medications/{body(created)['id']}",
+        {"schedule": {"type": "daily", "every_days": 3}},
+    )
+
+    assert response.status_code == 422, body(response)
+    error = body(response)["error"]
+    assert error["details"] == ["schedule.every_days"]
+    assert error["fields"] == {"schedule.every_days": "unknown"}
+
+
+@pytest.mark.parametrize("schedule", [[], 0, False, "", "daily"])
+def test_a_schedule_that_is_not_an_object_is_not_a_missing_schedule(schedule, api):
+    response = post(api, "/api/v1/medications", {"substance": "Ramipril", "schedule": schedule})
+
+    assert response.status_code == 422, body(response)
+    assert body(response)["error"]["details"] == ["schedule"]
 
 
 def test_a_vaccination_keeps_the_owners_free_text(api):
@@ -1312,6 +1370,40 @@ def test_a_blood_pressure_panel_answers_a_repeat(api):
     assert body(api.get("/api/v1/measurements"))["count"] == 1
 
 
+def test_a_blood_pressure_panel_that_loses_the_race_answers_the_panel_that_won(api, monkeypatch):
+    payload = {"metric": "blood_pressure", "components": {"systolic": 120, "diastolic": 80}}
+    first = keyed(api, "/api/v1/measurements", payload, "attempt-1")
+    monkeypatch.setattr(measurements, "repeated", lambda *args, **kwargs: None)
+
+    second = keyed(api, "/api/v1/measurements", payload, "attempt-1")
+
+    assert second.status_code == 200, body(second)
+    assert body(second)["id"] == body(first)["id"]
+    assert [[part["metric"], part["value"]] for part in body(second)["components"]] == [
+        ["systolic_bp", 120.0],
+        ["diastolic_bp", 80.0],
+    ]
+    assert body(api.get("/api/v1/measurements"))["count"] == 1
+
+
+def test_a_panel_that_loses_the_race_still_refuses_an_impossible_reading(api, monkeypatch):
+    payload = {"metric": "blood_pressure", "components": {"systolic": 120, "diastolic": 80}}
+    first = keyed(api, "/api/v1/measurements", payload, "attempt-1")
+    assert first.status_code == 201, body(first)
+    monkeypatch.setattr(measurements, "repeated", lambda *args, **kwargs: None)
+
+    refused = keyed(
+        api,
+        "/api/v1/measurements",
+        {"metric": "blood_pressure", "components": {"systolic": 500, "diastolic": 80}},
+        "attempt-1",
+    )
+
+    assert refused.status_code == 422, body(refused)
+    assert body(refused)["error"]["details"] == ["components.systolic"]
+    assert body(api.get("/api/v1/measurements"))["count"] == 1
+
+
 def test_a_logged_dose_answers_a_repeat(api, course, known_since):
     medication = course()
     medication.save()
@@ -1388,6 +1480,90 @@ def test_a_repeated_correction_answers_the_row_it_wrote(api):
     assert body(second)["id"] == body(first)["id"]
     assert body(second)["corrects_id"] == original["id"]
     assert body(api.get("/api/v1/measurements"))["count"] == 1
+
+
+def test_a_repeat_answers_the_row_that_stands_after_a_correction(api):
+    original = body(
+        keyed(
+            api,
+            "/api/v1/goals",
+            {"metric": "weight", "direction": "decrease", "target": 90},
+            "attempt-1",
+        )
+    )
+    replacement = body(
+        keyed(
+            api,
+            "/api/v1/goals",
+            {
+                "metric": "weight",
+                "direction": "decrease",
+                "target": 85,
+                "corrects_id": original["id"],
+            },
+            "attempt-2",
+        )
+    )
+
+    repeat = keyed(
+        api,
+        "/api/v1/goals",
+        {"metric": "weight", "direction": "decrease", "target": 90},
+        "attempt-1",
+    )
+
+    assert repeat.status_code == 200, body(repeat)
+    assert body(repeat)["id"] == replacement["id"]
+    assert body(repeat)["target"] == 85
+    assert body(repeat)["valid_until"] is None
+    assert body(api.get("/api/v1/goals"))["count"] == 1
+
+
+def test_a_key_over_the_published_cap_is_refused_by_that_name(api):
+    response = keyed(api, "/api/v1/notes", {"body": "a note"}, "k" * 65)
+
+    assert response.status_code == 422, body(response)
+    error = body(response)["error"]
+    assert error["details"] == ["Idempotency-Key"]
+    assert error["fields"] == {"Idempotency-Key": "too_long"}
+    assert body(api.get("/api/v1/notes"))["count"] == 0
+
+
+def test_a_write_that_loses_the_race_answers_the_row_that_won(api, monkeypatch):
+    first = keyed(api, "/api/v1/notes", {"body": "a note"}, "attempt-1")
+    monkeypatch.setattr(queries, "repeated", lambda *args, **kwargs: None)
+
+    second = keyed(api, "/api/v1/notes", {"body": "a second note"}, "attempt-1")
+
+    assert second.status_code == 200, body(second)
+    assert body(second)["id"] == body(first)["id"]
+    assert body(second)["body"] == "a note"
+    assert body(api.get("/api/v1/notes"))["count"] == 1
+
+
+def test_a_correction_the_lookup_missed_is_not_refused_as_already_corrected(api, monkeypatch):
+    original = body(
+        keyed(
+            api,
+            "/api/v1/goals",
+            {"metric": "weight", "direction": "decrease", "target": 90},
+            "attempt-1",
+        )
+    )
+    payload = {
+        "metric": "weight",
+        "direction": "decrease",
+        "target": 85,
+        "corrects_id": original["id"],
+    }
+    replacement = body(keyed(api, "/api/v1/goals", payload, "attempt-2"))
+    monkeypatch.setattr(queries, "repeated", lambda *args, **kwargs: None)
+
+    repeat = keyed(api, "/api/v1/goals", payload, "attempt-2")
+
+    assert repeat.status_code == 200, body(repeat)
+    assert body(repeat)["id"] == replacement["id"]
+    assert body(api.get("/api/v1/goals"))["count"] == 1
 
 
 def test_a_key_the_body_left_out_never_names_a_schedule_type(api):

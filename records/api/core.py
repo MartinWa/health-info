@@ -16,6 +16,7 @@ from ninja.security import HttpBearer
 from pydantic.json_schema import models_json_schema
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 
 from .contract import (
@@ -62,10 +63,8 @@ _TELLS = {
 
 
 def _tell(error):
-    """One field's refusal in a word: a tell, a registry code, or pydantic's own type."""
+    """One field's refusal in a word: a tell, or pydantic's own type."""
     kind = error.get("type")
-    if kind == "schedule_rule":
-        return (error.get("ctx") or {}).get("code") or "invalid"
     if kind in _TELLS:
         return _TELLS[kind]
     if kind and (kind.endswith("_type") or kind.endswith("_parsing")):
@@ -152,13 +151,15 @@ def _handle_validation(request, exc: NinjaValidationError):
         parts = [str(part) for part in error.get("loc", ())]
         while parts and parts[0] in ("body", "payload", "query", "path", "header"):
             parts.pop(0)
+        # A tagged union names the member it picked; the body picked it, so it is not the field.
+        parts = [part for part in parts if part not in R.SCHEDULE_TYPE]
         # A missing or malformed body names no field of its own, so it names the body.
         name = ".".join(parts) or "body"
         if name not in details:
             details.append(name)
         # The error type says what went wrong with that field: left out, never declared, of the
-        # wrong JSON type, not a member, at the wrong precision, or refused by a registry rule,
-        # whose own code is the tell. The value it carried stays out.
+        # wrong JSON type, not a member, at the wrong precision, or the wrong kind of value.
+        # The value it carried stays out.
         tell = _tell(error)
         if tell is not None and name not in fields:
             fields[name] = tell

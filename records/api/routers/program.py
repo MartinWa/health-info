@@ -54,7 +54,7 @@ def create_program(
     data["workout_types"] = [
         R.normalise_workout_type(item) for item in data["workout_types"] if item.strip()
     ]
-    obj = create_and_audit(M.Program, request, data)
+    obj = create_and_audit(M.Program, request, data, key=idempotency_key)
     return created(request, render(ProgramOut, obj), getattr(obj, "replayed", False))
 
 

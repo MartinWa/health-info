@@ -81,7 +81,7 @@ def create_memory(
     data = payload.model_dump()
     corrects_id = data.pop("corrects_id")
     if corrects_id is None:
-        obj = create_and_audit(M.MemoryEntry, request, data)
+        obj = create_and_audit(M.MemoryEntry, request, data, key=idempotency_key)
     else:
         old = fetch(M.MemoryEntry, request, corrects_id, path="corrects_id")
         reject_locked(old, "corrects_id")
@@ -102,7 +102,9 @@ def create_memory(
             entry.full_clean()
         except DjangoValidationError as exc:
             raise invalid(exc, instance=entry) from exc
-        obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
+        obj = commit_and_audit(
+            request, entry, "create", "records.MemoryEntry", old=old, key=idempotency_key
+        )
     return created(request, render(MemoryOut, obj), getattr(obj, "replayed", False))
 
 

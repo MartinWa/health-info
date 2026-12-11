@@ -68,7 +68,7 @@ def create_checkin(
 ):
     data = payload.model_dump()
     data["at"] = data["at"] or timezone.now()
-    obj = create_and_audit(M.Checkin, request, data)
+    obj = create_and_audit(M.Checkin, request, data, key=idempotency_key)
     return created(request, render(CheckinOut, obj), getattr(obj, "replayed", False))
 
 
