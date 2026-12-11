@@ -689,7 +689,10 @@ def canonical_schedule(value):
     """The dict the column stores: the registry's own normalisation of a shape already accepted."""
     if value is None:
         return None
-    return _SCHEDULE.validate_python(R.validate_schedule(value.model_dump()))
+    try:
+        return _SCHEDULE.validate_python(R.validate_schedule(value.model_dump()))
+    except DjangoValidationError as exc:
+        raise PydanticCustomError("value_error", exc.messages[0]) from None
 
 
 def local_day(value):

@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from django.test import Client, RequestFactory
@@ -1276,6 +1277,22 @@ def test_a_schedule_that_is_not_an_object_is_not_a_missing_schedule(schedule, ap
 
     assert response.status_code == 422, body(response)
     assert body(response)["error"]["details"] == ["schedule"]
+
+
+def test_a_registry_refusal_the_schema_does_not_know_is_still_a_422(api, monkeypatch):
+    def refuse(data):
+        raise ValidationError("The registry refused this schedule.")
+
+    monkeypatch.setattr(R, "validate_schedule", refuse)
+
+    response = post(
+        api, "/api/v1/medications", {"substance": "Ramipril", "schedule": {"type": "daily"}}
+    )
+
+    assert response.status_code == 422, body(response)
+    error = body(response)["error"]
+    assert error["details"] == ["schedule"]
+    assert error["fields"] == {"schedule": "invalid"}
 
 
 def test_a_vaccination_keeps_the_owners_free_text(api):
