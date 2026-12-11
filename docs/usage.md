@@ -138,8 +138,9 @@ The course page lists the ten newest doses it logged, newest first, and each row
 dose's own page: status, when it was taken, the scheduled time it answers, the amount and the
 reason, with Edit and Delete beside them. Edit writes the same four fields `PATCH
 /api/v1/doses/{id}` writes: status, when, amount and reason. Delete asks for confirmation like
-every other record and lands back on the course. A dose a correction dated out cannot be edited
-or deleted, the same rule as the rest of the record.
+every other record and lands back on the course. A dose a correction dated out cannot be edited,
+and it cannot be deleted either: the correction names it. Deleting the correction is the undo —
+the dose it replaced is current again, and the pair stays in the audit log.
 
 Changing the strength or the schedule of a course that is already running asks for the date
 of the change and forks the course in two: the old one stops the day before, both keep their

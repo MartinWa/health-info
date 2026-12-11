@@ -222,6 +222,31 @@ def test_a_corrected_dose_page_shows_when_it_was_dated_out(user, logged_in, pres
     assert link(reverse("records:doses_edit", args=[original.pk])) not in body
 
 
+def test_deleting_a_correction_puts_the_dose_it_replaced_back(user, logged_in, prescription):
+    original = logged_dose(user, prescription, when(day=2))
+    replacement = M.Dose(
+        user=user,
+        medication=prescription,
+        status="skipped",
+        at=when(day=3),
+        corrects=original,
+    )
+    M.apply_correction(original, replacement)
+
+    response = logged_in.post(reverse("records:doses_delete", args=[replacement.pk]))
+
+    original.refresh_from_db()
+    assert response.status_code == 303
+    assert original.valid_until is None
+    assert M.AuditEntry._default_manager.filter(
+        user=user, action="update", object_id=str(original.pk), detail__undone=True
+    ).exists()
+    assert (
+        link(reverse("records:doses_edit", args=[original.pk]))
+        in course_body(logged_in, prescription).decode()
+    )
+
+
 def test_a_dose_page_answers_a_post_with_405(user, logged_in, prescription):
     dose = logged_dose(user, prescription, when(day=2))
 

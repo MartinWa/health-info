@@ -34,7 +34,7 @@
           <tbody>
             {% for row in related.rows %}
               <tr>
-                {% for cell in row.cells %}<td data-label="{{ related.columns|slice:forloop.counter|last }}">{{ cell }}</td>{% endfor %}
+                {% for label, value in row.cells %}<td data-label="{{ label }}">{{ value }}</td>{% endfor %}
                 <td class="row-actions">
                   {% if row.source != "owner" %}<span class="badge">{% if row.reported_by %}{{ row.reported_by }}{% else %}{{ row.source }}{% endif %}</span>{% endif %}
                   {% if row.corrected %}<span class="badge">{% translate "Corrected" %}</span>{% endif %}

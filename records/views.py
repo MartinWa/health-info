@@ -385,13 +385,17 @@ def symptom_actions(symptom):
 
 def dose_rows(course):
     """The newest doses a course logged, ten at most, a dated-out one badged."""
+    columns = [gettext_lazy("When"), gettext_lazy("Status"), gettext_lazy("Amount")]
     doses = course.doses.order_by("-at")[:10]
     return {
         "title": gettext_lazy("Logged doses"),
-        "columns": [gettext_lazy("When"), gettext_lazy("Status"), gettext_lazy("Amount")],
+        "columns": columns,
         "rows": [
             {
-                "cells": [display(dose, "at"), display(dose, "status"), display(dose, "dose")],
+                "cells": [
+                    (label, display(dose, name))
+                    for label, name in zip(columns, ("at", "status", "dose"), strict=True)
+                ],
                 "detail_url": reverse("records:doses_detail", args=[dose.pk]),
                 "source": dose.source,
                 "reported_by": dose.reported_by,
