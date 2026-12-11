@@ -443,6 +443,9 @@ msgstr "Alla hälsodata raderade."
 msgid "All sources"
 msgstr "Alla källor"
 
+msgid "Amount"
+msgstr "Mängd"
+
 msgid "Analyte"
 msgstr "Analys"
 
@@ -487,6 +490,9 @@ msgstr "Kopiera den nu. Den kan inte återskapas; ersätt en förlorad nyckel me
 
 msgid "Counts and file names only; never a value."
 msgstr "Bara antal och filnamn; aldrig ett värde."
+
+msgid "Course"
+msgstr "Kur"
 
 msgid "Created from the symptom; the symptom is unchanged."
 msgstr "Skapad från symtomet; symtomet är oförändrat."
@@ -562,6 +568,9 @@ msgstr "Labbsvar"
 
 msgid "Last used"
 msgstr "Senast använd"
+
+msgid "Logged doses"
+msgstr "Loggade doser"
 
 msgid "Metric"
 msgstr "Mätvärde"

@@ -570,6 +570,14 @@ class MedicationForm(OwnerForm):
         return new
 
 
+class DoseForm(OwnerForm):
+    at = LocalDateTimeField()
+
+    class Meta:
+        model = M.Dose
+        fields = ["status", "at", "dose", "reason"]
+
+
 class VaccinationForm(OwnerForm):
     class Meta:
         model = M.Vaccination

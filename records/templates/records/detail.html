@@ -22,4 +22,31 @@
       <button class="btn btn-text" type="button" data-back>{% translate "Back" %}</button>
     </div>
   </div>
+
+  {% if related.rows %}
+    <section class="card" aria-labelledby="related-heading">
+      <h2 id="related-heading">{{ related.title }}</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>{% for label in related.columns %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Record" %}</span></th></tr>
+          </thead>
+          <tbody>
+            {% for row in related.rows %}
+              <tr>
+                {% for label, value in row.cells %}<td data-label="{{ label }}">{{ value }}</td>{% endfor %}
+                <td class="row-actions">
+                  {% if row.source != "owner" %}<span class="badge">{% if row.reported_by %}{{ row.reported_by }}{% else %}{{ row.source }}{% endif %}</span>{% endif %}
+                  {% if row.corrected %}<span class="badge">{% translate "Corrected" %}</span>{% endif %}
+                  <a href="{{ row.detail_url }}">{% translate "Open" %}</a>
+                  {% if row.edit_url %}<a href="{{ row.edit_url }}">{% translate "Edit" %}</a>{% endif %}
+                  {% if row.delete_url %}<a href="{{ row.delete_url }}">{% translate "Delete" %}</a>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
 {% endblock %}

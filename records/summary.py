@@ -120,7 +120,7 @@ def recent_activity(user, limit=6):
         ).select_related("medication"),
         "Dose",
         lambda obj: f"{obj.medication} {obj.status}",
-        None,
+        "records:doses_detail",
     )
     for event in M.Event._default_manager.filter(user=user).order_by("-start")[:limit]:
         items.append(
