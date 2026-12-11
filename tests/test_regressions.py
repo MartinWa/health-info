@@ -184,7 +184,7 @@ def test_injury_limits_are_persisted(user, logged_in):
 
 def test_program_workout_types_are_persisted(user, logged_in):
     response = logged_in.post(
-        reverse("records:program"),
+        reverse("records:programs_new"),
         {"name": "Base", "workout_types": "strength_training, Running!"},
     )
     assert response.status_code == 303

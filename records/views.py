@@ -24,6 +24,7 @@ from django.http import (
     Http404,
     HttpResponse,
     HttpResponseNotAllowed,
+    HttpResponsePermanentRedirect,
     HttpResponseRedirect,
     JsonResponse,
 )
@@ -108,7 +109,7 @@ class OwnedMixin:
     queryset_filter = {}
 
     def get_queryset(self):
-        return self.model._default_manager.filter(user=self.request.user, **self.queryset_filter)
+        return super().get_queryset().filter(user=self.request.user, **self.queryset_filter)
 
 
 class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
@@ -408,6 +409,29 @@ RESOURCES = {
             "reported_by",
         ],
     },
+    "programs": {
+        "model": M.Program,
+        "form": F.ProgramForm,
+        "title": gettext_lazy("Programmes"),
+        "domain": None,
+        "columns": [
+            (gettext_lazy("Name"), "name"),
+            (gettext_lazy("Phase"), "phase"),
+            (gettext_lazy("Started"), "started"),
+            (gettext_lazy("Sessions a week"), "sessions_per_week"),
+        ],
+        "detail_fields": [
+            "name",
+            "phase",
+            "started",
+            "ended",
+            "sessions_per_week",
+            "deload_every_weeks",
+            "progression",
+            "workout_types",
+        ],
+        "ordering": ("-created_at", "-pk"),
+    },
     "conditions": {
         "model": M.Condition,
         "form": F.ConditionForm,
@@ -661,6 +685,7 @@ RESOURCES = {
 
 SINGULAR = {
     "goals": "goal",
+    "programs": "programme",
     "conditions": "condition",
     "injuries": "injury",
     "allergies": "allergy",
@@ -692,6 +717,7 @@ def resource_views(slug, config):
             "new_url_name": f"{names}_new",
             "detail_url_name": f"{names}_detail",
             "prefetch": config.get("prefetch", ()),
+            "ordering": config.get("ordering"),
         },
     ).as_view()
     detail_view = type(
@@ -1183,25 +1209,19 @@ def environment(request):
     )
 
 
-@login_required
-def program(request):
-    wanted = request.GET.get("id", "")
-    if wanted.isdigit():
-        instance = get_object_or_404(
-            M.Program._default_manager.filter(user=request.user), pk=int(wanted)
+def program_page_moved(request):
+    if request.method not in ("GET", "HEAD"):
+        return HttpResponseNotAllowed(["GET", "HEAD"])
+    program_id = request.GET.get("id", "")
+    if (
+        program_id.isdecimal()
+        and request.user.is_authenticated
+        and M.Program._default_manager.filter(user=request.user, pk=int(program_id)).exists()
+    ):
+        return HttpResponsePermanentRedirect(
+            reverse("records:programs_detail", args=[int(program_id)])
         )
-        if instance.valid_until is not None:
-            messages.error(
-                request, gettext("A correction replaced this record; edit its replacement.")
-            )
-            return see_other(reverse("records:program"))
-    else:
-        instance = M.Program._default_manager.filter(
-            user=request.user, valid_until__isnull=True
-        ).order_by("-started", "-created_at").first() or M.Program(user=request.user)
-    return _singleton_form(
-        request, F.ProgramForm, instance, "Programme", "records:program", "records.Program"
-    )
+    return HttpResponsePermanentRedirect(reverse("records:programs_list"))
 
 
 @login_required
@@ -1974,7 +1994,7 @@ def purge(request):
 SEARCH_LIMIT = 10
 
 # (model, searched fields, page, how the page addresses this row): None takes the row's pk,
-# "" is a page with no identity of its own, "?id={pk}" is a page that shows the named row.
+# "" is a page with no identity of its own.
 # Free text only: no codes and no JSON fields.
 SEARCH_TARGETS = (
     (M.MemoryEntry, ("statement", "subject"), "records:memory_detail", None),
@@ -2007,7 +2027,7 @@ SEARCH_TARGETS = (
         None,
     ),
     (M.Goal, ("note",), "records:goals_detail", None),
-    (M.Program, ("name", "phase", "progression"), "records:program", "?id={pk}"),
+    (M.Program, ("name", "phase", "progression"), "records:programs_detail", None),
     (M.Environment, ("notes",), "records:environment", ""),
 )
 

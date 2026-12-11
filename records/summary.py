@@ -204,8 +204,8 @@ def domain_lines(user):
         (
             "program",
             f"{program.name} · {program.phase}" if program else "No programme",
-            "records:program",
-            "Edit",
+            "records:programs_list",
+            "View",
         ),
         (
             "conditions",

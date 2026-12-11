@@ -57,9 +57,6 @@ msgstr "Miljö"
 msgid "Goals"
 msgstr "Mål"
 
-msgid "Programme"
-msgstr "Program"
-
 msgid "Conditions"
 msgstr "Diagnoser"
 
@@ -617,6 +614,9 @@ msgstr "Svar"
 msgid "Panel saved."
 msgstr "Svar sparat."
 
+msgid "Phase"
+msgstr "Fas"
+
 msgid "Person and time zone"
 msgstr "Person och tidszon"
 
@@ -631,6 +631,9 @@ msgstr "Föregående"
 
 msgid "Previous matches"
 msgstr "Tidigare träffar"
+
+msgid "Programmes"
+msgstr "Program"
 
 msgid "Reference"
 msgstr "Referens"
@@ -667,6 +670,9 @@ msgstr "Schema"
 
 msgid "Search records"
 msgstr "Sök i journalen"
+
+msgid "Sessions a week"
+msgstr "Pass i veckan"
 
 msgid "Source"
 msgstr "Källa"

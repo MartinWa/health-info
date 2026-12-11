@@ -862,7 +862,7 @@ def test_a_programme_a_correction_dated_out_cannot_be_rewritten(user, logged_in)
     M.apply_correction(original, correction)
 
     response = logged_in.post(
-        reverse("records:program") + f"?id={original.pk}", {"name": "REWRITTEN", "phase": "peak"}
+        reverse("records:programs_edit", args=[original.pk]), {"name": "REWRITTEN", "phase": "peak"}
     )
 
     assert response.status_code == 303
@@ -1503,7 +1503,7 @@ UI_CREATES = [
             "importance": "3",
         },
     ),
-    ("records:program", M.Program, {}, {"name": "Base block"}),
+    ("records:programs_new", M.Program, {}, {"name": "Base block"}),
     (
         "records:quick_symptom",
         M.Symptom,

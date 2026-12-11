@@ -11,6 +11,7 @@ from records import views as V
 
 ROW = {
     "goals": {"metric": "body_weight", "direction": "decrease", "target": 90},
+    "programs": {"name": "sentinel-programme"},
     "conditions": {"name": "sentinel-condition"},
     "injuries": {"area": "knee", "side": "left", "mechanism": "sentinel-injury"},
     "allergies": {"substance": "sentinel-allergy"},

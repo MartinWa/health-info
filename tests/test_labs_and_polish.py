@@ -306,14 +306,14 @@ def test_a_historical_programme_match_opens_that_programme(user, logged_in):
     hit = response.context["results"][0]
     page = logged_in.get(hit["url"])
     assert page.status_code == 200
-    assert page.context["form"].instance.name == "sentinel-old-block"
+    assert page.context["object"].name == "sentinel-old-block"
 
 
 def test_another_accounts_programme_id_is_404(user, other_client):
     programme = M.Program._default_manager.create(
         user=user, name="sentinel programme", phase="base", started=date(2025, 1, 6)
     )
-    response = other_client.get(reverse("records:program") + f"?id={programme.pk}")
+    response = other_client.get(reverse("records:programs_detail", args=[programme.pk]))
     assert response.status_code == 404
 
 
