@@ -134,6 +134,13 @@ schedule in words and how many doses it has, and the dashboard checklist and the
 heatmap come from the same function, so the pages and `/api/v1/expected-doses` cannot disagree.
 A refuted course keeps its page on `/medications`, which is where a wrong dismissal is undone.
 
+The course page lists the ten newest doses it logged, newest first, and each row opens that
+dose's own page: status, when it was taken, the scheduled time it answers, the amount and the
+reason, with Edit and Delete beside them. Edit writes the same four fields `PATCH
+/api/v1/doses/{id}` writes: status, when, amount and reason. Delete asks for confirmation like
+every other record and lands back on the course. A dose a correction dated out cannot be edited
+or deleted, the same rule as the rest of the record.
+
 Changing the strength or the schedule of a course that is already running asks for the date
 of the change and forks the course in two: the old one stops the day before, both keep their
 own doses, and the pair is written in one transaction. Two courses of the same substance may

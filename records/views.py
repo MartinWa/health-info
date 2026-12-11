@@ -166,6 +166,7 @@ class RecordDetail(LoginRequiredMixin, OwnedMixin, DetailView):
     edit_url_name = None
     delete_url_name = None
     detail_actions = None
+    related = None
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -185,6 +186,7 @@ class RecordDetail(LoginRequiredMixin, OwnedMixin, DetailView):
             source=self.object.source,
             reported_by=self.object.reported_by,
             detail_actions=self.detail_actions(self.object) if self.detail_actions else [],
+            related=self.related(self.object) if self.related else None,
         )
         return context
 
@@ -381,6 +383,31 @@ def symptom_actions(symptom):
     ]
 
 
+def dose_rows(course):
+    """The newest doses a course logged, ten at most, a dated-out one badged."""
+    doses = course.doses.order_by("-at")[:10]
+    return {
+        "title": gettext_lazy("Logged doses"),
+        "columns": [gettext_lazy("When"), gettext_lazy("Status"), gettext_lazy("Amount")],
+        "rows": [
+            {
+                "cells": [display(dose, "at"), display(dose, "status"), display(dose, "dose")],
+                "detail_url": reverse("records:doses_detail", args=[dose.pk]),
+                "source": dose.source,
+                "reported_by": dose.reported_by,
+                "corrected": dose.valid_until is not None,
+                "edit_url": reverse("records:doses_edit", args=[dose.pk])
+                if dose.valid_until is None
+                else None,
+                "delete_url": reverse("records:doses_delete", args=[dose.pk])
+                if dose.valid_until is None
+                else None,
+            }
+            for dose in doses
+        ],
+    }
+
+
 RESOURCES = {
     "goals": {
         "model": M.Goal,
@@ -536,6 +563,7 @@ RESOURCES = {
             "source",
             "reported_by",
         ],
+        "related": dose_rows,
     },
     "vaccinations": {
         "model": M.Vaccination,
@@ -733,6 +761,7 @@ def resource_views(slug, config):
             "detail_actions": staticmethod(config["detail_actions"])
             if config.get("detail_actions")
             else None,
+            "related": staticmethod(config["related"]) if config.get("related") else None,
         },
     ).as_view()
     create_view = type(
@@ -1384,6 +1413,59 @@ def regimen(request):
         for course in courses
     ]
     return render(request, "records/regimen.html", {"title": "Regimen", "rows": rows})
+
+
+@login_required
+def doses_detail(request, pk):
+    if request.method not in ("GET", "HEAD"):
+        return HttpResponseNotAllowed(["GET", "HEAD"])
+    row = get_object_or_404(M.Dose._default_manager.filter(user=request.user), pk=pk)
+    fields = ["medication", "status", "at", "scheduled_for", "dose", "reason"]
+    rows = [(name.replace("_", " ").capitalize(), display(row, name)) for name in fields]
+    if row.valid_until is not None:
+        rows.append((gettext_lazy("Valid until"), display(row, "valid_until")))
+    return render(
+        request,
+        "records/detail.html",
+        {
+            "title": gettext_lazy("Dose"),
+            "rows": rows,
+            "edit_url": reverse("records:doses_edit", args=[pk])
+            if row.valid_until is None
+            else None,
+            "delete_url": reverse("records:doses_delete", args=[pk]),
+            "source": row.source,
+            "reported_by": row.reported_by,
+            "detail_actions": [
+                (
+                    gettext_lazy("Course"),
+                    reverse("records:medications_detail", args=[row.medication_id]),
+                )
+            ],
+        },
+    )
+
+
+class DoseUpdate(RecordUpdate):
+    model = M.Dose
+    form_class = F.DoseForm
+    title = "Edit dose"
+    success_url_name = "records:doses_detail"
+
+
+DoseEdit = DoseUpdate.as_view()
+
+
+class DoseDelete(RecordDelete):
+    model = M.Dose
+    title = "Delete dose"
+    success_url_name = "records:doses_detail"
+
+    def get_success_url(self):
+        return reverse("records:medications_detail", args=[self.object.medication_id])
+
+
+DoseDeleteView = DoseDelete.as_view()
 
 
 @login_required

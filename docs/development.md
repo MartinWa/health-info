@@ -122,7 +122,7 @@ meant to).
 | API contract | `test_api` (envelope, auth, paging, write rules), `test_api_contract` (the published schema), `test_api_isolation` (every route, driven from the schema) |
 | Isolation and leaks | `test_isolation` (another account's id is 404), `test_sentinels` (no field is echoed back), `test_regressions` |
 | Auth and sessions | `test_auth`, `test_tokens`, `test_csrf`, `test_headers`, `test_request_log` |
-| Data rules | `test_schedule` (expected doses and adherence, hand-counted cases first), `test_registry`, `test_memory`, `test_labs_and_polish`, `test_summary_surface` |
+| Data rules | `test_schedule` (expected doses and adherence, hand-counted cases first), `test_registry`, `test_memory`, `test_labs_and_polish`, `test_summary_surface`, `test_doses_ui` |
 | Storage and images | `test_backup`, `test_restore`, `test_server`, `test_settings`, `test_secrets` |
 | Chrome | `test_ui`, `test_navigation`, `test_i18n`, `test_targets` (44×44 px, read from the stylesheet), `test_admin`, `test_hygiene`, `test_migrations` |
 
