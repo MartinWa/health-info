@@ -6,6 +6,7 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from django.utils import timezone
+from ninja.params.functions import Header
 from ninja.params.models import Query as QueryField
 from ninja.params.models import QueryModel
 from pydantic import BeforeValidator, ConfigDict
@@ -106,6 +107,15 @@ OFFSET_QUERY = StrictQuery(0, description="Rows to skip; must not be negative.")
 START_QUERY = StrictQuery(None, description="First day of the window (YYYY-MM-DD), inclusive.")
 END_QUERY = StrictQuery(
     None, description="Last day of the window (YYYY-MM-DD), inclusive. Defaults to today."
+)
+IDEMPOTENCY_QUERY = Header(
+    "",
+    alias="Idempotency-Key",
+    max_length=64,
+    description=(
+        "An identifier for one client attempt, never derived from the body: a repeat with a "
+        "key this owner already used answers that row with `200` instead of appending another."
+    ),
 )
 
 

@@ -144,6 +144,7 @@ def error_payload(
     allowed: list[str] | None = None,
     required: list[str] | None = None,
     unknown: list[str] | None = None,
+    fields: dict[str, str] | None = None,
 ) -> dict:
     return {
         **envelope(),
@@ -154,6 +155,7 @@ def error_payload(
             "allowed": allowed,
             "required": required,
             "unknown": unknown,
+            "fields": fields,
         },
     }
 
@@ -166,9 +168,10 @@ def error_response(
     allowed: list[str] | None = None,
     required: list[str] | None = None,
     unknown: list[str] | None = None,
+    fields: dict[str, str] | None = None,
 ) -> HttpResponse:
     response = HttpResponse(
-        json.dumps(error_payload(code, message, details, allowed, required, unknown)),
+        json.dumps(error_payload(code, message, details, allowed, required, unknown, fields)),
         status=status,
         content_type="application/json",
     )

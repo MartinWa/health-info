@@ -1,6 +1,8 @@
 """The three-way domain state: what "none" outlives and what takes it back."""
 
 import json
+from datetime import date
+from decimal import Decimal
 
 import pytest
 from django.urls import reverse
@@ -154,3 +156,51 @@ def test_none_outlives_a_row_of_its_own_that_was_dismissed(user, api, logged_in)
 
     assert summary["constraints"]["allergies"]["state"] == "none"
     assert "allergies" not in summary["missing"]
+
+
+def split_course(logged_in, medication, change_date):
+    return logged_in.post(
+        reverse("records:medications_edit", args=[medication.pk]),
+        {
+            "kind": "medication",
+            "substance": medication.substance,
+            "strength": "16",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": medication.started.isoformat(),
+            "change_date": change_date,
+            "with_food": "",
+        },
+    )
+
+
+def test_a_split_answers_the_none_though_its_created_at_predates_it(
+    user, api, logged_in, course, known_since
+):
+    first = course(started=date(2026, 11, 1), strength=Decimal("8"))
+    first.full_clean()
+    first.save()
+    known_since(first)
+    assert put_state(api, "medications", "none").status_code == 200
+    assert M.domain_state(user, "medications") == "none"
+
+    assert split_course(logged_in, first, "2026-11-04").status_code == 303
+
+    assert M.Medication._default_manager.filter(user=user).count() == 2
+    split = M.Medication._default_manager.get(user=user, started=date(2026, 11, 4))
+    explicit = M.DomainState._default_manager.get(user=user, domain="medications")
+    assert split.created_at < explicit.updated_at < split.updated_at
+    assert M.domain_state(user, "medications") == "present"
+
+
+def test_a_row_recorded_before_the_none_and_left_alone_still_answers_none(user, api, course):
+    first = course(started=date(2026, 11, 1))
+    first.full_clean()
+    first.save()
+
+    assert put_state(api, "medications", "none").status_code == 200
+
+    assert M.Medication._default_manager.filter(user=user).count() == 1
+    assert M.domain_state(user, "medications") == "none"

@@ -91,9 +91,10 @@ def test_an_unreadable_status_does_not_turn_a_dismissed_course_into_an_overlap(u
     assert str(R.COURSE_OVERLAP) not in str(form.errors)
 
 
-def test_a_schedule_only_change_splits_the_course(user, logged_in, course):
+def test_a_schedule_only_change_splits_the_course(user, logged_in, course, known_since):
     medication = course(started=date(2026, 11, 1))
     medication.save()
+    known_since(medication)
     response = logged_in.post(
         reverse("records:medications_edit", args=[medication.pk]),
         medication_post(times="20:00", change_date="2026-11-04"),
@@ -335,7 +336,7 @@ def test_prn_courses_have_a_log_button(user, logged_in, course):
 
 
 @pytest.fixture
-def saved_course(user):
+def saved_course(user, known_since):
     def make(**overrides):
         values = {
             "user": user,
@@ -344,7 +345,7 @@ def saved_course(user):
             "started": date(2026, 11, 2),
         }
         values.update(overrides)
-        return M.Medication._default_manager.create(**values)
+        return known_since(M.Medication._default_manager.create(**values), values["started"])
 
     return make
 

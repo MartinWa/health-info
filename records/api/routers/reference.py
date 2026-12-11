@@ -4,7 +4,15 @@ from ninja import Router
 
 from records import models as M
 
-from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
+from ..params import (
+    IDEMPOTENCY_QUERY,
+    LIMIT_QUERY,
+    NO_VALUE,
+    OFFSET_QUERY,
+    IntParam,
+    NoQuery,
+    sort_query,
+)
 from ..queries import (
     apply_client_edit,
     apply_practitioner,
@@ -147,12 +155,23 @@ def get_practitioner(request, id: int, query: NoQuery = NO_VALUE):
     return render(PractitionerOut, fetch(M.Practitioner, request, id))
 
 
-@router.post("/allergies", response={201: AllergyItem}, summary="Create an allergy")
-def create_allergy(request, payload: AllergyIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/allergies", response={200: AllergyItem, 201: AllergyItem}, summary="Create an allergy"
+)
+def create_allergy(
+    request,
+    payload: AllergyIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     obj = create_and_audit(
-        M.Allergy, request, payload.model_dump(), verification_status="unconfirmed"
+        M.Allergy,
+        request,
+        payload.model_dump(),
+        verification_status="unconfirmed",
+        key=idempotency_key,
     )
-    return created(request, render(AllergyOut, obj))
+    return created(request, render(AllergyOut, obj), getattr(obj, "replayed", False))
 
 
 @router.patch("/allergies/{id}", response=AllergyItem, summary="Edit an allergy")
@@ -170,9 +189,17 @@ def delete_allergy(request, id: int, query: NoQuery = NO_VALUE):
     return remove(fetch(M.Allergy, request, id), request, "records.Allergy")
 
 
-@router.post("/medications", response={201: MedicationItem}, summary="Create a course")
-def create_medication(request, payload: MedicationIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/medications", response={200: MedicationItem, 201: MedicationItem}, summary="Create a course"
+)
+def create_medication(
+    request,
+    payload: MedicationIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
+    data["schedule"] = data["schedule"] or {}
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = create_and_audit(
         M.Medication,
@@ -180,14 +207,17 @@ def create_medication(request, payload: MedicationIn, query: NoQuery = NO_VALUE)
         data,
         verification_status="unconfirmed",
         practitioner=practitioner,
+        key=idempotency_key,
     )
-    return created(request, render(MedicationOut, obj))
+    return created(request, render(MedicationOut, obj), getattr(obj, "replayed", False))
 
 
 @router.patch("/medications/{id}", response=MedicationItem, summary="Edit a course")
 def update_medication(request, id: int, payload: MedicationPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Medication, request, id)
     data = payload.model_dump(exclude_unset=True)
+    if "schedule" in data:
+        data["schedule"] = data["schedule"] or {}
     moved = apply_practitioner(request, obj, data)
     changed = apply_client_edit(obj, data) or moved
     commit_and_audit(
@@ -201,12 +231,25 @@ def delete_medication(request, id: int, query: NoQuery = NO_VALUE):
     return remove(fetch(M.Medication, request, id), request, "records.Medication")
 
 
-@router.post("/vaccinations", response={201: VaccinationItem}, summary="Create a vaccination")
-def create_vaccination(request, payload: VaccinationIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/vaccinations",
+    response={200: VaccinationItem, 201: VaccinationItem},
+    summary="Create a vaccination",
+)
+def create_vaccination(
+    request,
+    payload: VaccinationIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     obj = create_and_audit(
-        M.Vaccination, request, payload.model_dump(), verification_status="unconfirmed"
+        M.Vaccination,
+        request,
+        payload.model_dump(),
+        verification_status="unconfirmed",
+        key=idempotency_key,
     )
-    return created(request, render(VaccinationOut, obj))
+    return created(request, render(VaccinationOut, obj), getattr(obj, "replayed", False))
 
 
 @router.patch("/vaccinations/{id}", response=VaccinationItem, summary="Edit a vaccination")

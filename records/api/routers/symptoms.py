@@ -7,6 +7,7 @@ from records import models as M
 
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -56,12 +57,17 @@ def list_symptoms(
     )
 
 
-@router.post("/symptoms", response={201: SymptomItem}, summary="Log a symptom")
-def create_symptom(request, payload: SymptomIn, query: NoQuery = NO_VALUE):
+@router.post("/symptoms", response={200: SymptomItem, 201: SymptomItem}, summary="Log a symptom")
+def create_symptom(
+    request,
+    payload: SymptomIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     data["onset_at"] = data["onset_at"] or timezone.now()
-    obj = create_and_audit(M.Symptom, request, data)
-    return created(request, render(SymptomOut, obj))
+    obj = create_and_audit(M.Symptom, request, data, key=idempotency_key)
+    return created(request, render(SymptomOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/symptoms/{id}", response=SymptomItem, summary="Symptom detail")

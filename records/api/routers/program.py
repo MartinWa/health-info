@@ -5,7 +5,15 @@ from ninja import Router
 from records import models as M
 from records import registries as R
 
-from ..params import LIMIT_QUERY, NO_VALUE, OFFSET_QUERY, IntParam, NoQuery, sort_query
+from ..params import (
+    IDEMPOTENCY_QUERY,
+    LIMIT_QUERY,
+    NO_VALUE,
+    OFFSET_QUERY,
+    IntParam,
+    NoQuery,
+    sort_query,
+)
 from ..queries import (
     collection,
     commit_and_audit,
@@ -35,14 +43,19 @@ def list_programs(
     )
 
 
-@router.post("/programs", response={201: ProgramItem}, summary="Create a program")
-def create_program(request, payload: ProgramIn, query: NoQuery = NO_VALUE):
+@router.post("/programs", response={200: ProgramItem, 201: ProgramItem}, summary="Create a program")
+def create_program(
+    request,
+    payload: ProgramIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     data["workout_types"] = [
         R.normalise_workout_type(item) for item in data["workout_types"] if item.strip()
     ]
-    obj = create_and_audit(M.Program, request, data)
-    return created(request, render(ProgramOut, obj))
+    obj = create_and_audit(M.Program, request, data, key=idempotency_key)
+    return created(request, render(ProgramOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/programs/{id}", response=ProgramItem, summary="Program detail")

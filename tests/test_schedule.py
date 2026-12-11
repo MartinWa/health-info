@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from django.utils import timezone
 
+from records import forms as F
 from records import models as M
 from records import schedule as S
 
@@ -105,8 +106,10 @@ def test_two_courses_of_one_substance_cannot_overlap(course, user):
 
 
 @pytest.fixture
-def saved_course(user):
-    def make(**overrides):
+def saved_course(user, known_since):
+    """A stored course whose lineage is as old as its start, unless a test says otherwise."""
+
+    def make(created=None, **overrides):
         values = {
             "user": user,
             "substance": "Candesartan",
@@ -114,7 +117,9 @@ def saved_course(user):
             "started": date(2026, 11, 2),
         }
         values.update(overrides)
-        return M.Medication._default_manager.create(**values)
+        return known_since(
+            M.Medication._default_manager.create(**values), created or values["started"]
+        )
 
     return make
 
@@ -270,3 +275,87 @@ def test_generated_schedules_match_naive_loop(seed, course):
     course(schedule=schedule, started=started, stopped=stopped)
     got = S.due_dates(schedule, started, start, end, stopped)
     assert got == naive_expected_days(schedule, started, start, end, stopped)
+
+
+def test_a_course_written_today_expects_nothing_before_today(user, saved_course):
+    """Recording a history does not assert the doses that came before the row existed."""
+    saved_course(created=timezone.localdate())
+
+    result = S.adherence(user, *WEEK)
+
+    assert (result["expected"], result["unlogged"], result["coverage"]) == (0, 0, None)
+
+
+def test_the_day_the_row_was_written_on_is_expected(user, saved_course):
+    saved_course(created=date(2026, 11, 4))
+
+    result = S.adherence(user, *WEEK)
+
+    assert result["expected"] == 5
+    assert [day["unlogged"] for day in result["days"]] == [0, 0, 1, 1, 1, 1, 1]
+    assert result["coverage"] == 0.0
+
+
+def test_a_correction_inherits_the_day_its_lineage_became_knowable(user, saved_course):
+    old = saved_course(created=date(2026, 11, 2))
+    replacement = M.Medication(
+        user=user,
+        substance="Candesartan",
+        schedule={"type": "daily", "times": ["20:00"]},
+        started=date(2026, 11, 2),
+    )
+    M.apply_correction(old, replacement)
+
+    result = S.adherence(user, *WEEK)
+
+    assert result["expected"] == 7
+    assert len(S.expected_doses_for_user(user, *WEEK)) == 7
+
+
+def test_a_dose_from_before_the_course_was_on_file_answers_nothing(user, saved_course):
+    medication = saved_course(created=date(2026, 11, 4))
+    for day in (2, 3, 4):
+        dose(user, medication, local(date(2026, 11, day)))
+
+    result = S.adherence(user, *WEEK)
+
+    assert (result["expected"], result["taken"]) == (5, 1)
+    assert result["coverage"] == 0.2
+    assert result["days"][0]["taken"] == result["days"][1]["taken"] == 0
+
+
+def test_a_course_split_before_today_keeps_the_days_its_owner_dated(user, saved_course):
+    today = timezone.localdate()
+    change_date = today - timedelta(days=28)
+    started = change_date - timedelta(days=14)
+    medication = saved_course(started=started, created=started)
+    days = [
+        change_date + timedelta(days=offset) for offset in range((today - change_date).days + 1)
+    ]
+    for day in days:
+        dose(user, medication, local(day))
+    form = F.MedicationForm(
+        user=user,
+        instance=medication,
+        data={
+            "kind": "medication",
+            "substance": "Candesartan",
+            "strength": "16",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": started.isoformat(),
+            "change_date": change_date.isoformat(),
+            "with_food": "",
+        },
+    )
+    assert form.is_valid(), form.errors
+    split = form.save()
+
+    result = S.adherence(user, change_date, today)
+    planned = S.expected_doses_for_user(user, change_date, today, medication=split)
+
+    assert result["taken"] == len(days)
+    assert result["coverage"] <= 1.0
+    assert [slot["date"] for slot in planned] == [day.isoformat() for day in days]

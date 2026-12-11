@@ -1,5 +1,5 @@
 import sys
-from datetime import date
+from datetime import date, datetime, time
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -82,6 +82,24 @@ def make_row(user):
         return V.RESOURCES[slug]["model"]._default_manager.create(user=user, **values)
 
     return make
+
+
+@pytest.fixture
+def known_since(db):
+    """Date a row was knowable from, which is what the dose expansion clamps to.
+
+    A row is written today whatever day its course started, so a test that asks about a past
+    window has to say when the row became knowable.
+    """
+
+    def apply(row, day=None):
+        day = day or row.started or timezone.localdate()
+        stamp = timezone.make_aware(datetime.combine(day, time(0, 0)))
+        type(row)._default_manager.filter(pk=row.pk).update(created_at=stamp)
+        row.created_at = stamp
+        return row
+
+    return apply
 
 
 @pytest.fixture

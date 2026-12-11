@@ -64,7 +64,23 @@ ALLERGY_TYPE = ("allergy", "intolerance")
 ALLERGY_SEVERITY = ("mild", "moderate", "severe", "anaphylaxis")
 ALLERGY_CRITICALITY = ("low", "high", "unable_to_assess")
 MEDICATION_KIND = ("medication", "supplement")
-SCHEDULE_TYPE = ("daily", "interval", "weekly", "cycle", "prn")
+# The fields each schedule shape adds to the two keys they all carry. The API document builds
+# its shapes from this table, so a tag added here is published with it, never refused as
+# `union_tag_invalid`.
+SCHEDULE_SHAPES = {
+    "daily": (),
+    "interval": ("every_days",),
+    "weekly": ("days_of_week",),
+    "cycle": ("on_days", "off_days"),
+    "prn": ("max_per_day",),
+}
+SCHEDULE_TYPE = tuple(SCHEDULE_SHAPES)
+# The bounds each shape accepts, shared by the enforcer below and the API's own document.
+INTERVAL_DAYS = (1, 365)
+WEEKDAYS = (1, 7)
+CYCLE_ON_DAYS = (1, 365)
+CYCLE_OFF_DAYS = (0, 365)
+PRN_PER_DAY = (1, 24)
 WITH_FOOD = ("no_requirement", "with", "without")
 DOSE_STATUS = ("taken", "skipped")
 SYMPTOM_INTERFERENCE = ("none", "mild", "moderate", "severe")
@@ -469,9 +485,11 @@ def validate_schedule(data):
     schedule = {"type": kind}
     if kind == "interval":
         every = data.get("every_days")
-        if not isinstance(every, int) or isinstance(every, bool) or not 1 <= every <= 365:
+        low, high = INTERVAL_DAYS
+        if not isinstance(every, int) or isinstance(every, bool) or not low <= every <= high:
             raise ValidationError(
-                "An interval schedule needs every_days between 1 and 365.", code="every_days"
+                f"An interval schedule needs every_days between {low} and {high}.",
+                code="every_days",
             )
         schedule["every_days"] = every
     elif kind == "weekly":
@@ -480,29 +498,38 @@ def validate_schedule(data):
             raise ValidationError(
                 "A weekly schedule needs at least one weekday.", code="days_of_week"
             )
+        low, high = WEEKDAYS
         if any(
-            not isinstance(day, int) or isinstance(day, bool) or not 1 <= day <= 7 for day in days
+            not isinstance(day, int) or isinstance(day, bool) or not low <= day <= high
+            for day in days
         ):
-            raise ValidationError("Weekdays are ISO numbers 1 to 7.", code="days_of_week")
+            raise ValidationError(f"Weekdays are ISO numbers {low} to {high}.", code="days_of_week")
         schedule["days_of_week"] = sorted(set(days))
     elif kind == "cycle":
         on_days = data.get("on_days")
         off_days = data.get("off_days")
-        if not isinstance(on_days, int) or isinstance(on_days, bool) or not 1 <= on_days <= 365:
+        low, high = CYCLE_ON_DAYS
+        if not isinstance(on_days, int) or isinstance(on_days, bool) or not low <= on_days <= high:
             raise ValidationError(
-                "A cycle schedule needs on_days between 1 and 365.", code="on_days"
+                f"A cycle schedule needs on_days between {low} and {high}.", code="on_days"
             )
-        if not isinstance(off_days, int) or isinstance(off_days, bool) or not 0 <= off_days <= 365:
+        low, high = CYCLE_OFF_DAYS
+        if (
+            not isinstance(off_days, int)
+            or isinstance(off_days, bool)
+            or not low <= off_days <= high
+        ):
             raise ValidationError(
-                "A cycle schedule needs off_days between 0 and 365.", code="off_days"
+                f"A cycle schedule needs off_days between {low} and {high}.", code="off_days"
             )
         schedule["on_days"] = on_days
         schedule["off_days"] = off_days
     elif kind == "prn":
         limit = data.get("max_per_day")
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 24:
+        low, high = PRN_PER_DAY
+        if not isinstance(limit, int) or isinstance(limit, bool) or not low <= limit <= high:
             raise ValidationError(
-                "A PRN schedule needs max_per_day between 1 and 24.", code="max_per_day"
+                f"A PRN schedule needs max_per_day between {low} and {high}.", code="max_per_day"
             )
         schedule["max_per_day"] = limit
     times = data.get("times")

@@ -60,11 +60,12 @@ def test_the_adherence_heatmap_marks_every_day_of_the_window(user, logged_in, co
     assert "level-" in body
 
 
-def test_an_as_needed_dose_does_not_mark_its_day_complete(user, course):
+def test_an_as_needed_dose_does_not_mark_its_day_complete(user, course, known_since):
     today = timezone.localdate()
     yesterday = today - timedelta(days=1)
     medication = course(started=yesterday)
     medication.save()
+    known_since(medication)
     slot = S.planned_slots(user, yesterday, yesterday)[0]["scheduled_for"]
     M.Dose._default_manager.create(
         user=user, medication=medication, status="taken", at=slot, scheduled_for=slot

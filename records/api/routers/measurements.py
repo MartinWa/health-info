@@ -1,6 +1,6 @@
 """Measurements: one panel per reading, its components, and the context each metric takes."""
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from ninja import Router
 
@@ -10,6 +10,7 @@ from records import registries as R
 from ..contract import Problem, invalid_field
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -22,6 +23,7 @@ from ..params import (
 )
 from ..queries import (
     audit,
+    beaten_or_raise,
     commit,
     commit_and_audit,
     corrects_target,
@@ -32,6 +34,7 @@ from ..queries import (
     reject_corrected,
     remove,
     render,
+    repeated,
     resolve_metric_or_422,
     user_of,
     validate_fields,
@@ -70,14 +73,23 @@ def list_measurements(
     )
 
 
-@router.post("/measurements", response={201: MeasurementItem}, summary="Log a measurement")
-def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/measurements",
+    response={200: MeasurementItem, 201: MeasurementItem},
+    summary="Log a measurement",
+)
+def create_measurement(
+    request,
+    payload: MeasurementIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     metric = resolve_metric_or_422(payload.metric)
     at = payload.at or timezone.now()
     if metric.code == "blood_pressure":
         if payload.corrects_id is not None:
             raise invalid_field("corrects_id", "A panel is corrected as a whole in the UI.")
-        return _create_blood_pressure(request, payload, at)
+        return _create_blood_pressure(request, payload, at, idempotency_key)
     if payload.components is not None:
         raise invalid_field("components", "Only a blood pressure reading has components.")
     if payload.pulse is not None:
@@ -106,8 +118,10 @@ def create_measurement(request, payload: MeasurementIn, query: NoQuery = NO_VALU
         note=payload.note,
         **{key: value for key, value in context.items() if value is not None},
     )
-    commit_and_audit(request, obj, "create", "records.Measurement", old=old)
-    return created(request, render(MeasurementOut, obj, warnings))
+    obj = commit_and_audit(
+        request, obj, "create", "records.Measurement", old=old, key=idempotency_key
+    )
+    return created(request, render(MeasurementOut, obj, warnings), getattr(obj, "replayed", False))
 
 
 def _check_context(metric, context):
@@ -118,7 +132,11 @@ def _check_context(metric, context):
 
 
 @transaction.atomic
-def _create_blood_pressure(request, payload: MeasurementIn, at):
+def _create_blood_pressure(request, payload: MeasurementIn, at, key):
+    key = key.strip()
+    existing = repeated(M.Measurement, request, key)
+    if existing is not None:
+        return created(request, render(MeasurementOut, existing), replayed=True)
     if payload.value is not None:
         raise invalid_field("value", "A blood pressure reading carries components, not a value.")
     if payload.components is None:
@@ -146,6 +164,7 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         user=user,
         source=M.Source.CLIENT,
         reported_by=name,
+        idempotency_key=key,
         metric="blood_pressure",
         at=at,
         note=payload.note,
@@ -153,8 +172,13 @@ def _create_blood_pressure(request, payload: MeasurementIn, at):
         posture=context.get("posture") or "",
         side=context.get("side") or "",
     )
-    validate_fields(panel)
-    panel.save()
+    try:
+        with transaction.atomic():
+            validate_fields(panel)
+            panel.save()
+    except (IntegrityError, Problem) as exc:
+        beaten = beaten_or_raise(exc, M.Measurement, request, key)
+        return created(request, render(MeasurementOut, beaten, warnings), replayed=True)
     for code, value in readings.items():
         metric = R.METRICS[code]
         M.Measurement._default_manager.create(

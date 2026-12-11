@@ -157,19 +157,78 @@ def audit(request, action, kind, object_id="", detail=None):
     )
 
 
-def commit_and_audit(request, obj, action, kind, detail=None, old=None):
-    """The row and the audit row that names it land together, or neither does."""
+def _standing(model, request, key):
+    """The row this key wrote that still stands, which is its last correction if it was replaced.
+
+    A retry answers what the caller would see today, so a key that wrote a row a correction has
+    since replaced answers the replacement rather than a row no list shows. The walk stops at a
+    chain long enough to be a cycle rather than a lineage.
+    """
+    if not key:
+        return None
+    row = model._default_manager.filter(user=user_of(request), idempotency_key=key).first()
+    if row is None or not any(field.name == "corrects" for field in model._meta.fields):
+        return row
+    for _hop in range(S.CHAIN_LIMIT):
+        successor = model._default_manager.filter(user=user_of(request), corrects_id=row.pk).first()
+        if successor is None:
+            break
+        row = successor
+    return row
+
+
+def repeated(model, request, key):
+    """The row this owner already wrote under the key, or the row now standing in its place."""
+    row = _standing(model, request, key)
+    if row is not None:
+        row.replayed = True
+    return row
+
+
+def beaten_or_raise(exc, model, request, key):
+    """The row that won the race for this key, or the refusal the write really earned."""
+    beaten = _standing(model, request, key)
+    if beaten is None:
+        raise exc
+    beaten.replayed = True
+    return beaten
+
+
+def commit_and_audit(request, obj, action, kind, detail=None, old=None, key=""):
+    """The row and the audit row that names it land together, or neither does.
+
+    A key the client has already used answers the row that attempt wrote, or the row now standing
+    in its place, and writes nothing: the lookup is the shortcut. The promise is the unique
+    constraint on owner and key, which refuses the second row whether the model checks it or the
+    database does, so a lookup that missed still answers the row that won rather than failing the
+    write.
+    """
+    key = key.strip() if action == "create" else ""
     with transaction.atomic():
-        save_record(obj, old)
+        if action == "create":
+            existing = repeated(type(obj), request, key)
+            if existing is not None:
+                return existing
+            obj.idempotency_key = key
+        try:
+            with transaction.atomic():
+                save_record(obj, old)
+        except (IntegrityError, Problem) as exc:
+            return beaten_or_raise(exc, type(obj), request, key)
         audit(request, action, kind, obj.pk, detail)
     return obj
 
 
-def create_and_audit(model, request, data, **forced):
+def create_and_audit(model, request, data, *, key="", **forced):
     """A client row and the audit row that names it land together, or neither does."""
     old = corrects_target(model, request, data)
     return commit_and_audit(
-        request, new_object(model, request, data, **forced), "create", model._meta.label, old=old
+        request,
+        new_object(model, request, data, **forced),
+        "create",
+        model._meta.label,
+        old=old,
+        key=key,
     )
 
 
@@ -202,8 +261,9 @@ def remove(obj, request, kind, path="id"):
     return HttpResponse(status=204)
 
 
-def created(request, payload):
-    response = api.create_response(request, payload, status=201)
+def created(request, payload, replayed=False):
+    """A write answer: `201` for a new row, `200` for the one this key already wrote."""
+    response = api.create_response(request, payload, status=200 if replayed else 201)
     response["Location"] = f"{request.path.rstrip('/')}/{payload['id']}"
     return response
 

@@ -16,6 +16,7 @@ from ninja.security import HttpBearer
 from pydantic.json_schema import models_json_schema
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 
 from .contract import (
@@ -34,7 +35,41 @@ _DOCUMENTED_ERRORS = {status: message for status, (_, message) in STATUS_CODES.i
 _DELETE_CONFLICT_TEXT = "Conflict. A delete answers " + ", ".join(
     f"`{code}`" for code in DELETE_CONFLICTS
 )
-_SHAPE_TELLS = {"missing": "required", "extra_forbidden": "unknown"}
+# What a refusal says about one field. The two shape tells shipped first; the rest name the
+# kind of mistake so a client can retry the right half of a body.
+_TELLS = {
+    "missing": "required",
+    "extra_forbidden": "unknown",
+    "date_from_datetime_inexact": "precision",
+    "date_parsing": "format",
+    "date_from_datetime_parsing": "format",
+    "datetime_parsing": "format",
+    "timezone_aware": "timezone",
+    "string_pattern_mismatch": "format",
+    "enum": "member",
+    "literal_error": "member",
+    "union_tag_invalid": "member",
+    "union_tag_not_found": "required",
+    "less_than": "range",
+    "less_than_equal": "range",
+    "greater_than": "range",
+    "greater_than_equal": "range",
+    "multiple_of": "range",
+    "string_too_long": "too_long",
+    "string_too_short": "too_short",
+    "too_short": "too_short",
+    "value_error": "invalid",
+}
+
+
+def _tell(error):
+    """One field's refusal in a word: a tell, or pydantic's own type."""
+    kind = error.get("type")
+    if kind in _TELLS:
+        return _TELLS[kind]
+    if kind and (kind.endswith("_type") or kind.endswith("_parsing")):
+        return "type"
+    return kind
 
 
 def _document_error_responses(schema):
@@ -110,19 +145,25 @@ def _handle_problem(request, exc: Problem):
 def _handle_validation(request, exc: NinjaValidationError):
     details = []
     tells = {"required": [], "unknown": []}
+    fields = {}
     for error in exc.errors:
         # Pydantic prefixes the source and the parameter name; the client needs the field.
         parts = [str(part) for part in error.get("loc", ())]
         while parts and parts[0] in ("body", "payload", "query", "path", "header"):
             parts.pop(0)
+        # A tagged union names the member it picked; the body picked it, so it is not the field.
+        parts = [part for part in parts if part not in R.SCHEDULE_TYPE]
         # A missing or malformed body names no field of its own, so it names the body.
         name = ".".join(parts) or "body"
         if name not in details:
             details.append(name)
-        # The error type says whether the field was left out or never declared; the value it
-        # carried stays out either way.
-        tell = _SHAPE_TELLS.get(error.get("type"))
-        if tell is not None and name not in tells[tell]:
+        # The error type says what went wrong with that field: left out, never declared, of the
+        # wrong JSON type, not a member, at the wrong precision, or the wrong kind of value.
+        # The value it carried stays out.
+        tell = _tell(error)
+        if tell is not None and name not in fields:
+            fields[name] = tell
+        if tell in tells and name not in tells[tell]:
             tells[tell].append(name)
     return error_response(
         422,
@@ -131,6 +172,7 @@ def _handle_validation(request, exc: NinjaValidationError):
         details or None,
         required=tells["required"] or None,
         unknown=tells["unknown"] or None,
+        fields=fields or None,
     )
 
 

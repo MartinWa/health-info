@@ -7,6 +7,7 @@ from records import models as M
 
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -56,12 +57,17 @@ def list_notes(
     )
 
 
-@router.post("/notes", response={201: NoteItem}, summary="Create a note")
-def create_note(request, payload: NoteIn, query: NoQuery = NO_VALUE):
+@router.post("/notes", response={200: NoteItem, 201: NoteItem}, summary="Create a note")
+def create_note(
+    request,
+    payload: NoteIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     data["at"] = data["at"] or timezone.now()
-    obj = create_and_audit(M.Note, request, data)
-    return created(request, render(NoteOut, obj))
+    obj = create_and_audit(M.Note, request, data, key=idempotency_key)
+    return created(request, render(NoteOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/notes/{id}", response=NoteItem, summary="Note detail")

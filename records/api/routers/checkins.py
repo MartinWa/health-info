@@ -7,6 +7,7 @@ from records import models as M
 
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -56,12 +57,19 @@ def list_checkins(
     )
 
 
-@router.post("/checkins", response={201: CheckinItem}, summary="Create a check-in")
-def create_checkin(request, payload: CheckinIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/checkins", response={200: CheckinItem, 201: CheckinItem}, summary="Create a check-in"
+)
+def create_checkin(
+    request,
+    payload: CheckinIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     data["at"] = data["at"] or timezone.now()
-    obj = create_and_audit(M.Checkin, request, data)
-    return created(request, render(CheckinOut, obj))
+    obj = create_and_audit(M.Checkin, request, data, key=idempotency_key)
+    return created(request, render(CheckinOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/checkins/{id}", response=CheckinItem, summary="Check-in detail")

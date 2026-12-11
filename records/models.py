@@ -25,6 +25,19 @@ class Source:
     OWNER, CLIENT, IMPORT, DEVICE = R.SOURCE
 
 
+def idempotent_key_constraint():
+    """One row per owner per key: a retried write cannot leave a second one behind.
+
+    A row written without a key carries the empty string, which is not an attempt, so the
+    condition leaves every ordinary write unconstrained.
+    """
+    return models.UniqueConstraint(
+        fields=["user", "idempotency_key"],
+        condition=~Q(idempotency_key=""),
+        name="%(app_label)s_%(class)s_idem",
+    )
+
+
 class OwnedRecord(models.Model):
     """Every health or memory row: whose it is, who reported it, when it changed."""
 
@@ -35,10 +48,12 @@ class OwnedRecord(models.Model):
     reported_by = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    idempotency_key = models.CharField(max_length=64, blank=True, default="", editable=False)
 
     class Meta:
         abstract = True
         ordering = ["-created_at"]
+        constraints = [idempotent_key_constraint()]
 
     @property
     def is_client_written(self):
@@ -243,6 +258,7 @@ class Goal(Correctable):
 
     class Meta(OwnedRecord.Meta):
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(condition=Q(priority__gte=1), name="goal_priority_min"),
         ]
 
@@ -268,12 +284,13 @@ class Program(Correctable):
 
     class Meta(OwnedRecord.Meta):
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(ended__gte=F("started"))
                 | Q(ended__isnull=True)
                 | Q(started__isnull=True),
                 name="program_ended_after_started",
-            )
+            ),
         ]
 
     def __str__(self):
@@ -289,10 +306,11 @@ class Event(OwnedRecord):
     class Meta(OwnedRecord.Meta):
         indexes = [models.Index(fields=["user", "start"])]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(end__gte=F("start")) | Q(end__isnull=True),
                 name="event_end_after_start",
-            )
+            ),
         ]
 
     def __str__(self):
@@ -390,19 +408,20 @@ class Medication(Correctable):
     practitioner = models.ForeignKey(
         Practitioner, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    purpose_note = models.TextField(blank=True)
+    purpose_note = models.TextField(blank=True, validators=[MaxLengthValidator(2000)])
     verification_status = models.CharField(
         max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
     )
 
     class Meta(OwnedRecord.Meta):
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(stopped__gte=F("started"))
                 | Q(stopped__isnull=True)
                 | Q(started__isnull=True),
                 name="medication_stopped_after_started",
-            )
+            ),
         ]
 
     def check_overlap(self):
@@ -451,11 +470,12 @@ class Dose(Correctable):
             models.Index(fields=["medication", "at"]),
         ]
         constraints = [
+            idempotent_key_constraint(),
             models.UniqueConstraint(
                 fields=["user", "medication", "scheduled_for"],
                 condition=Q(scheduled_for__isnull=False, valid_until__isnull=True),
                 name="uniq_dose_per_slot",
-            )
+            ),
         ]
 
     def __str__(self):
@@ -471,6 +491,7 @@ class Vaccination(Correctable):
     lot = models.CharField(max_length=100, blank=True)
     at = models.DateField(null=True, blank=True)
     site = models.CharField(max_length=100, blank=True)
+    note = models.TextField(blank=True, validators=[MaxLengthValidator(2000)])
     verification_status = models.CharField(
         max_length=12, choices=R.choices(R.VERIFICATION_STATUS), default="confirmed"
     )
@@ -498,11 +519,12 @@ class Lab(OwnedRecord):
         ordering = ["-collected_at"]
         indexes = [models.Index(fields=["user", "-collected_at"])]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=(Q(value__isnull=False) & Q(value_text__isnull=True))
                 | (Q(value__isnull=True) & Q(value_text__isnull=False)),
                 name="lab_value_xor_text",
-            )
+            ),
         ]
 
     def clean(self):
@@ -611,6 +633,7 @@ class Symptom(OwnedRecord):
         ordering = ["-onset_at"]
         indexes = [models.Index(fields=["user", "-onset_at"])]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(severity__gte=0, severity__lte=R.SYMPTOM_SEVERITY_MAX)
                 | Q(severity__isnull=True),
@@ -646,7 +669,7 @@ class Checkin(OwnedRecord):
                 name=f"checkin_{field}_range",
             )
             for field in R.CHECKIN_FIELDS
-        ]
+        ] + [idempotent_key_constraint()]
 
     def __str__(self):
         return f"Check-in {self.at:%Y-%m-%d}"
@@ -692,6 +715,7 @@ class MemoryEntry(OwnedRecord):
             models.Index(fields=["user", "pinned", "-observed_at"]),
         ]
         constraints = [
+            idempotent_key_constraint(),
             models.CheckConstraint(
                 condition=Q(importance__gte=1, importance__lte=5), name="memory_importance_range"
             ),
@@ -769,6 +793,8 @@ def apply_correction(old, correction):
             old.valid_until = correction.observed_at
             old.save(update_fields=["status", "valid_until", "updated_at"])
             return correction
+        if isinstance(old, Appointment):
+            correction.status = old.status
         old.valid_until = timezone.now()
         old.save(update_fields=["valid_until", "updated_at"])
         correction.full_clean()
@@ -817,7 +843,7 @@ def account_midnight(day):
     return start.astimezone(UTC).astimezone(zone)
 
 
-class Appointment(OwnedRecord):
+class Appointment(Correctable):
     at = models.DateTimeField()
     on = models.DateField(null=True, blank=True)
     practitioner = models.ForeignKey(
@@ -852,6 +878,7 @@ def upcoming_appointments(user):
         Q(on__gte=timezone.localdate()) | Q(on__isnull=True, at__gte=timezone.now()),
         user=user,
         status="planned",
+        valid_until__isnull=True,
     )
 
 
@@ -905,14 +932,14 @@ DOMAIN_MODELS = {
 
 
 def domain_state(user, domain):
-    """Rows mean present; an explicit none stands until a newer row answers it."""
+    """Rows mean present; an explicit none stands until a row recorded or changed after it."""
     model = DOMAIN_MODELS.get(domain)
     explicit = DomainState.objects.filter(user=user, domain=domain).first()
     if explicit is not None and explicit.state == "none":
         answered = (
             model is not None
             and live_rows(model._default_manager.filter(user=user))
-            .filter(created_at__gt=explicit.updated_at)
+            .filter(Q(created_at__gt=explicit.updated_at) | Q(updated_at__gt=explicit.updated_at))
             .exists()
         )
         if not answered:

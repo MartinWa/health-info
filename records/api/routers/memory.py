@@ -8,6 +8,7 @@ from records import models as M
 from ..contract import invalid, invalid_field
 from ..params import (
     END_QUERY,
+    IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
@@ -68,12 +69,19 @@ def list_memory(
     )
 
 
-@router.post("/memory", response={201: MemoryItem}, summary="Record a claim or a correction")
-def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
+@router.post(
+    "/memory", response={200: MemoryItem, 201: MemoryItem}, summary="Record a claim or a correction"
+)
+def create_memory(
+    request,
+    payload: MemoryIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
     data = payload.model_dump()
     corrects_id = data.pop("corrects_id")
     if corrects_id is None:
-        obj = create_and_audit(M.MemoryEntry, request, data)
+        obj = create_and_audit(M.MemoryEntry, request, data, key=idempotency_key)
     else:
         old = fetch(M.MemoryEntry, request, corrects_id, path="corrects_id")
         reject_locked(old, "corrects_id")
@@ -94,8 +102,10 @@ def create_memory(request, payload: MemoryIn, query: NoQuery = NO_VALUE):
             entry.full_clean()
         except DjangoValidationError as exc:
             raise invalid(exc, instance=entry) from exc
-        obj = commit_and_audit(request, entry, "create", "records.MemoryEntry", old=old)
-    return created(request, render(MemoryOut, obj))
+        obj = commit_and_audit(
+            request, entry, "create", "records.MemoryEntry", old=old, key=idempotency_key
+        )
+    return created(request, render(MemoryOut, obj), getattr(obj, "replayed", False))
 
 
 @router.get("/memory/{id}", response=MemoryItem, summary="Memory entry detail")

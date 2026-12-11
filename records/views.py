@@ -532,6 +532,7 @@ RESOURCES = {
             "lot",
             "at",
             "site",
+            "note",
             "source",
             "reported_by",
         ],

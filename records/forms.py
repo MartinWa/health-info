@@ -11,6 +11,7 @@ from django.utils.translation import gettext
 
 from records import models as M
 from records import registries as R
+from records.schedule import earliest_known
 
 
 def _canonical_schedule(schedule):
@@ -563,6 +564,9 @@ class MedicationForm(OwnerForm):
         new.started = change_date
         new.stopped = stopped
         new.save()
+        stamp = earliest_known(old)
+        type(new)._default_manager.filter(pk=new.pk).update(created_at=stamp)
+        new.created_at = stamp
         return new
 
 
@@ -576,6 +580,7 @@ class VaccinationForm(OwnerForm):
             "lot",
             "at",
             "site",
+            "note",
             "verification_status",
         ]
 
@@ -620,6 +625,16 @@ class AppointmentForm(OwnerForm):
         elif at is None:
             cleaned["at"] = M.account_midnight(on)
         return cleaned
+
+    @transaction.atomic
+    def save(self, commit=True):
+        if self.instance.pk:
+            old = M.Appointment.objects.select_for_update().get(pk=self.instance.pk)
+            if old.valid_until is not None:
+                raise ValidationError(
+                    gettext("A correction replaced this appointment; edit its replacement.")
+                )
+        return super().save(commit=commit)
 
 
 class EventForm(OwnerForm):
