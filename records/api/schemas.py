@@ -704,14 +704,37 @@ def canonical_schedule(value):
         ) from None
 
 
-def local_date(value):
-    """A stored day is the account's own day, so an instant is read in the active zone."""
+def local_day(value):
+    """A stored day is the account's own day, so an instant is read in the active zone.
+
+    One field, one name: a day stands as it is, an instant carrying its zone becomes the day it
+    fell on there, an instant without one is a `timezone` refusal, and anything that is neither
+    is a `type` refusal, each naming the field alone.
+    """
     if isinstance(value, datetime):
-        return timezone.localtime(value).date()
-    return value
+        return _instant_day(value)
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        if len(value) > 10 and value[10] in "T ":
+            try:
+                moment = datetime.fromisoformat(value)
+            except ValueError:
+                raise PydanticCustomError("datetime_parsing", "Not a day or an instant.") from None
+            return _instant_day(moment)
+        return value
+    raise PydanticCustomError("date_type", "Input should be a day or an instant")
 
 
-LocalDate = Annotated[date | AwareDatetime, AfterValidator(local_date)]
+def _instant_day(moment):
+    if moment.utcoffset() is None:
+        raise PydanticCustomError(
+            "timezone_aware", "The instant needs a time zone; without one it names two."
+        )
+    return timezone.localtime(moment).date()
+
+
+LocalDate = Annotated[date, BeforeValidator(local_day, json_schema_input_type=date | AwareDatetime)]
 
 
 class StateIn(Strict):

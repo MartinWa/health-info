@@ -376,9 +376,11 @@ missing dose from the days before it, and `coverage` answers about the days the 
 logged. The clamp is the day, not the instant: a course written at 10:50 still expects that
 day's 08:00 slot, so the checklist can be filled in after the fact. A corrected
 course inherits the day its lineage became knowable rather than the day the correction was
-written, so restating a course does not reset its history. The same window is what
-`expected-doses` and the today grid read, so a window that ends before the row existed answers
-nothing.
+written, so restating a course does not reset its history. A course change splits a course the
+owner dated the same way: the row the change starts inherits that day too, so it expects every
+day from the change date on, and a dose already logged against the row before it counts on the
+day it was taken. The same window is what `expected-doses` and the today grid read, so a window
+that ends before the row existed answers nothing.
 
 ### Every other route
 

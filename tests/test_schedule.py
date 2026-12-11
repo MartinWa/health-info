@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from django.utils import timezone
 
+from records import forms as F
 from records import models as M
 from records import schedule as S
 
@@ -321,3 +322,40 @@ def test_a_dose_from_before_the_course_was_on_file_answers_nothing(user, saved_c
     assert (result["expected"], result["taken"]) == (5, 1)
     assert result["coverage"] == 0.2
     assert result["days"][0]["taken"] == result["days"][1]["taken"] == 0
+
+
+def test_a_course_split_before_today_keeps_the_days_its_owner_dated(user, saved_course):
+    today = timezone.localdate()
+    change_date = today - timedelta(days=28)
+    started = change_date - timedelta(days=14)
+    medication = saved_course(started=started, created=started)
+    days = [
+        change_date + timedelta(days=offset) for offset in range((today - change_date).days + 1)
+    ]
+    for day in days:
+        dose(user, medication, local(day))
+    form = F.MedicationForm(
+        user=user,
+        instance=medication,
+        data={
+            "kind": "medication",
+            "substance": "Candesartan",
+            "strength": "16",
+            "unit": "mg",
+            "route": "oral",
+            "schedule_type": "daily",
+            "times": "08:00",
+            "started": started.isoformat(),
+            "change_date": change_date.isoformat(),
+            "with_food": "",
+        },
+    )
+    assert form.is_valid(), form.errors
+    split = form.save()
+
+    result = S.adherence(user, change_date, today)
+    planned = S.expected_doses_for_user(user, change_date, today, medication=split)
+
+    assert result["taken"] == len(days)
+    assert result["coverage"] <= 1.0
+    assert [slot["date"] for slot in planned] == [day.isoformat() for day in days]

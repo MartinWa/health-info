@@ -1235,6 +1235,24 @@ def test_a_vaccination_takes_an_instant_and_keeps_the_accounts_day(api):
     assert body(response)["at"] == "2026-07-01"
 
 
+def test_a_vaccination_refuses_a_number_as_its_day(api):
+    response = post(api, "/api/v1/vaccinations", {"vaccine": "TBE", "at": 5})
+
+    assert response.status_code == 422, body(response)
+    error = body(response)["error"]
+    assert error["details"] == ["at"]
+    assert error["fields"] == {"at": "type"}
+
+
+def test_a_vaccination_refuses_an_instant_without_a_zone(api):
+    response = post(api, "/api/v1/vaccinations", {"vaccine": "TBE", "at": "2026-11-20T09:00:00"})
+
+    assert response.status_code == 422, body(response)
+    error = body(response)["error"]
+    assert error["details"] == ["at"]
+    assert error["fields"] == {"at": "timezone"}
+
+
 def test_a_metric_alias_is_still_a_code_a_goal_accepts(api):
     accepted = post(
         api, "/api/v1/goals", {"metric": "weight", "direction": "decrease", "target": 90}

@@ -11,6 +11,7 @@ from django.utils.translation import gettext
 
 from records import models as M
 from records import registries as R
+from records.schedule import earliest_known
 
 
 def _canonical_schedule(schedule):
@@ -563,6 +564,9 @@ class MedicationForm(OwnerForm):
         new.started = change_date
         new.stopped = stopped
         new.save()
+        stamp = earliest_known(old)
+        type(new)._default_manager.filter(pk=new.pk).update(created_at=stamp)
+        new.created_at = stamp
         return new
 
 

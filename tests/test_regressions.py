@@ -105,7 +105,6 @@ def test_a_schedule_only_change_splits_the_course(user, logged_in, course, known
     assert old.schedule["times"] == ["08:00"]
     assert new.started == date(2026, 11, 4)
     assert new.schedule["times"] == ["20:00"]
-    known_since(new, new.started)
     slots = S.expected_doses_for_user(user, date(2026, 11, 1), date(2026, 11, 7))
     assert len({slot["date"] for slot in slots}) == 7
 
