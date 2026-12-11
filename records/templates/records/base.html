@@ -76,7 +76,7 @@
                 <h3>{% translate "Planning" %}</h3>
                 <a href="{% url 'records:goals_list' %}"{% if request.resolver_match.url_name == "goals_list" %} aria-current="page"{% endif %}>{% translate "Goals" %}</a>
                 <a href="{% url 'records:medications_list' %}"{% if request.resolver_match.url_name == "medications_list" %} aria-current="page"{% endif %}>{% translate "Medication courses" %}</a>
-                <a href="{% url 'records:program' %}"{% if request.resolver_match.url_name == "program" %} aria-current="page"{% endif %}>{% translate "Programme" %}</a>
+                <a href="{% url 'records:programs_list' %}"{% if "programs" in request.resolver_match.url_name %} aria-current="page"{% endif %}>{% translate "Programmes" %}</a>
                 <a href="{% url 'records:person' %}"{% if request.resolver_match.url_name == "person" %} aria-current="page"{% endif %}>{% translate "Person" %}</a>
                 <a href="{% url 'records:environment' %}"{% if request.resolver_match.url_name == "environment" %} aria-current="page"{% endif %}>{% translate "Environment" %}</a>
               </div>

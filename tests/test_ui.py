@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from django.contrib.messages import get_messages
 from django.db import connection
 from django.test import Client
 from django.urls import reverse
@@ -272,7 +273,7 @@ def test_list_shows_a_badge_for_client_written_rows(user, logged_in):
         "records:regimen",
         "records:person",
         "records:environment",
-        "records:program",
+        "records:programs_list",
         "records:goals_list",
         "records:quick_dose",
     ],
@@ -973,3 +974,111 @@ def test_an_edit_url_asks_a_stranger_to_sign_in(user):
 
     assert response.status_code == 302
     assert "/login/" in response["Location"]
+
+
+def test_the_programmes_list_opens_each_row_on_its_own_page(user, logged_in):
+    first = M.Program._default_manager.create(user=user, name="Base block", phase="base")
+    second = M.Program._default_manager.create(user=user, name="Build block", phase="build")
+
+    listing = logged_in.get(reverse("records:programs_list"))
+
+    assert listing.status_code == 200
+    assert [row["cells"][0] for row in listing.context["rows"]] == ["Build block", "Base block"]
+    assert [row["detail_url"] for row in listing.context["rows"]] == [
+        reverse("records:programs_detail", args=[second.pk]),
+        reverse("records:programs_detail", args=[first.pk]),
+    ]
+    for programme in (first, second):
+        detail = logged_in.get(reverse("records:programs_detail", args=[programme.pk]))
+        assert detail.status_code == 200
+        assert programme.name in detail.content.decode()
+
+
+def test_a_programme_is_created_edited_and_deleted_from_its_pages(user, logged_in):
+    created = logged_in.post(
+        reverse("records:programs_new"),
+        {"name": "Base block", "workout_types": "strength_training, Running!"},
+    )
+
+    assert created.status_code == 303
+    programme = M.Program._default_manager.get(user=user)
+    assert programme.workout_types == ["strength_training", "running"]
+
+    edited = logged_in.post(
+        reverse("records:programs_edit", args=[programme.pk]),
+        {"name": "Base block, week 4", "phase": "peak", "sessions_per_week": "4"},
+    )
+
+    assert edited.status_code == 303
+    programme.refresh_from_db()
+    assert (programme.name, programme.phase, programme.sessions_per_week) == (
+        "Base block, week 4",
+        "peak",
+        4,
+    )
+
+    deleted = logged_in.post(reverse("records:programs_delete", args=[programme.pk]))
+
+    assert deleted.status_code == 303
+    assert deleted["Location"] == reverse("records:programs_list")
+    assert not M.Program._default_manager.filter(pk=programme.pk).exists()
+
+
+def test_a_programme_a_correction_dated_out_is_badged_and_cannot_be_edited(user, logged_in):
+    original = M.Program._default_manager.create(user=user, name="Base block", phase="base")
+    replacement = M.Program._default_manager.create(user=user, name="Base block", phase="build")
+    M.apply_correction(original, replacement)
+
+    listing = logged_in.get(reverse("records:programs_list"))
+    response = logged_in.get(reverse("records:programs_edit", args=[original.pk]))
+
+    assert {row["detail_url"]: row["corrected"] for row in listing.context["rows"]} == {
+        reverse("records:programs_detail", args=[replacement.pk]): False,
+        reverse("records:programs_detail", args=[original.pk]): True,
+    }
+    assert response.status_code == 303
+    assert response["Location"] == reverse("records:programs_detail", args=[original.pk])
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert "A correction replaced this record; edit its replacement." in texts
+
+
+def test_the_old_programme_page_redirects_a_get_and_refuses_a_post(user, logged_in):
+    response = logged_in.get(reverse("records:program"))
+
+    assert response.status_code == 301
+    assert response["Location"] == reverse("records:programs_list")
+
+    refused = logged_in.post(reverse("records:program"), {"name": "Base block"})
+
+    assert refused.status_code == 405
+    assert not M.Program._default_manager.filter(user=user).exists()
+
+
+def test_deleting_a_programme_a_correction_replaced_is_refused(user, logged_in):
+    original = M.Program._default_manager.create(user=user, name="Base block")
+    replacement = M.Program._default_manager.create(user=user, name="Build block")
+    M.apply_correction(original, replacement)
+
+    response = logged_in.post(reverse("records:programs_delete", args=[original.pk]))
+
+    texts = [str(message) for message in get_messages(response.wsgi_request)]
+    assert response.status_code == 302
+    assert "A correction replaces this record; delete that first." in texts
+    assert M.Program._default_manager.filter(pk=original.pk).exists()
+
+
+def test_programmes_with_no_start_date_come_back_newest_created_first(user, logged_in):
+    first = M.Program._default_manager.create(user=user, name="First block")
+    second = M.Program._default_manager.create(user=user, name="Second block")
+    third = M.Program._default_manager.create(user=user, name="Third block")
+    M.Program._default_manager.filter(pk__in=[first.pk, second.pk, third.pk]).update(
+        created_at=timezone.now()
+    )
+
+    listing = logged_in.get(reverse("records:programs_list"))
+
+    assert [row["cells"][0] for row in listing.context["rows"]] == [
+        "Third block",
+        "Second block",
+        "First block",
+    ]

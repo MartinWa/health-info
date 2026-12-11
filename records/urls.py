@@ -11,7 +11,7 @@ urlpatterns = [
     path("", V.dashboard, name="dashboard"),
     path("context/person", V.person, name="person"),
     path("context/environment", V.environment, name="environment"),
-    path("context/program", V.program, name="program"),
+    path("context/program", V.program_page_moved, name="program"),
     path("context/goals", V.RESOURCE_VIEWS["goals"]["list"], name="goals_list"),
     path("goals/new", V.RESOURCE_VIEWS["goals"]["new"], name="goals_new"),
     path("goals/<int:pk>", V.RESOURCE_VIEWS["goals"]["detail"], name="goals_detail"),
@@ -60,6 +60,7 @@ urlpatterns += [
 ]
 
 for slug in (
+    "programs",
     "conditions",
     "injuries",
     "allergies",

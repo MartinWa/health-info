@@ -24,7 +24,7 @@ LISTED = [
     "records:practitioners_list",
     "records:goals_list",
     "records:medications_list",
-    "records:program",
+    "records:programs_list",
     "records:person",
     "records:environment",
     "records:search",

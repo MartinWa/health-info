@@ -157,6 +157,7 @@ VALID = {
         "priority": 1,
         "status": "active",
     },
+    "programs": {"name": "sentinel-programme"},
     "conditions": {
         "name": "sentinel-condition",
         "since_precision": "day",
@@ -201,7 +202,6 @@ SINGLETONS = {
         F.EnvironmentForm,
         {"urban_rural": "urban", "work_pattern": "day", "work_load": "light"},
     ),
-    "program": (F.ProgramForm, {"name": "sentinel-programme"}),
     "memory": (
         F.MemoryForm,
         {

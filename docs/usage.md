@@ -83,7 +83,7 @@ Each kind of row has the same three pages, so learning one of them is learning a
 
 The record pages are: conditions, injuries, allergies, medications, vaccinations,
 practitioners, appointments, events, measurements, symptoms, check-ins and notes, plus goals
-and the programme.
+and programmes.
 
 Two rules show up on all of them. A row that belongs to another account is a `404`, never a
 `403`, because the lookup is scoped to you before it is a lookup. And a delete that would
@@ -102,12 +102,18 @@ undoes the correction: the older row is current again.
 birth, gender, height, units, locale, and the **timezone** every page and every derived
 schedule counts days in. `/context/environment` is the living and training context the
 dashboard reads — country, region, urban or not, the equipment you have, work, tobacco,
-alcohol, notes. `/context/program` is the training programme: name, phase, dates, sessions a
-week, deload, progression and the workout types.
+alcohol, notes.
 
 Goals have their own list at `/context/goals`: a metric, a direction, a target and an
 optional review date. A goal whose metric is recorded elsewhere, or a second active goal
 pointing the other way, is saved with a warning rather than refused.
+
+Programmes have their own list at `/programs`, newest first: name, phase, started and
+sessions a week. Each row opens its detail page, which carries the dates, deload, progression
+and the workout types. `/context/program` was the single current programme page and now
+permanently redirects to that list, so an old bookmark still lands; only a `GET` or `HEAD` is
+redirected, and any other method answers `405`, so a stale open form cannot submit into
+nothing.
 
 ## Medication and adherence
 
