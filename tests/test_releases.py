@@ -81,6 +81,24 @@ def test_latest_version_reads_and_caches_the_github_release(monkeypatch):
     assert calls == [releases.LATEST_RELEASE_API]
 
 
+def test_a_page_load_that_finds_the_check_running_answers_without_asking_github(monkeypatch):
+    """A burst of page loads must cost one GitHub call, not one per request."""
+    calls = []
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        return FakeResponse(release_payload("0.2.0"))
+
+    monkeypatch.setattr(releases, "urlopen", fake_urlopen)
+    releases._check_lock.acquire()
+    try:
+        assert releases.latest_version() is None
+    finally:
+        releases._check_lock.release()
+
+    assert calls == []
+
+
 def test_the_request_names_this_app_and_asks_within_a_short_timeout(monkeypatch):
     seen = {}
 
@@ -207,7 +225,7 @@ def test_the_footer_links_the_releases_and_the_repository(client):
     body = client.get(reverse("login")).content.decode()
 
     assert releases.RELEASES_URL in body
-    assert releases.REPOSITORY_URL in body
+    assert f'href="{releases.REPOSITORY_URL}"' in body
     assert "GitHub" in body
     assert "Update available" in body
 

@@ -105,6 +105,9 @@
 
 * { box-sizing: border-box; }
 
+/* `hidden` is a UA rule, so an author `display` rule on the same element would beat it. */
+[hidden] { display: none !important; }
+
 html {
   -webkit-text-size-adjust: 100%;
   /* Reserve the scrollbar track on every page, so a short page is not a few pixels

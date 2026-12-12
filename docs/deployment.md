@@ -58,7 +58,7 @@ by Compose; the table says which.
 | `HEALTH_INFO_TRUST_PROXY` | `false` | believe `X-Forwarded-Proto` and `X-Forwarded-For` |
 | `HEALTH_INFO_TRUSTED_PROXY` | empty — startup fails when the flag is on | the one peer those headers are believed from |
 | `HEALTH_INFO_VERSION` | `development` — the release workflow passes the tag | the version the footer, `/healthz` and the API report; a working copy derives it from `git describe` instead |
-| `HEALTH_INFO_UPDATE_CHECK` | `true` | ask GitHub for the newest stable release and mark the footer version when this build is behind it |
+| `HEALTH_INFO_UPDATE_CHECK` | `true` | ask GitHub for the newest stable release and mark the footer version when this build is behind it. Only a build that reports a stable `X.Y.Z` asks, so a `development` or working-copy build never does |
 | `APP_UID` / `APP_GID` | none — Compose refuses to start | the non-root user the container runs as |
 | `APP_DATA_PATH` | none — Compose refuses to start | host directory mounted at `/data` |
 | `APP_BACKUP_PATH` | none — `compose.backup.yaml` refuses to start | host directory mounted at `/backups` |
