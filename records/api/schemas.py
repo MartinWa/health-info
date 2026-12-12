@@ -1130,8 +1130,8 @@ class ProposalIn(Strict):
         max_length=32,
         json_schema_extra={"enum": list(COLLECTION_CODES)},
         description=(
-            "The collection the row is in. A proposal asks the owner to retract one row; "
-            "there is no endpoint that does it."
+            "The collection the row is in. A proposal asks the owner to retract one row in his "
+            "own session, instead of deleting it through the collection's DELETE."
         ),
     )
     row_id: int = Field(
