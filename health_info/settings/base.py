@@ -208,6 +208,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 MIGRATE_ON_START = env_bool("HEALTH_INFO_MIGRATE_ON_START", True)
 MIGRATION_LOCK_TIMEOUT = 300
 APP_VERSION = os.environ.get("HEALTH_INFO_VERSION", "development").strip() or "development"
+UPDATE_CHECK_ENABLED = env_bool("HEALTH_INFO_UPDATE_CHECK", True)
 
 
 class NeedsTraceback(logging.Filter):

@@ -162,6 +162,9 @@ msgstr "Byt"
 msgid "Choosing a language reloads the page."
 msgstr "Ett nytt språk läser in sidan igen."
 
+msgid "Update available"
+msgstr "Uppdatering tillgänglig"
+
 msgid "Sign in"
 msgstr "Logga in"
 

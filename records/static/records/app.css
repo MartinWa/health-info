@@ -105,6 +105,9 @@
 
 * { box-sizing: border-box; }
 
+/* `hidden` is a UA rule, so an author `display` rule on the same element would beat it. */
+[hidden] { display: none !important; }
+
 html {
   -webkit-text-size-adjust: 100%;
   /* Reserve the scrollbar track on every page, so a short page is not a few pixels
@@ -423,6 +426,7 @@ main {
   padding-bottom: 1rem;
 }
 .footer-brand { display: inline-flex; align-items: center; gap: 0.5rem; }
+.update-indicator { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--accent); }
 
 .page-head {
   display: flex;

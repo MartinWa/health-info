@@ -18,6 +18,12 @@ uv run python manage.py runserver
 database in `.data/` — `db.sqlite3` beside its `-wal` and `-shm` files. The directory is
 created for you and is gitignored.
 
+With `HEALTH_INFO_VERSION` unset, the development settings ask git what this checkout is: the
+tag itself (`0.4.4`), the tag and how far past it (`0.4.4-1-geae1bac`), `dev-` and the short
+commit on an untagged commit, and `development` where git is missing or fails. Only the exact
+tag counts as a release, so the footer's update check runs on a tag and nowhere else. A
+container is told its version instead, by `HEALTH_INFO_VERSION` at build.
+
 One platform note: the SQLite backend refuses to run on a library without the reference's
 WAL-reset fix (it accepts 3.44.6 up to 3.45, 3.50.7 up to 3.51, or 3.51.3 and newer) and
 refuses a database that cannot be switched to WAL. On a system whose SQLite is older or
