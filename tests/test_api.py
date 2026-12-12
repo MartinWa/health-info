@@ -1065,6 +1065,55 @@ def test_a_new_metric_cannot_keep_a_value_it_would_refuse(api):
     assert M.Measurement._default_manager.get(pk=created["id"]).metric == "body_weight"
 
 
+def test_a_new_metric_does_not_keep_a_context_it_never_takes(api):
+    created = post(
+        api,
+        "/api/v1/measurements",
+        {"metric": "body_weight", "value": 88, "context": {"fasted": True}},
+    ).json()
+    assert created["fasted"] is True
+
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "pulse"})
+
+    assert response.status_code == 200, response.content
+    assert response.json()["fasted"] is None
+    assert M.Measurement._default_manager.get(pk=created["id"]).fasted is None
+
+
+def test_a_new_metric_does_not_keep_a_posture_or_a_side_either(api):
+    created = post(
+        api,
+        "/api/v1/measurements",
+        {
+            "metric": "systolic_bp",
+            "value": 120,
+            "context": {"posture": "sitting", "side": "left"},
+        },
+    ).json()
+    assert (created["posture"], created["side"]) == ("sitting", "left")
+
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "pulse"})
+
+    assert response.status_code == 200, response.content
+    assert (response.json()["posture"], response.json()["side"]) == ("", "")
+
+
+def test_a_context_sent_with_a_new_metric_is_still_refused(api):
+    created = post(
+        api,
+        "/api/v1/measurements",
+        {"metric": "body_weight", "value": 88, "context": {"fasted": True}},
+    ).json()
+
+    response = patch(
+        api, f"/api/v1/measurements/{created['id']}", {"metric": "pulse", "fasted": True}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["context.fasted"]
+    assert M.Measurement._default_manager.get(pk=created["id"]).metric == "body_weight"
+
+
 def test_a_posture_the_panel_does_not_take_names_the_ones_it_does(api):
     response = post(
         api,

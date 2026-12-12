@@ -261,6 +261,10 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
                 obj.metric = metric.code
                 # The unit is the metric's own: a stored one would name the metric it left.
                 obj.unit = metric.unit
+                # A context the new metric never declares is a shape its own create refuses.
+                obj.posture = obj.posture if "posture" in metric.contexts else ""
+                obj.side = obj.side if "side" in metric.contexts else ""
+                obj.fasted = obj.fasted if "fasted" in metric.contexts else None
             _check_context(
                 R.resolve_metric(obj.metric),
                 {name: data[name] for name in ("posture", "side", "fasted") if name in data},
