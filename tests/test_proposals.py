@@ -309,6 +309,29 @@ def test_a_key_re_sent_after_the_decision_answers_two_hundred(api, logged_in, no
     assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
 
 
+def test_a_row_id_wider_than_thirty_two_bits_is_asked_for_and_answered(api, user):
+    far = M.Note._default_manager.create(
+        user=user, pk=2**40, body="Synthetic note far out.", at=timezone.now()
+    )
+
+    response = post(
+        api, "/api/v1/proposals", {"collection": "notes", "row_id": far.pk, "reason": "twice"}
+    )
+
+    assert response.status_code == 201
+    assert body(response)["row_id"] == far.pk
+
+
+def test_a_row_id_past_the_column_width_is_refused_as_out_of_range(api, note):
+    response = post(
+        api, "/api/v1/proposals", {"collection": "notes", "row_id": 2**70, "reason": "twice"}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["row_id"]
+    assert body(response)["error"]["fields"] == {"row_id": "range"}
+
+
 def test_a_reason_of_only_spaces_is_refused_before_the_open_ask_answers(api, note):
     blank = {"collection": "notes", "row_id": note.pk, "reason": "   "}
 

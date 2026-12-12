@@ -1134,5 +1134,9 @@ class ProposalIn(Strict):
             "there is no endpoint that does it."
         ),
     )
-    row_id: int = Field(ge=1, description="The row's id in that collection, in this account.")
+    row_id: int = Field(
+        ge=1,
+        le=2**63 - 1,
+        description="The row's id in that collection, in this account.",
+    )
     reason: str = Field(max_length=2000, description="Why the row should go, in the agent's words.")

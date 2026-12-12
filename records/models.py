@@ -780,7 +780,7 @@ class Proposal(OwnedRecord):
     """An agent's request that the owner retract one row; only the owner's click deletes."""
 
     collection = models.CharField(max_length=32)
-    row_id = models.PositiveIntegerField()
+    row_id = models.PositiveBigIntegerField()
     reason = models.TextField(validators=[MaxLengthValidator(2000)])
     status = models.CharField(max_length=9, choices=R.choices(R.PROPOSAL_STATUS), default="pending")
     decided_at = models.DateTimeField(null=True, blank=True)
