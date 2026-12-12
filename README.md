@@ -26,6 +26,8 @@ telemetry, no sidecar, nothing loaded from a CDN.
 - Memory with corrections rather than edits: a changed claim forks a new entry and dates
   the old one out, pinned and locked entries stay put, and client-written rows wait in
   `/memory/review`
+- A token can ask and cannot delete: `/proposals` queues the retractions a client named, and
+  nothing goes until the owner clicks, through the same rules as the row's own page
 - Owner-scoped everywhere: one account per person, and another account's id is a `404` in
   the UI as well as in the API
 - English and Swedish interface, chosen in the account menu and kept in a cookie: table

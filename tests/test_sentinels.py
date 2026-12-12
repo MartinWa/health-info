@@ -6,6 +6,7 @@ import re
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from records import forms as F
 from records import models as M
@@ -88,6 +89,7 @@ BASE = {
         "observed_at": "2026-11-24T09:00:00Z",
     },
     "/api/v1/doses": {"at": "2026-11-24T08:00:00Z", "scheduled_for": "2026-11-24T08:00:00Z"},
+    "/api/v1/proposals": {"collection": "notes", "row_id": 1, "reason": "sentinel-reason"},
 }
 
 COLLECTIONS = sorted(path for path, operations in SCHEMA["paths"].items() if "post" in operations)
@@ -105,6 +107,10 @@ def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, c
         medication = course()
         medication.save()
         base["medication_id"] = medication.pk
+    if collection == "/api/v1/proposals":
+        base["row_id"] = M.Note._default_manager.create(
+            user=user, at=timezone.now(), body="sentinel-note"
+        ).pk
     created = call(api, "post", collection, base)
     assert created.status_code in (200, 201), (collection, created.content)
     item = f"{collection}/{created.json()['id']}"
@@ -124,7 +130,7 @@ def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, c
     )
     assert "not_a_field" in details(refused)
 
-    for field in request_fields(template, "patch"):
+    for field in request_fields(template, "patch") if template in SCHEMA["paths"] else ():
         refused = refuse(api, "patch", item, {field: SENTINEL, "not_a_field": "x"}, SENTINEL)
         assert SENTINEL not in refused.content.decode(), (collection, field)
         answered = call(api, "patch", item, {field: SENTINEL})

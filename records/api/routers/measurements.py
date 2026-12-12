@@ -249,12 +249,27 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
             if "at" in data:
                 obj.components.update(at=obj.at)
         else:
+            metric_changed = "metric" in data
+            if metric_changed:
+                metric = resolve_metric_or_422(data.pop("metric"))
+                if "panel" in metric.use:
+                    raise invalid_field(
+                        "metric", "A panel is logged as a whole, not reached by an edit."
+                    )
+                if "log" not in metric.use:
+                    raise invalid_field("metric", "This metric cannot be measured.")
+                obj.metric = metric.code
+                # The unit is the metric's own: a stored one would name the metric it left.
+                obj.unit = metric.unit
             _check_context(
                 R.resolve_metric(obj.metric),
                 {name: data[name] for name in ("posture", "side", "fasted") if name in data},
             )
-            if data.get("value") is not None:
-                warnings = warnings_for(R.resolve_metric(obj.metric), data["value"], "value")
+            if data.get("value") is not None or metric_changed:
+                # A stored number the new metric never accepted is refused here, not stored.
+                warnings = warnings_for(
+                    R.resolve_metric(obj.metric), data.get("value", obj.value), "value"
+                )
             for field, value in data.items():
                 setattr(obj, field, value)
             commit(obj)

@@ -52,6 +52,40 @@ def audit(user, action, kind, object_id="", detail=None):
     )
 
 
+def delete_row(user, obj):
+    """Delete one owner row and log what it held; the refusal text when a row cannot go."""
+    if getattr(obj, "locked", False):
+        return gettext("This entry is locked; unlock it before deleting it.")
+    pk, kind, restored = obj.pk, obj._meta.label, getattr(obj, "corrects_id", None)
+    snapshot = M.snapshot_of(obj)
+    undo_conflict = False
+    try:
+        with transaction.atomic():
+            try:
+                obj.delete()
+            except IntegrityError, ValidationError:
+                undo_conflict = restored is not None
+                raise
+            audit(user, "delete", kind, pk, detail={"snapshot": snapshot})
+            if restored is not None:
+                audit(user, "update", kind, restored, detail={"undone": True})
+    except ProtectedError as exc:
+        blocked_by_correction = any(
+            type(other) is type(obj) and getattr(other, "corrects_id", None) == pk
+            for other in exc.protected_objects
+        )
+        return (
+            gettext("A correction replaces this record; delete that first.")
+            if blocked_by_correction
+            else gettext("This record is referenced by other rows; remove those first.")
+        )
+    except IntegrityError, ValidationError:
+        if not undo_conflict:
+            raise
+        return gettext("Undoing this correction would clash with a later record.")
+    return ""
+
+
 def display(obj, name):
     """Human text for one field, without ever defaulting to a raw code."""
     if name == "value" and isinstance(obj, M.Measurement):
@@ -325,40 +359,9 @@ class RecordDelete(LoginRequiredMixin, OwnedMixin, DeleteView):
         return reverse(self.success_url_name)
 
     def form_valid(self, form):
-        pk = self.object.pk
-        kind = self.object._meta.label
-        restored = getattr(self.object, "corrects_id", None)
-        undo_conflict = False
-        try:
-            with transaction.atomic():
-                try:
-                    self.object.delete()
-                except IntegrityError, ValidationError:
-                    undo_conflict = restored is not None
-                    raise
-                audit(self.request.user, "delete", kind, pk)
-                if restored is not None:
-                    audit(self.request.user, "update", kind, restored, detail={"undone": True})
-        except ProtectedError as exc:
-            blocked_by_correction = any(
-                type(other) is type(self.object)
-                and getattr(other, "corrects_id", None) == self.object.pk
-                for other in exc.protected_objects
-            )
-            messages.error(
-                self.request,
-                gettext("A correction replaces this record; delete that first.")
-                if blocked_by_correction
-                else gettext("This record is referenced by other rows; remove those first."),
-            )
-            return HttpResponseRedirect(self.get_success_url())
-        except IntegrityError, ValidationError:
-            if not undo_conflict:
-                raise
-            messages.error(
-                self.request,
-                gettext("Undoing this correction would clash with a later record."),
-            )
+        refusal = delete_row(self.request.user, self.object)
+        if refusal:
+            messages.error(self.request, refusal)
             return HttpResponseRedirect(self.get_success_url())
         messages.success(self.request, gettext("Deleted."))
         return HttpResponseRedirect(self.get_success_url(), status=303)
@@ -1676,10 +1679,11 @@ def memory_delete(request, pk):
         return render(request, "records/delete.html", {"title": "Forget this entry"})
     object_id = entry.pk
     restored = entry.corrects_id
+    snapshot = M.snapshot_of(entry)
     try:
         with transaction.atomic():
             entry.delete()
-            audit(request.user, "delete", "records.MemoryEntry", object_id)
+            audit(request.user, "delete", "records.MemoryEntry", object_id, {"snapshot": snapshot})
             if restored is not None:
                 audit(
                     request.user,
@@ -1895,6 +1899,89 @@ def promote_symptom(request, pk, target):
     )
 
 
+def _decide_proposal(proposal, status):
+    """This proposal has had its answer; the audit row says which one."""
+    proposal.status, proposal.decided_at = status, timezone.now()
+    proposal.save(update_fields=["status", "decided_at", "updated_at"])
+
+
+def _apply_proposal(request, proposal):
+    """Delete the row this proposal names, or say why it stays; the proposal follows."""
+    model = M.COLLECTION_MODELS.get(proposal.collection)
+    target = (
+        model._default_manager.filter(user=request.user, pk=proposal.row_id).first()
+        if model
+        else None
+    )
+    if target is None:
+        _decide_proposal(proposal, "dismissed")
+        audit(request.user, "proposal_dismiss", M.Proposal._meta.label, proposal.pk)
+        messages.error(request, gettext("That row no longer exists, so nothing was deleted."))
+        return
+    refusal = delete_row(request.user, target)
+    if refusal:
+        messages.error(request, refusal)
+        return
+    _decide_proposal(proposal, "applied")
+    audit(
+        request.user,
+        "proposal_apply",
+        M.Proposal._meta.label,
+        proposal.pk,
+        detail={"collection": proposal.collection, "row_id": proposal.row_id},
+    )
+    messages.success(request, gettext("Deleted."))
+
+
+@login_required
+def proposals(request):
+    """The queue an agent's retraction request waits in, and the two answers it can get."""
+    user = request.user
+    if request.method == "POST":
+        if not request.POST.get("id", "").isdigit():
+            raise Http404
+        action = request.POST.get("action")
+        if action not in ("apply", "dismiss"):
+            raise Http404
+        with transaction.atomic():
+            proposal = get_object_or_404(
+                M.Proposal._default_manager.filter(user=user, status="pending"),
+                pk=int(request.POST["id"]),
+            )
+            if action == "dismiss":
+                _decide_proposal(proposal, "dismissed")
+                audit(user, "proposal_dismiss", M.Proposal._meta.label, proposal.pk)
+                messages.success(request, gettext("Dismissed."))
+            else:
+                _apply_proposal(request, proposal)
+        return see_other(reverse("records:proposals"))
+    rows = []
+    for proposal in M.Proposal._default_manager.filter(user=user, status="pending"):
+        model = M.COLLECTION_MODELS.get(proposal.collection)
+        target = (
+            model._default_manager.filter(user=user, pk=proposal.row_id).first()
+            if model is not None
+            else None
+        )
+        rows.append(
+            {
+                "id": proposal.pk,
+                "collection": proposal.collection,
+                "text": str(target) if target is not None else "",
+                "url": reverse(f"records:{proposal.collection}_detail", args=[proposal.row_id])
+                if target is not None
+                else "",
+                "reason": proposal.reason,
+                "reported_by": proposal.reported_by or proposal.source,
+            }
+        )
+    return render(
+        request,
+        "records/proposals.html",
+        {"title": gettext_lazy("Proposed retractions"), "rows": rows},
+    )
+
+
 @login_required
 def tokens(request):
     user = request.user
@@ -2004,8 +2091,8 @@ def audit_log(request):
 
 # --- Export, purge and search ---------------------------------------------------------
 
-# Tokens hold credential material and the audit trail holds no records, so neither is
-# exported or purged with the health data.
+# Tokens hold credential material and no record of their own, so neither is exported or purged
+# with the health data; the audit trail goes except the delete snapshots, which the purge clears.
 SKIPPED_MODELS = (M.ApiToken, M.AuditEntry)
 
 
@@ -2072,6 +2159,9 @@ def purge(request):
             deleted, _ = model._default_manager.filter(user=user).delete()
             if deleted:
                 counts[model._meta.label] = deleted
+        # A delete leaves the row's columns in the trail, so the purge takes those with it and
+        # keeps the rest: the purge itself stays visible, without the records it removed.
+        M.AuditEntry._default_manager.filter(user=user, detail__has_key="snapshot").delete()
         audit(user, "purge", "records", detail={"counts": counts})
     messages.success(request, gettext("All health records deleted."))
     return see_other(reverse("records:dashboard"))

@@ -64,6 +64,9 @@ def build_summary(request):
     )
     last_lab = M.Lab._default_manager.filter(user=user).order_by("-collected_at").first()
     zone = S.account_timezone(user)
+    answered = dict(
+        M.DomainState._default_manager.filter(user=user).values_list("domain", "updated_at")
+    )
 
     def local_date(value):
         return timezone.localtime(value, zone).date() if value else None
@@ -126,6 +129,17 @@ def build_summary(request):
                 "last_at": local_date(last_measurement.at) if last_measurement else None,
             },
         },
+        # A state that writes no row leaves nothing to read, so every domain an answer can
+        # settle is named here: "asked and none" cannot be told from "never asked" otherwise.
+        "domains": [
+            {
+                "domain": domain,
+                "state": state_of(domain),
+                "updated_at": answered.get(domain),
+            }
+            for domain in R.DOMAINS
+            if domain in R.NONE_ELIGIBLE
+        ],
         "missing": [
             domain
             for domain in R.DOMAINS

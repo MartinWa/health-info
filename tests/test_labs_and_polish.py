@@ -251,6 +251,23 @@ def test_purge_keeps_tokens_and_the_audit_trail(user, logged_in):
     assert M.AuditEntry._default_manager.filter(user=user, action="purge").exists()
 
 
+def test_purge_clears_the_copies_and_the_proposals_waiting(user, logged_in):
+    note = M.Note._default_manager.create(user=user, at=timezone.now(), body="Synthetic note")
+    M.Proposal._default_manager.create(
+        user=user, collection="notes", row_id=note.pk, reason="logged twice"
+    )
+    lab_row = lab(user)
+    logged_in.post(reverse("records:labs_delete", args=[lab_row.pk]))
+    assert M.AuditEntry._default_manager.filter(user=user, detail__has_key="snapshot").exists()
+
+    logged_in.post(reverse("records:purge"), {"confirm": "purge"})
+
+    assert not M.Proposal._default_manager.filter(user=user).exists()
+    assert not M.AuditEntry._default_manager.filter(user=user, detail__has_key="snapshot").exists()
+    assert not M.AuditEntry._default_manager.filter(user=user, action="delete").exists()
+    assert M.AuditEntry._default_manager.filter(user=user, action="purge").exists()
+
+
 def test_purge_removes_a_memory_correction_chain(user, logged_in):
     old = M.MemoryEntry._default_manager.create(
         user=user, kind="fact", subject="knee", statement="Hurts", observed_at=timezone.now()

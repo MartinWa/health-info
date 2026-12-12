@@ -236,6 +236,7 @@ def remove(obj, request, kind, path="id"):
     """Delete one owner row; a row that another names answers 409 rather than a 500."""
     pk = obj.pk
     restored = getattr(obj, "corrects_id", None)
+    snapshot = M.snapshot_of(obj)
     undo_conflict = False
     try:
         with transaction.atomic():
@@ -245,7 +246,7 @@ def remove(obj, request, kind, path="id"):
             except IntegrityError, DjangoValidationError:
                 undo_conflict = restored is not None
                 raise
-            audit(request, "delete", kind, pk)
+            audit(request, "delete", kind, pk, detail={"snapshot": snapshot})
             if restored is not None:
                 audit(request, "update", kind, restored, detail={"undone": True})
     except ProtectedError as exc:

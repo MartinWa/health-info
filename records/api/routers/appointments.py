@@ -1,8 +1,10 @@
 """Appointments: client rows are planned, and the status is the practitioner's to set."""
 
+from django.utils import timezone
 from ninja import Router
 
 from records import models as M
+from records import schedule as S
 
 from ..params import (
     END_QUERY,
@@ -24,6 +26,7 @@ from ..queries import (
     create_and_audit,
     created,
     fetch,
+    filtered,
     practitioner_for,
     remove,
     render,
@@ -59,6 +62,20 @@ def list_appointments(
     )
 
 
+def same_day(request, obj):
+    """The owner's other live appointments on the day this one lands, this row aside.
+
+    An appointment a correction replaces is dated out, so a correcting create warns about
+    nothing: the second row naming the first is the point of it.
+    """
+    zone = S.account_timezone(request.auth.user)
+    day = obj.on or timezone.localtime(obj.at, zone).date()
+    rows = M.Appointment._default_manager.filter(
+        user=request.auth.user, valid_until__isnull=True
+    ).exclude(pk=obj.pk)
+    return filtered(request, rows, "at", day, day, "datetime")
+
+
 @router.post(
     "/appointments",
     response={200: AppointmentItem, 201: AppointmentItem},
@@ -81,7 +98,11 @@ def create_appointment(
         practitioner=practitioner,
         key=idempotency_key,
     )
-    return created(request, render(AppointmentOut, obj), getattr(obj, "replayed", False))
+    # A second appointment on one day is plausible, so it is a warning and never a refusal:
+    # the owner reads it and decides, the way an implausible value is reported.
+    other = same_day(request, obj).order_by("at").values_list("id", flat=True).first()
+    warnings = [f"Another appointment is already on that day: #{other}."] if other else []
+    return created(request, render(AppointmentOut, obj, warnings), getattr(obj, "replayed", False))
 
 
 @router.get("/appointments/{id}", response=AppointmentItem, summary="Appointment detail")

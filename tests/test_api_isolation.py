@@ -87,6 +87,14 @@ def factories():
         "/api/v1/practitioners": lambda user: M.Practitioner._default_manager.create(
             user=user, name=f"{SENTINEL}-practitioner"
         ),
+        "/api/v1/proposals": lambda user: M.Proposal._default_manager.create(
+            user=user,
+            collection="notes",
+            row_id=M.Note._default_manager.create(
+                user=user, at=timezone.now(), body=f"{SENTINEL}-proposed"
+            ).pk,
+            reason=f"{SENTINEL}-reason",
+        ),
     }
 
 
