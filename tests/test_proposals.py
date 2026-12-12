@@ -309,6 +309,21 @@ def test_a_key_re_sent_after_the_decision_answers_two_hundred(api, logged_in, no
     assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
 
 
+def test_a_reason_of_only_spaces_is_refused_before_the_open_ask_answers(api, note):
+    blank = {"collection": "notes", "row_id": note.pk, "reason": "   "}
+
+    alone = post(api, "/api/v1/proposals", blank)
+    assert alone.status_code == 422
+    assert body(alone)["error"]["details"] == ["reason"]
+
+    first = post(api, "/api/v1/proposals", {**blank, "reason": "logged twice"})
+    assert first.status_code == 201
+
+    while_open = post(api, "/api/v1/proposals", blank)
+    assert while_open.status_code == 422
+    assert M.Proposal._default_manager.count() == 1
+
+
 def test_a_key_re_sent_after_the_ask_was_applied_answers_two_hundred(api, logged_in, note):
     payload = {"collection": "notes", "row_id": note.pk, "reason": "logged twice"}
     first = post(api, "/api/v1/proposals", payload, key="proposal-3")

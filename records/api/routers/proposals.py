@@ -99,6 +99,10 @@ def create_proposal(
         raise invalid_field(
             "row_id", "A panel's component has no delete of its own; propose the panel."
         )
+    if not payload.reason.strip():
+        # Before the open ask answers: a reason of nothing but spaces is not the same ask, and
+        # the answer to a second ask includes whatever reason the first one carried.
+        raise invalid_field("reason", "This field cannot be blank.")
     # An open ask is the answer even once a correction dates the row out, so the retry the queue
     # advises after `unanswered` reads back its own ask rather than the row's history.
     repeat = pending(user, payload.collection, payload.row_id)
