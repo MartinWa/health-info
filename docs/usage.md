@@ -210,16 +210,15 @@ into a queue.
 
 ### Proposed retractions
 
-A token can delete, and a delete keeps what it removed: `DELETE` answers on every writable
-collection and writes the row's own columns to the audit first, which is the one copy a wrong
+A token can delete, and a delete keeps what it removed: every collection of a record answers
+`DELETE` and writes the row's own columns to the audit first, which is the one copy a wrong
 delete leaves. A client that would rather ask proposes instead. `/proposals` is that queue — the
 collection, the row as the list pages name it, who asked, and the reason in its own words. Each
 row carries two buttons. **Delete the record** runs the same delete as the row's own page, so
-everything that refuses a delete there
-refuses it here: a row a correction replaces says a correction replaces it, and a row another
-row refers to says so. Either way the proposal stays pending and nothing is deleted. **Dismiss**
-answers no and keeps the row. A row deleted by hand before the click ends the proposal as
-dismissed, with a message saying the row was already gone.
+everything that refuses a delete there refuses it here: a row a correction replaces says a
+correction replaces it, and a row another row refers to says so. Either way the proposal stays
+pending and nothing is deleted. **Dismiss** answers no and keeps the row. A row deleted by hand
+before the click ends the proposal as dismissed, with a message saying the row was already gone.
 
 Nothing applies itself and nothing expires: a proposal waits until the owner answers it. One
 open proposal per row is all the queue holds, so a client asking twice is told about the first
