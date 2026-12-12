@@ -92,12 +92,13 @@ def create_proposal(
         raise invalid_field(
             "row_id", "A panel's component has no delete of its own; propose the panel."
         )
-    if not M.current_rows(rows).exists():
-        raise invalid_field("row_id", "This row is superseded.")
-    # The row already asked for is the answer: a second ask changes nothing the owner must read.
+    # An open ask is the answer even once a correction dates the row out, so the retry the queue
+    # advises after `unanswered` reads back its own ask rather than the row's history.
     repeat = pending(user, payload.collection, payload.row_id)
     if repeat is not None:
         return created(request, render(ProposalOut, repeat), True)
+    if not M.current_rows(rows).exists():
+        raise invalid_field("row_id", "This row is superseded.")
     try:
         obj = create_and_audit(M.Proposal, request, payload.model_dump(), key=idempotency_key)
     except IntegrityError, Problem:

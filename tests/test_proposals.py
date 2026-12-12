@@ -319,6 +319,42 @@ def test_a_second_ask_for_the_same_row_answers_the_open_one(api, proposal, note)
     assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
 
 
+def test_an_open_ask_outlives_the_correction_that_dates_the_row_out(api, user):
+    goal = M.Goal._default_manager.create(
+        user=user, metric="body_weight", direction="decrease", target=90
+    )
+    payload = {"collection": "goals", "row_id": goal.pk, "reason": "wrong target"}
+    first = post(api, "/api/v1/proposals", payload)
+    goal.valid_until = timezone.now()
+    goal.save(update_fields=["valid_until"])
+
+    again = post(api, "/api/v1/proposals", payload)
+
+    assert first.status_code == 201
+    assert again.status_code == 200
+    assert body(again)["id"] == body(first)["id"]
+    assert M.Proposal._default_manager.filter(row_id=goal.pk).count() == 1
+
+
+def test_a_superseded_row_with_no_open_ask_is_refused(api, user):
+    goal = M.Goal._default_manager.create(
+        user=user,
+        metric="body_weight",
+        direction="decrease",
+        target=90,
+        valid_until=timezone.now(),
+    )
+
+    response = post(
+        api, "/api/v1/proposals", {"collection": "goals", "row_id": goal.pk, "reason": "history"}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["row_id"]
+    assert body(response)["error"]["message"] == "This row is superseded."
+    assert not M.Proposal._default_manager.exists()
+
+
 def test_an_ask_that_slips_past_the_lookup_answers_the_open_one(api, proposal, note, monkeypatch):
     from records.api.routers import proposals as P
 
