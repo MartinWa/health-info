@@ -28,7 +28,7 @@
               <form method="post" class="inline">
                 {% csrf_token %}
                 <input type="hidden" name="id" value="{{ row.id }}">
-                <button class="tap" name="action" value="apply">{% translate "Delete the record" %}</button>
+                {% if row.url %}<button class="tap" name="action" value="apply">{% translate "Delete the record" %}</button>{% endif %}
                 <button class="tap" name="action" value="dismiss">{% translate "Dismiss" %}</button>
               </form>
             </li>

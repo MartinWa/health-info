@@ -108,6 +108,16 @@ def test_a_row_deleted_before_the_click_ends_dismissed(user, logged_in, proposal
     assert proposal.status == "dismissed"
 
 
+def test_the_page_offers_no_delete_for_a_row_that_is_already_gone(logged_in, proposal, note):
+    note.delete()
+
+    page = logged_in.get(reverse("records:proposals")).content.decode()
+
+    assert "This row is gone." in page
+    assert "Dismiss" in page
+    assert "Delete the record" not in page
+
+
 def test_a_corrected_target_refuses_and_stays_pending(user, logged_in):
     goal = M.Goal._default_manager.create(
         user=user, metric="body_weight", direction="decrease", target=90
