@@ -557,6 +557,9 @@ msgstr "Exportera all data (zip)"
 msgid "Fasting"
 msgstr "Fastande"
 
+msgid "fields"
+msgstr "fält"
+
 msgid "Filter"
 msgstr "Filtrera"
 
