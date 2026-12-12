@@ -462,6 +462,12 @@ def test_two_day_only_appointments_name_the_lower_id(api):
         f"Another appointment is already on that day: #{first['id']}."
     ]
 
+    third = post(api, "/api/v1/appointments", {"on": "2026-12-01"})
+
+    assert body(third)["warnings"] == [
+        f"Another appointment is already on that day: #{first['id']}."
+    ]
+
 
 def test_a_cancelled_appointment_is_not_an_occupant_of_its_day(api):
     first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
