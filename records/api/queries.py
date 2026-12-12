@@ -236,11 +236,13 @@ def remove(obj, request, kind, path="id"):
     """Delete one owner row; a row that another names answers 409 rather than a 500."""
     pk = obj.pk
     restored = getattr(obj, "corrects_id", None)
-    snapshot = M.snapshot_of(obj)
     undo_conflict = False
     try:
         with transaction.atomic():
             reject_locked(obj)
+            # Read after the refusal and under the write lock: a locked row has no components to
+            # copy, and one changed before the delete would be missing from the copy kept.
+            snapshot = M.snapshot_of(obj)
             try:
                 obj.delete()
             except IntegrityError, DjangoValidationError:

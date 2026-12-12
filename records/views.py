@@ -57,10 +57,12 @@ def delete_row(user, obj):
     if getattr(obj, "locked", False):
         return gettext("This entry is locked; unlock it before deleting it.")
     pk, kind, restored = obj.pk, obj._meta.label, getattr(obj, "corrects_id", None)
-    snapshot = M.snapshot_of(obj)
     undo_conflict = False
     try:
         with transaction.atomic():
+            # Read under the write lock: a component changed between the copy and the delete
+            # would be missing from the one copy the audit keeps.
+            snapshot = M.snapshot_of(obj)
             try:
                 obj.delete()
             except IntegrityError, ValidationError:
