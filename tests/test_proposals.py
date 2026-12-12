@@ -284,6 +284,17 @@ def test_one_idempotency_key_answers_a_replay_rather_than_two_rows(api, note):
     assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
 
 
+def test_the_location_a_write_advertises_resolves(api, note):
+    written = post(
+        api, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "twice"}
+    )
+
+    detail = api.get(written["Location"])
+
+    assert detail.status_code == 200
+    assert body(detail)["id"] == body(written)["id"]
+
+
 def test_a_key_re_sent_after_the_decision_answers_two_hundred(api, logged_in, note):
     payload = {"collection": "notes", "row_id": note.pk, "reason": "logged twice"}
     first = post(api, "/api/v1/proposals", payload, key="proposal-2")

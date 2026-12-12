@@ -130,7 +130,8 @@ def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, c
     )
     assert "not_a_field" in details(refused)
 
-    for field in request_fields(template, "patch") if template in SCHEMA["paths"] else ():
+    patchable = SCHEMA["paths"].get(template, {})
+    for field in request_fields(template, "patch") if "patch" in patchable else ():
         refused = refuse(api, "patch", item, {field: SENTINEL, "not_a_field": "x"}, SENTINEL)
         assert SENTINEL not in refused.content.decode(), (collection, field)
         answered = call(api, "patch", item, {field: SENTINEL})

@@ -187,7 +187,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
 
-| `GET /api/v1/proposals`, `POST /api/v1/proposals` | `status`, `sort`, `limit`, `offset`; body: `collection`, `row_id`, `reason` | the retractions this account asked for, and one more ask |
+| `GET /api/v1/proposals`, `GET /api/v1/proposals/{id}`, `POST /api/v1/proposals` | list: `status`, `sort`, `limit`, `offset`; item: none; body: `collection`, `row_id`, `reason` | the retractions this account asked for, and one more ask |
 
 Twelve further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
@@ -203,7 +203,7 @@ clicks on `/proposals`, where the retraction runs in his own session through the
 the row's own page. An ask for a row that already has an open proposal answers that proposal
 with `200` and writes nothing, so a retried ask never fills the queue twice; a decided proposal
 leaves the row free for the next ask. `status` narrows the list to `pending`, `applied` or
-`dismissed`.
+`dismissed`, and `GET /{id}` answers one proposal, so the `Location` a write returns resolves.
 
 ### Correction
 

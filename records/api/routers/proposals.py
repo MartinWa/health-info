@@ -21,7 +21,7 @@ from ..params import (
     StrictQuery,
     sort_query,
 )
-from ..queries import create_and_audit, created, listing, render, user_of
+from ..queries import create_and_audit, created, fetch, listing, render, user_of
 from ..schemas import COLLECTION_CODES, Page, ProposalIn, ProposalItem, ProposalOut
 
 SORT_KEYS = ("created_at", "id", "status")
@@ -36,6 +36,11 @@ def pending(user, collection, row_id):
     return M.Proposal._default_manager.filter(
         user=user, collection=collection, row_id=row_id, status="pending"
     ).first()
+
+
+@router.get("/proposals/{id}", response=ProposalItem, summary="Proposal detail")
+def get_proposal(request, id: int, query: NoQuery = NO_VALUE):
+    return render(ProposalOut, fetch(M.Proposal, request, id))
 
 
 @router.get("/proposals", response=Page[ProposalOut], summary="List proposals")
