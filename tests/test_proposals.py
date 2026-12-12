@@ -233,7 +233,8 @@ def test_a_panel_snapshot_keeps_the_numbers_its_components_hold(user, logged_in)
     assert {float(part["value"]) for part in event.detail["snapshot"]["components"]} == {120, 80}
     page = logged_in.get(reverse("records:audit")).content.decode()
     assert "snapshot:" in page
-    assert "120" not in page
+    # The nested copy stays out of the page: its own key would show if the dict were printed.
+    assert "components" not in page
 
 
 def test_a_deleted_memory_entry_keeps_its_wording_in_the_trail(user, logged_in):
