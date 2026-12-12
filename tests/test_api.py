@@ -453,6 +453,17 @@ def test_a_second_appointment_on_one_day_is_a_warning_not_a_refusal(api):
     assert M.Appointment._default_manager.count() == 2
 
 
+def test_a_cancelled_appointment_is_not_an_occupant_of_its_day(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+    assert first["warnings"] == []
+    M.Appointment._default_manager.filter(pk=first["id"]).update(status="cancelled")
+
+    second = post(api, "/api/v1/appointments", {"at": "2026-12-01T14:00:00Z"})
+
+    assert second.status_code == 201, body(second)
+    assert body(second)["warnings"] == []
+
+
 def test_an_edit_onto_an_occupied_day_is_warned_about_too(api):
     first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
     second = post(api, "/api/v1/appointments", {"on": "2026-12-05"}).json()

@@ -30,6 +30,7 @@ from ..queries import (
     practitioner_for,
     remove,
     render,
+    user_of,
 )
 from ..schemas import AppointmentIn, AppointmentItem, AppointmentOut, AppointmentPatch, Page
 
@@ -65,20 +66,24 @@ def list_appointments(
 def same_day(request, obj):
     """The owner's other live appointments on the day this one lands, this row aside.
 
-    An appointment a correction replaces is dated out, so a correcting create warns about
-    nothing: the second row naming the first is the point of it.
+    An appointment a correction replaces is dated out, and a cancelled one is not on the day at
+    all, so neither is warned about: the second row naming the first is the point of a correction.
     """
-    zone = S.account_timezone(request.auth.user)
+    user = user_of(request)
+    zone = S.account_timezone(user)
     day = obj.on or timezone.localtime(obj.at, zone).date()
-    rows = M.Appointment._default_manager.filter(
-        user=request.auth.user, valid_until__isnull=True
-    ).exclude(pk=obj.pk)
+    rows = (
+        M.Appointment._default_manager.filter(user=user, valid_until__isnull=True)
+        .exclude(pk=obj.pk)
+        .exclude(status="cancelled")
+    )
     return filtered(request, rows, "at", day, day, "datetime")
 
 
 def day_warning(request, obj):
     """Two on one day are plausible, so the second carries a warning and is never refused."""
-    other = same_day(request, obj).order_by("at").values_list("id", flat=True).first()
+    # Two rows on the same day alone share midnight, so the id settles which one is named.
+    other = same_day(request, obj).order_by("at", "id").values_list("id", flat=True).first()
     return [f"Another appointment is already on that day: #{other}."] if other else []
 
 

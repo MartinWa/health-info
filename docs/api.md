@@ -541,7 +541,8 @@ A write is the resource plus the envelope, so a `201` — or a `200` for a repea
   and a client that cannot see the other row can still read the note. An edit that moves one
   onto an occupied day warns the same way, so a reschedule is not the one write that says
   nothing. A correcting create is never warned about the row it replaces, because that row is
-  dated out already.
+  dated out already, and a cancelled appointment does not occupy its day: the row that was
+  called off is not what the new one joins.
 - An appointment names `at`, or `on` for a day whose time the owner does not know: exactly one
   of the two, never both. `on` is the flag and `at` never disagrees with it, because a `PATCH`
   that sets one clears the other. While `on` is set, `at` holds that day's first instant in the
