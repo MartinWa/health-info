@@ -21,7 +21,7 @@ from ..params import (
     StrictQuery,
     sort_query,
 )
-from ..queries import create_and_audit, created, fetch, listing, render, user_of
+from ..queries import create_and_audit, created, fetch, listing, render, repeated, user_of
 from ..schemas import COLLECTION_CODES, Page, ProposalIn, ProposalItem, ProposalOut
 
 SORT_KEYS = ("created_at", "id", "status")
@@ -80,6 +80,13 @@ def create_proposal(
     query: NoQuery = NO_VALUE,
 ):
     user = user_of(request)
+    key = idempotency_key.strip()
+    # A key this owner already used answers what it wrote before any lookup runs: an applied
+    # ask has deleted the row it named, and a dismissed one may name a row a correction has
+    # dated out since, so the lookup order would refuse a retry that the contract replays.
+    existing = repeated(M.Proposal, request, key)
+    if existing is not None:
+        return created(request, render(ProposalOut, existing), True)
     model = M.COLLECTION_MODELS.get(payload.collection)
     if model is None:
         raise invalid_field("collection", "Unknown collection.", allowed=list(COLLECTION_CODES))

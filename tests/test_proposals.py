@@ -309,6 +309,41 @@ def test_a_key_re_sent_after_the_decision_answers_two_hundred(api, logged_in, no
     assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
 
 
+def test_a_key_re_sent_after_the_ask_was_applied_answers_two_hundred(api, logged_in, note):
+    payload = {"collection": "notes", "row_id": note.pk, "reason": "logged twice"}
+    first = post(api, "/api/v1/proposals", payload, key="proposal-3")
+    asked = M.Proposal._default_manager.get(pk=body(first)["id"])
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "apply"})
+
+    again = post(api, "/api/v1/proposals", payload, key="proposal-3")
+
+    assert not M.Note._default_manager.filter(pk=note.pk).exists()
+    assert again.status_code == 200
+    assert body(again)["id"] == asked.pk
+    assert M.Proposal._default_manager.count() == 1
+
+
+def test_a_key_re_sent_after_a_dismissal_on_a_superseded_row_answers_two_hundred(
+    api, logged_in, user
+):
+    goal = M.Goal._default_manager.create(
+        user=user, metric="body_weight", direction="decrease", target=90
+    )
+    payload = {"collection": "goals", "row_id": goal.pk, "reason": "wrong target"}
+    first = post(api, "/api/v1/proposals", payload, key="proposal-4")
+    asked = M.Proposal._default_manager.get(pk=body(first)["id"])
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "dismiss"})
+    goal.valid_until = timezone.now()
+    goal.save(update_fields=["valid_until"])
+
+    again = post(api, "/api/v1/proposals", payload, key="proposal-4")
+
+    assert again.status_code == 200
+    assert body(again)["id"] == asked.pk
+    assert body(again)["status"] == "dismissed"
+    assert M.Proposal._default_manager.count() == 1
+
+
 def test_a_second_ask_for_the_same_row_answers_the_open_one(api, proposal, note):
     again = post(
         api, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "again"}
