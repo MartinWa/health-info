@@ -453,6 +453,17 @@ def test_a_second_appointment_on_one_day_is_a_warning_not_a_refusal(api):
     assert M.Appointment._default_manager.count() == 2
 
 
+def test_an_edit_onto_an_occupied_day_is_warned_about_too(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+    second = post(api, "/api/v1/appointments", {"on": "2026-12-05"}).json()
+    assert second["warnings"] == []
+
+    moved = patch(api, f"/api/v1/appointments/{second['id']}", {"on": "2026-12-01"})
+
+    assert moved.status_code == 200, body(moved)
+    assert f"#{first['id']}" in body(moved)["warnings"][0]
+
+
 def test_a_correcting_appointment_is_not_warned_about_the_one_it_replaces(api):
     first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
 

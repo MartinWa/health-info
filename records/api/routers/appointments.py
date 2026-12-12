@@ -76,6 +76,12 @@ def same_day(request, obj):
     return filtered(request, rows, "at", day, day, "datetime")
 
 
+def day_warning(request, obj):
+    """Two on one day are plausible, so the second carries a warning and is never refused."""
+    other = same_day(request, obj).order_by("at").values_list("id", flat=True).first()
+    return [f"Another appointment is already on that day: #{other}."] if other else []
+
+
 @router.post(
     "/appointments",
     response={200: AppointmentItem, 201: AppointmentItem},
@@ -98,10 +104,7 @@ def create_appointment(
         practitioner=practitioner,
         key=idempotency_key,
     )
-    # A second appointment on one day is plausible, so it is a warning and never a refusal:
-    # the owner reads it and decides, the way an implausible value is reported.
-    other = same_day(request, obj).order_by("at").values_list("id", flat=True).first()
-    warnings = [f"Another appointment is already on that day: #{other}."] if other else []
+    warnings = day_warning(request, obj)
     return created(request, render(AppointmentOut, obj, warnings), getattr(obj, "replayed", False))
 
 
@@ -120,7 +123,7 @@ def update_appointment(request, id: int, payload: AppointmentPatch, query: NoQue
     for field, value in data.items():
         setattr(obj, field, value)
     commit_and_audit(request, obj, "update", "records.Appointment")
-    return render(AppointmentOut, obj)
+    return render(AppointmentOut, obj, day_warning(request, obj))
 
 
 @router.delete("/appointments/{id}", response={204: None}, summary="Delete an appointment")
