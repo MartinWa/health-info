@@ -552,6 +552,7 @@ WRITE_BODIES = {
     "VaccinationIn": M.Vaccination,
     "VaccinationPatch": M.Vaccination,
     "EnvironmentPatch": M.Environment,
+    "ProposalIn": M.Proposal,
 }
 
 
