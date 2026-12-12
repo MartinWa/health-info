@@ -941,8 +941,45 @@ def test_a_corrected_row_is_marked_in_the_list_and_dated_in_the_detail(user, log
         reverse("records:allergies_detail", args=[original["id"]])
     ).content.decode()
 
-    assert listing.count("Corrected") == 1
+    assert listing.count('<span class="badge">Corrected</span>') == 1
     assert "Valid until" in detail
+
+
+def test_the_list_hides_a_corrected_row_only_when_asked(user, logged_in, api):
+    original = api.post(
+        "/api/v1/allergies",
+        data=json.dumps({"substance": "Penicillin"}),
+        content_type="application/json",
+    ).json()
+    api.post(
+        "/api/v1/allergies",
+        data=json.dumps({"substance": "Penicillin", "corrects_id": original["id"]}),
+        content_type="application/json",
+    )
+    url = reverse("records:allergies_list")
+
+    default = logged_in.get(url)
+    hidden = logged_in.get(url + "?corrected=hide")
+    detail = logged_in.get(reverse("records:allergies_detail", args=[original["id"]]))
+
+    assert len(default.context["rows"]) == 2
+    assert [row["corrected"] for row in default.context["rows"]] == [False, True]
+    assert [row["corrected"] for row in hidden.context["rows"]] == [False]
+    assert default.content.decode().count('<span class="badge">Corrected</span>') == 1
+    assert hidden.content.decode().count('<span class="badge">Corrected</span>') == 0
+    assert "Valid until" in detail.content.decode()
+
+
+def test_a_filter_value_the_list_ignores_does_not_claim_to_have_hidden_anything(user, logged_in):
+    for url in (
+        reverse("records:allergies_list") + "?corrected=junk",
+        reverse("records:allergies_list") + "?source=junk",
+        reverse("records:notes_list") + "?corrected=hide",
+    ):
+        rendered = logged_in.get(url).content.decode()
+
+        assert "No records match these filters." not in rendered
+        assert "Nothing recorded yet." in rendered
 
 
 def test_a_domain_answered_none_prints_the_answer_not_a_count(user, logged_in):
@@ -1040,7 +1077,7 @@ def test_a_programme_a_correction_dated_out_is_badged_and_cannot_be_edited(user,
         reverse("records:programs_detail", args=[replacement.pk]): False,
         reverse("records:programs_detail", args=[original.pk]): True,
     }
-    assert listing.content.decode().count("Corrected") == 1
+    assert listing.content.decode().count('<span class="badge">Corrected</span>') == 1
     assert "Valid until" in detail.content.decode()
     assert response.status_code == 303
     assert response["Location"] == reverse("records:programs_detail", args=[original.pk])

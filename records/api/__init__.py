@@ -36,6 +36,7 @@ from .queries import (
 )
 from .routers import (
     appointments,
+    check,
     checkins,
     conditions,
     context,
@@ -55,6 +56,7 @@ from .routers import (
     symptoms,
 )
 
+api.add_router("", check.router, tags=["validate"])
 api.add_router("", meta.router, tags=["health"])
 api.add_router("", context.router, tags=["context"])
 api.add_router("", goals.router, tags=["goals"])

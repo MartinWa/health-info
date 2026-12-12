@@ -87,8 +87,10 @@ a closed set: the state route names the domains that accept a state, or the stat
 a field declared with a closed vocabulary names its members, which `/vocabulary` publishes
 anyway. `fields` says **what went wrong with each name** in a body the schema refused, one word
 per name and in the same order as `details`, so a client can retry only the fields it can fix.
-A refusal a rule makes later — a code the registry does not know, a dose without its slot — is
-`null` here, because the rule names the field and says the reason in `message`:
+A refusal a rule makes later — a dose without its slot, a metric whose `use` has no `log` — is
+`null` here, because the rule names the field and says the reason in `message`. A metric code
+the vocabulary does not hold is not one of those: the schema refuses it, so it carries `member`
+like every other closed set:
 
 | `fields` value | what it means |
 | --- | --- |
@@ -187,6 +189,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
 | `GET /api/v1/proposals`, `GET /api/v1/proposals/{id}`, `POST /api/v1/proposals` | list: `status`, `sort`, `limit`, `offset`; item: none; body: `collection`, `row_id`, `reason` | the retractions this account asked for, and one more ask |
+| `POST /api/v1/{collection}/validate` | the body its create takes, and `Idempotency-Key` where the create takes one | `200` with the row the create would have written; writes nothing |
 
 Twelve further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
@@ -319,13 +322,18 @@ ranges, `use`, `contexts` and `paired`:
 
 The document carries the codes: `metric` in a measurement or goal body is a string whose `enum`
 is every canonical code followed by every short alias (`weight`, `bp`, `hr`), generated from the
-registry rather than written down twice, and `maxLength: 32` still bounds it. A code the registry
-does not know is a `422` naming `metric`, and so is logging one whose `use` has no `log` — except
-the panel, which is accepted when it carries `components`. An enum says which codes exist, not
+registry rather than written down twice, and `maxLength: 32` still bounds it. That enum is
+enforced: a code it does not hold is a `422` naming `metric` with `fields.metric: "member"`,
+refused before the route runs. A code it holds can still be refused by a rule — logging one
+whose `use` has no `log`, except the panel, which is accepted when it carries `components` — and
+that refusal names `metric` and leaves `fields` `null`. An enum says which codes exist, not
 which shape each one wants, so the description says it: `blood_pressure` takes
 `components: {systolic, diastolic}` and no `value`; `systolic_bp`, `diastolic_bp` and `pulse` are
 readings of their own; `workout_sessions` carries goals only. A stored row is read back as it
-holds whatever code it holds, because a code retired after a row was written still names it.
+holds whatever code it holds, because a code retired after a row was written still names it. Such
+a row cannot take an unrelated edit until its code is restated as one that exists: the model's own
+check refuses the save with `422` naming `non_field_errors`, and a `PATCH` carrying a current
+`metric` is the way out.
 
 ### The schedule shapes
 
@@ -480,7 +488,7 @@ these are `422` with `error.code: "validation_error"` and the parameter named in
 | A sort key the collection does not have | `Unsupported sort key: password.` |
 | An unknown field in a write body | a field error naming that field |
 | A timestamp without a time zone | a field error naming `at` |
-| A value a registry rejects | `Unknown metric.`, `Unknown equipment.`, `Unknown movement pattern.` |
+| A value a registry rejects | `Unknown equipment.`, `Unknown movement pattern.` |
 | A dose of a scheduled course without `scheduled_for` | `A scheduled course requires the slot it answers.` |
 | A field of the wrong JSON type | `Some fields are invalid.`, with `fields` saying `type` |
 | A member outside a closed set | `Some fields are invalid.`, or `Unknown value.` when the model checks it |
@@ -590,17 +598,46 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
   Sending one it does not take is a `422` naming `context.<name>`.
 - Editing a panel accepts `at` and `note` only, since its numbers live on its components, and
   moving the panel's `at` moves its components with it.
-- `PATCH` takes `metric`, so a typo'd code is corrected in place rather than superseded by a
-  second reading. An alias is stored under its canonical code, `unit` becomes the new metric's
-  own, and `value` is rounded to the digits that metric keeps, so read the answer and not the
-  request, and a stored value the new metric would refuse is a `422` naming `value` rather than
-  a number that metric never accepted. `value` is never cleared: a patch that sends `null` for
-  it is a `422` naming `value`, because only a panel has no number of its own. A stored
-  `posture`, `side` or `fasted` the new metric does not declare is cleared with the relabel, so
-  a row is never a shape its own create refuses; a context the request sends for it is still a
-  `422` naming `context.<name>`. A metric that is a panel, or that is recorded elsewhere, is a
-  `422` naming `metric`: a reading cannot be edited into a panel, and a panel cannot be
-  edited into a reading.
+- `PATCH` takes `metric`, so a code that names the wrong metric is corrected in place rather
+  than superseded by a second reading; a code the vocabulary does not hold never reaches the
+  route, since the enum refuses it with `member`. An alias is stored under its canonical code,
+  `unit` becomes the new metric's own, and `value` is rounded to the digits that metric keeps, so
+  read the answer and not the request, and a stored value the new metric would refuse is a `422`
+  naming `value` rather than a number that metric never accepted. `value` is never cleared: a
+  patch that sends `null` for it is a `422` naming `value`, because only a panel has no number
+  of its own. A stored `posture`, `side` or `fasted` the new metric does not declare is cleared
+  with the relabel, so a row is never a shape its own create refuses; a context the request
+  sends for it is still a `422` naming `context.<name>`. A metric that is a panel, or that is
+  recorded elsewhere, is a `422` naming `metric` with `fields` left `null`: those are rules, not
+  the enum. A reading cannot be edited into a panel, and a panel cannot be edited into a
+  reading.
+
+### Checking a write
+
+`POST /api/v1/{collection}/validate` answers one question: would this create be accepted, and
+what would it write? Every collection a token can write answers it — the fifteen the proposal
+list names, plus `proposals` — and each route takes exactly the body, and the `Idempotency-Key`,
+that its create takes.
+
+The checks are the create's own: the schema, the registry, the unit and context rules, the
+warnings, the panel expansion, the idempotency lookup and the audit row all run, in a
+transaction that is rolled back afterwards. The answer is `200` with the row a `201` would have
+carried, and no `Location`, because the row a location would name does not exist. Nothing the
+create would write is kept: no row, no component, no audit entry, and no key consumed, so the same
+`Idempotency-Key` is still free for the real `POST` — and validating twice with one key runs the
+create twice rather than replaying a row that was never written. The token's `last_used_at` still
+moves, as it does on every request.
+
+A refusal arrives unchanged, because nothing here re-implements a rule: a `422` carries the
+create's own `details`, `fields`, `allowed`, `required` and `unknown`, the `422 locked` of a
+locked row is the create's, and a body id that is not this account's is the create's `404`.
+Validating a blood-pressure panel answers the panel with its components and writes none of them.
+
+Use it instead of a probe. Posting a body to the real route to see whether it is accepted writes
+the row; a validate answers the same question and leaves nothing behind. It is also how a client
+reads the `warnings` a row would carry — an outlier, a second goal pointing the other way —
+before deciding to send it. A validate holds the database write lock for as long as the create
+would, so use it to check a body, not as a probe in front of every write.
 
 ## Probing
 

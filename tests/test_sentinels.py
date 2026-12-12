@@ -92,25 +92,39 @@ BASE = {
     "/api/v1/proposals": {"collection": "notes", "row_id": 1, "reason": "sentinel-reason"},
 }
 
-COLLECTIONS = sorted(path for path, operations in SCHEMA["paths"].items() if "post" in operations)
+COLLECTIONS = sorted(
+    path
+    for path, operations in SCHEMA["paths"].items()
+    if "post" in operations and not path.endswith("/validate")
+)
+VALIDATE_PATHS = sorted(
+    path for path, operations in SCHEMA["paths"].items() if path.endswith("/validate")
+)
+
+
+def seeded(path, user, course):
+    """A base body with the ids it names made real for this account."""
+    base = dict(BASE[path])
+    if path == "/api/v1/doses":
+        medication = course()
+        medication.save()
+        base["medication_id"] = medication.pk
+    if path == "/api/v1/proposals":
+        base["row_id"] = M.Note._default_manager.create(
+            user=user, at=timezone.now(), body="sentinel-note"
+        ).pk
+    return base
 
 
 def test_every_post_route_has_a_base_body():
     assert COLLECTIONS == sorted(BASE)
+    assert VALIDATE_PATHS == sorted(f"{path}/validate" for path in BASE)
 
 
 @pytest.mark.parametrize("collection", COLLECTIONS)
 def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, caplog):
     capture_logs(caplog)
-    base = dict(BASE[collection])
-    if collection == "/api/v1/doses":
-        medication = course()
-        medication.save()
-        base["medication_id"] = medication.pk
-    if collection == "/api/v1/proposals":
-        base["row_id"] = M.Note._default_manager.create(
-            user=user, at=timezone.now(), body="sentinel-note"
-        ).pk
+    base = seeded(collection, user, course)
     created = call(api, "post", collection, base)
     assert created.status_code in (200, 201), (collection, created.content)
     item = f"{collection}/{created.json()['id']}"
@@ -142,6 +156,22 @@ def test_no_api_route_echoes_a_value_it_refuses(collection, api, user, course, c
 
     assert [line for line in logged_text(caplog) if SENTINEL in line] == []
     assert any(record.name == "records.request" for record in caplog.records)
+
+
+@pytest.mark.parametrize("path", VALIDATE_PATHS)
+def test_a_validate_route_echoes_no_value_it_refuses(path, api, user, course):
+    base = seeded(path.removesuffix("/validate"), user, course)
+
+    for field in request_fields(path, "post"):
+        refuse(api, "post", path, {**base, field: SENTINEL, "not_a_field": "x"}, SENTINEL)
+        answered = call(api, "post", path, {**base, field: SENTINEL})
+        assert answered.status_code in (200, 422), (path, field, answered.content)
+        assert SENTINEL not in header_text(answered), (path, field)
+        if answered.status_code == 422:
+            assert SENTINEL not in answered.content.decode(), (path, field)
+
+    refused = refuse(api, "post", path, {**base, "not_a_field": SENTINEL}, SENTINEL)
+    assert "not_a_field" in details(refused)
 
 
 def test_no_echo_from_the_environment_singleton(api, caplog):

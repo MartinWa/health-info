@@ -253,6 +253,24 @@ def test_a_retried_dose_is_a_no_op(api, course):
     assert M.Dose._default_manager.filter(medication=medication).count() == 1
 
 
+def test_a_validated_dose_on_a_slot_that_is_taken_answers_that_row(api, course):
+    medication = course()
+    medication.save()
+    payload = {
+        "medication_id": medication.pk,
+        "status": "taken",
+        "at": "2026-11-24T08:30:00+01:00",
+        "scheduled_for": "2026-11-24T08:00:00+01:00",
+    }
+    logged = post(api, "/api/v1/doses", payload)
+    validated = post(api, "/api/v1/doses/validate", payload)
+
+    assert validated.status_code == 200, body(validated)
+    assert "Location" not in validated
+    assert body(validated)["id"] == body(logged)["id"]
+    assert M.Dose._default_manager.filter(medication=medication).count() == 1
+
+
 def test_a_scheduled_course_refuses_a_dose_with_no_slot(api, course):
     medication = course()
     medication.save()
@@ -407,6 +425,56 @@ def test_a_unit_mismatch_and_an_unknown_metric_are_422(api):
     response = post(api, "/api/v1/measurements", {"metric": "sentinel-metric", "value": 1})
     assert response.status_code == 422
     assert "sentinel-metric" not in response.content.decode()
+
+
+def test_an_unknown_metric_carries_the_member_tell_on_a_create(api):
+    goal = {"metric": "sentinel-metric", "direction": "decrease", "target": 90}
+    for url, payload in (
+        ("/api/v1/measurements", {"metric": "sentinel-metric", "value": 90}),
+        ("/api/v1/goals", goal),
+    ):
+        response = post(api, url, payload)
+        assert response.status_code == 422, url
+        error = body(response)["error"]
+        assert error["details"] == ["metric"], url
+        assert error["fields"] == {"metric": "member"}, url
+        assert "sentinel-metric" not in response.content.decode(), url
+
+
+def test_an_unknown_metric_on_a_patch_is_the_same_member_refusal(api):
+    measurement = post(api, "/api/v1/measurements", {"metric": "body_weight", "value": 88.1}).json()
+    goal = post(
+        api, "/api/v1/goals", {"metric": "body_weight", "direction": "decrease", "target": 90}
+    ).json()
+    for url in (
+        f"/api/v1/measurements/{measurement['id']}",
+        f"/api/v1/goals/{goal['id']}",
+    ):
+        response = patch(api, url, {"metric": "sentinel-metric"})
+        assert response.status_code == 422, url
+        error = body(response)["error"]
+        assert error["details"] == ["metric"], url
+        assert error["fields"] == {"metric": "member"}, url
+        assert "sentinel-metric" not in response.content.decode(), url
+
+
+def test_a_goal_whose_metric_the_registry_dropped_still_reads_and_edits(api, user):
+    goal = M.Goal._default_manager.create(
+        user=user, metric="retired_metric", direction="decrease", target=80
+    )
+    response, payload = get(api, f"/api/v1/goals/{goal.pk}")
+    assert response.status_code == 200
+    assert payload["metric"] == "retired_metric"
+    response, listing = get(api, "/api/v1/goals")
+    assert response.status_code == 200
+    assert [item["metric"] for item in listing["items"]] == ["retired_metric"]
+    assert queries.goal_warnings(user, "retired_metric", "decrease", "active") == []
+    response = patch(api, f"/api/v1/goals/{goal.pk}", {"target": 82})
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["non_field_errors"]
+    response = patch(api, f"/api/v1/goals/{goal.pk}", {"metric": "weight", "target": 82})
+    assert response.status_code == 200
+    assert body(response)["metric"] == "body_weight"
 
 
 def test_an_outlier_is_stored_with_a_warning(api):
@@ -1769,3 +1837,156 @@ def test_the_key_is_unique_per_owner_in_the_database_itself(user, stranger):
     note(user, "d")
     note(user, "e")
     assert M.Note._default_manager.filter(user=user).count() == 3
+
+
+def test_a_validate_answers_the_row_a_create_would_and_writes_nothing(api, user):
+    payload = {"body": "a note", "at": "2026-11-24T09:00:00Z"}
+    validated = call(api, "post", "/api/v1/notes/validate", payload)
+
+    assert validated.status_code == 200
+    assert "Location" not in validated
+    assert M.Note._default_manager.filter(user=user).count() == 0
+    assert M.AuditEntry._default_manager.count() == 0
+
+    created = post(api, "/api/v1/notes", payload)
+    assert created.status_code == 201
+    steady = set(body(created)) - {"id", "created_at", "updated_at", "generated_at"}
+    assert {key: body(validated)[key] for key in steady} == {
+        key: body(created)[key] for key in steady
+    }
+
+
+def test_a_panel_validates_and_writes_neither_the_panel_nor_its_components(api, user):
+    response = call(
+        api,
+        "post",
+        "/api/v1/measurements/validate",
+        {
+            "metric": "bp",
+            "at": "2026-11-24T08:00:00+01:00",
+            "components": {"systolic": 120, "diastolic": 80},
+            "pulse": 65,
+        },
+    )
+
+    assert response.status_code == 200, body(response)
+    assert [part["metric"] for part in body(response)["components"]] == [
+        "systolic_bp",
+        "diastolic_bp",
+    ]
+    assert M.Measurement._default_manager.filter(user=user).count() == 0
+    assert M.AuditEntry._default_manager.count() == 0
+
+
+@pytest.mark.parametrize(
+    ("path", "payload", "status", "fields"),
+    [
+        ("/api/v1/notes", {}, 422, {"body": "required"}),
+        (
+            "/api/v1/measurements",
+            {"metric": "sentinel-metric", "value": 1},
+            422,
+            {"metric": "member"},
+        ),
+        ("/api/v1/doses", {"medication_id": 999, "at": "2026-11-24T08:00:00Z"}, 404, None),
+    ],
+)
+def test_a_refused_validate_is_the_refusal_the_create_gives(api, path, payload, status, fields):
+    created = call(api, "post", path, payload)
+    validated = call(api, "post", f"{path}/validate", payload)
+
+    assert (created.status_code, validated.status_code) == (status, status), body(validated)
+    assert body(validated)["error"] == body(created)["error"]
+    if fields is not None:
+        assert body(validated)["error"]["fields"] == fields
+
+
+def test_a_locked_row_refuses_a_validate_exactly_as_it_refuses_the_create(api, user):
+    entry = M.MemoryEntry._default_manager.create(
+        user=user,
+        kind="fact",
+        subject="sleep",
+        statement="sentinel-claim",
+        observed_at=timezone.now(),
+        locked=True,
+    )
+    payload = {
+        "kind": "correction",
+        "subject": "sleep",
+        "statement": "sentinel-replacement",
+        "observed_at": "2026-11-24T08:00:00Z",
+        "corrects_id": entry.pk,
+    }
+    created = call(api, "post", "/api/v1/memory", payload)
+    validated = call(api, "post", "/api/v1/memory/validate", payload)
+
+    assert (created.status_code, validated.status_code) == (422, 422), body(validated)
+    assert body(validated)["error"] == body(created)["error"]
+    assert body(validated)["error"]["code"] == "locked"
+    entry.refresh_from_db()
+    assert entry.valid_until is None
+    assert M.MemoryEntry._default_manager.filter(user=user).count() == 1
+
+
+def test_a_validate_consumes_no_idempotency_key(api):
+    payload = {"body": "a note"}
+    keyed(api, "/api/v1/notes/validate", payload, "attempt-1")
+
+    created = keyed(api, "/api/v1/notes", payload, "attempt-1")
+
+    assert created.status_code == 201, body(created)
+    assert body(api.get("/api/v1/notes"))["count"] == 1
+
+
+def test_validating_twice_with_one_key_runs_the_create_twice(api):
+    payload = {"body": "a note", "at": "2026-11-24T09:00:00Z"}
+    first = keyed(api, "/api/v1/notes/validate", payload, "attempt-1")
+    second = keyed(api, "/api/v1/notes/validate", payload, "attempt-1")
+
+    assert (first.status_code, second.status_code) == (200, 200), body(second)
+    steady = set(body(first)) - {"id", "created_at", "updated_at", "generated_at"}
+    assert {key: body(second)[key] for key in steady} == {key: body(first)[key] for key in steady}
+    assert body(second)["created_at"] != body(first)["created_at"]
+    assert body(api.get("/api/v1/notes"))["count"] == 0
+
+
+def test_every_writable_collection_answers_a_validate(api, user, course):
+    medication = course()
+    medication.save()
+    note = M.Note._default_manager.create(user=user, at=timezone.now(), body="a note")
+    bodies = {
+        "allergies": {"substance": "pollen"},
+        "appointments": {"at": "2026-12-01T10:00:00Z"},
+        "checkins": {"energy": 3},
+        "conditions": {"name": "asthma"},
+        "doses": {
+            "medication_id": medication.pk,
+            "at": "2026-11-02T08:00:00+01:00",
+            "scheduled_for": "2026-11-02T08:00:00+01:00",
+        },
+        "events": {"kind": "travel", "start": "2026-11-02"},
+        "goals": {"metric": "body_weight", "direction": "decrease", "target": 90},
+        "injuries": {"area": "knee", "side": "left"},
+        "measurements": {"metric": "body_weight", "value": 90, "at": "2026-11-24T08:00:00Z"},
+        "medications": {"substance": "Ramipril", "schedule": {"type": "daily"}},
+        "memory": {
+            "kind": "fact",
+            "subject": "sleep",
+            "statement": "sentinel-claim",
+            "observed_at": "2026-11-24T08:00:00Z",
+        },
+        "notes": {"body": "a second note"},
+        "programs": {"name": "block", "workout_types": ["Sparring Practice"]},
+        "proposals": {"collection": "notes", "row_id": note.pk, "reason": "logged twice"},
+        "symptoms": {"name": "headache"},
+        "vaccinations": {"vaccine": "flu"},
+    }
+    assert set(bodies) == set(M.COLLECTION_MODELS) | {"proposals"}
+    for slug, payload in bodies.items():
+        response = call(api, "post", f"/api/v1/{slug}/validate", payload)
+        assert response.status_code == 200, (slug, body(response))
+        assert "Location" not in response
+    assert M.Note._default_manager.filter(user=user).count() == 1
+    assert M.Dose._default_manager.count() == 0
+    assert M.Proposal._default_manager.count() == 0
+    assert M.AuditEntry._default_manager.count() == 0

@@ -75,9 +75,9 @@ outside the hard range is refused. The same rule holds in the API.
 Each kind of row has the same three pages, so learning one of them is learning all of them:
 
 - **The list** — 50 rows a page, newest first (appointments soonest first), with a source
-  badge on each row and a filter for where it came from. "Nothing yet" and "no match for
-  this filter" are different pages, and the pager elides instead of printing a hundred
-  numbers.
+  badge on each row and a filter for where it came from, plus a filter that can hide the rows
+  a correction replaced. "Nothing yet" and "no match for these filters" are different pages,
+  and the pager elides instead of printing a hundred numbers.
 - **The detail** — every field with its label, and the actions this kind allows.
 - **The form and the confirm page** — a new row, an edit, and a delete that asks first.
 
@@ -94,7 +94,9 @@ A row a later row replaced wears a **Corrected** badge in its list, and its own 
 moment it stopped being current under **Valid until**. It keeps its values and stays readable;
 it just stops being counted anywhere, since only the current row is the record. It has no
 **Edit** link, because a row that was replaced is history. Deleting the row that replaced it
-undoes the correction: the older row is current again.
+undoes the correction: the older row is current again. The list shows it by default, and the
+**Corrected** filter on the list hides those rows when you only want what is current; the
+badge itself stays wherever a row is shown.
 
 ## The context pages
 
@@ -264,8 +266,8 @@ travels in a [backup](backup-and-recovery.md), not in an export.
 proposals waiting for an answer. It asks you to type `purge` first, and it leaves the account,
 its tokens and the audit trail in place, so the purge itself remains visible afterwards. One
 part of the trail goes with the records: the rows a delete kept a copy of, because that copy is
-the record. There is no undo: take an export first, or a
-[backup](backup-and-recovery.md).
+the record. Those copies go too, so a deleted row cannot be brought back afterwards. There is
+no undo: take an export first, or a [backup](backup-and-recovery.md).
 
 The audit trail at `/audit` counts changes by kind, 100 rows a page. It records what happened
 and when, and a delete is the one action that also keeps the row it removed — every column of

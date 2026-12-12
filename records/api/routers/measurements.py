@@ -84,7 +84,7 @@ def create_measurement(
     idempotency_key: str = IDEMPOTENCY_QUERY,
     query: NoQuery = NO_VALUE,
 ):
-    metric = resolve_metric_or_422(payload.metric)
+    metric = R.resolve_metric(payload.metric)
     at = payload.at or timezone.now()
     if metric.code == "blood_pressure":
         if payload.corrects_id is not None:

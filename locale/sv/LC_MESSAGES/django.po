@@ -572,6 +572,9 @@ msgstr "Sök"
 msgid "Follow-up closed."
 msgstr "Uppföljningen stängd."
 
+msgid "Hide corrected"
+msgstr "Dölj rättade"
+
 msgid "Import"
 msgstr "Import"
 
@@ -623,8 +626,8 @@ msgstr "Inga fler träffar."
 msgid "No record contains that text."
 msgstr "Ingen post innehåller den texten."
 
-msgid "No records match this source."
-msgstr "Inga poster matchar den här källan."
+msgid "No records match these filters."
+msgstr "Inga poster matchar de här filtren."
 
 msgid "No tokens yet. Issue one to read this record over the API."
 msgstr "Inga nycklar än. Skapa en för att läsa journalen via API:et."
@@ -709,6 +712,9 @@ msgstr "Sök i journalen"
 
 msgid "Sessions a week"
 msgstr "Pass i veckan"
+
+msgid "Show all"
+msgstr "Visa alla"
 
 msgid "Source"
 msgstr "Källa"
@@ -967,8 +973,8 @@ msgstr "Taggar"
 msgid "There is no undo. Download an export first if you might want the data back."
 msgstr "Det går inte att ångra. Ladda ner en export först om du kan tänkas vilja ha tillbaka uppgifterna."
 
-msgid "This deletes every health record in this account: person, environment, programme, goals, conditions, injuries, allergies, medications and doses, vaccinations, labs, appointments, events, measurements, symptoms, check-ins, notes and memory. Tokens and the audit trail stay."
-msgstr "Detta raderar alla hälsouppgifter i det här kontot: person, miljö, program, mål, tillstånd, skador, allergier, läkemedel och doser, vaccinationer, labb, besök, händelser, mätvärden, symtom, check-ins, anteckningar och minnet. Nycklar och granskningsloggen finns kvar."
+msgid "This deletes every health record in this account: person, environment, programme, goals, conditions, injuries, allergies, medications and doses, vaccinations, labs, appointments, events, measurements, symptoms, check-ins, notes and memory. Tokens stay, and so does the audit trail, except the copies a delete kept of the rows it removed: those copies go too, so a deleted row cannot be brought back afterwards."
+msgstr "Detta raderar alla hälsouppgifter i det här kontot: person, miljö, program, mål, tillstånd, skador, allergier, läkemedel och doser, vaccinationer, labb, besök, händelser, mätvärden, symtom, check-ins, anteckningar och minnet. Nycklar finns kvar, och det gör även granskningsloggen, utom de kopior en radering sparade av posterna den tog bort: de kopiorna försvinner också, så en raderad post kan inte återställas efteråt."
 
 msgid "Token for %(name)s — shown only once"
 msgstr "Nyckel för %(name)s — visas bara en gång"

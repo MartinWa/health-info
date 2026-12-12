@@ -110,6 +110,7 @@ ITEM_PATHS = {
 SENT_VERBS = {"get", "post", "patch", "delete"}
 
 DERIVED = {"/api/v1/expected-doses", "/api/v1/adherence"}
+VALIDATE_PATHS = {path for path in SCHEMA["paths"] if path.endswith("/validate")}
 SINGLETONS = {
     "/api/v1/person",
     "/api/v1/environment",
@@ -120,7 +121,7 @@ SINGLETONS = {
     "/api/v1/vocabulary",
     STATE_PATH,
 }
-COLLECTIONS = set(SCHEMA["paths"]) - ITEM_PATHS.keys() - SINGLETONS
+COLLECTIONS = set(SCHEMA["paths"]) - ITEM_PATHS.keys() - SINGLETONS - VALIDATE_PATHS
 
 
 def collection_of(path):
@@ -134,6 +135,11 @@ def test_every_item_route_has_an_isolation_case():
 
 def test_every_collection_has_a_seed():
     assert COLLECTIONS == set(FACTORIES) | DERIVED
+
+
+def test_every_writable_collection_answers_a_validate():
+    writable = {path for path in COLLECTIONS if "post" in SCHEMA["paths"][path]}
+    assert VALIDATE_PATHS == {f"{path}/validate" for path in writable}
 
 
 def test_every_item_verb_is_one_this_file_sends():

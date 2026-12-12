@@ -806,6 +806,18 @@ def test_the_purge_audit_is_written_inside_the_erasure(user, logged_in, monkeypa
     assert M.Goal._default_manager.filter(user=user).count() == 1
 
 
+def test_a_purge_takes_the_copies_a_delete_kept(user, logged_in):
+    M.Goal._default_manager.create(user=user, metric="weight", direction="decrease", target=80)
+    V.audit(user, "delete", "records.Goal", "1", detail={"snapshot": {"metric": "weight"}})
+    V.audit(user, "create", "records.Goal", "1")
+
+    logged_in.post(reverse("records:purge"), {"confirm": "purge"})
+
+    assert not M.AuditEntry._default_manager.filter(detail__has_key="snapshot").exists()
+    assert M.AuditEntry._default_manager.filter(action="purge").exists()
+    assert M.AuditEntry._default_manager.filter(action="create").exists()
+
+
 def test_a_split_that_widens_the_old_course_into_another_one_is_refused(user, logged_in, course):
     current = course(substance="Ramipril", started=date(2026, 6, 1))
     current.save()

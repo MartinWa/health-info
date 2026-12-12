@@ -31,6 +31,15 @@
         <option value="import"{% if source_filter == "import" %} selected{% endif %}>{% translate "Import" %}</option>
       </select>
     </div>
+    {% if can_be_corrected %}
+    <div class="filters-field">
+      <label for="filter-corrected">{% translate "Corrected" %}</label>
+      <select id="filter-corrected" name="corrected">
+        <option value="">{% translate "Show all" %}</option>
+        <option value="hide"{% if corrected_filter == "hide" %} selected{% endif %}>{% translate "Hide corrected" %}</option>
+      </select>
+    </div>
+    {% endif %}
     <div class="filters-actions">
       <button class="btn btn-sm" type="submit">{% translate "Filter" %}</button>
       <a class="btn btn-ghost btn-sm" href="{{ request.path }}">{% translate "Clear" %}</a>
@@ -60,9 +69,9 @@
     {% include "records/pager.html" %}
   {% else %}
     <div class="empty">
-      {% if source_filter %}
+      {% if source_filter or corrected_filter %}
         <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <p>{% blocktranslate %}No records match this source.{% endblocktranslate %}</p>
+        <p>{% blocktranslate %}No records match these filters.{% endblocktranslate %}</p>
         <a class="btn" href="{{ request.path }}">{% translate "Clear the filter" %}</a>
       {% else %}
         <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>

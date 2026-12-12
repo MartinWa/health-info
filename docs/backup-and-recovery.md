@@ -141,9 +141,10 @@ deletes the newest, so "the newest is three weeks old" is the signal.
 
 ## Purge and the backup
 
-`/purge` in the UI empties the account and leaves the account, its tokens and the audit trail.
-It does not reach into `/backups`: a copy made before the purge still holds the rows the check
-commands verified, and deleting a backup is a separate act. If a purge is meant to remove
-data from existence, delete the copies too — and remember that the same data is in whatever
-`/data` was before the purge, in any snapshot your host keeps, and on any copy you moved off
-the host.
+`/purge` in the UI empties the account and leaves the account, its tokens and the audit trail —
+except the copies it kept of the deleted rows, which go with them, so a deleted row cannot be
+brought back afterwards. It does not reach into `/backups`: a copy made before the purge still
+holds the rows the check commands verified, and deleting a backup is a separate act. If a purge
+is meant to remove data from existence, delete the copies too — and remember that the same data
+is in whatever `/data` was before the purge, in any snapshot your host keeps, and on any copy
+you moved off the host.

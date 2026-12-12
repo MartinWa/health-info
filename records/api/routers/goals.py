@@ -22,7 +22,6 @@ from ..queries import (
     goal_warnings,
     remove,
     render,
-    resolve_metric_or_422,
     user_of,
 )
 from ..schemas import GoalIn, GoalItem, GoalOut, GoalPatch, Page
@@ -65,8 +64,6 @@ def create_goal(
     query: NoQuery = NO_VALUE,
 ):
     data = payload.model_dump()
-    metric = resolve_metric_or_422(data.pop("metric"))
-    data["metric"] = metric.code
     obj = create_and_audit(M.Goal, request, data, key=idempotency_key)
     return created(
         request,
@@ -88,8 +85,6 @@ def get_goal(request, id: int, query: NoQuery = NO_VALUE):
 def update_goal(request, id: int, payload: GoalPatch, query: NoQuery = NO_VALUE):
     obj = fetch(M.Goal, request, id)
     data = payload.model_dump(exclude_unset=True)
-    if "metric" in data and data["metric"] is not None:
-        data["metric"] = resolve_metric_or_422(data["metric"]).code
     for field, value in data.items():
         setattr(obj, field, value)
     commit_and_audit(request, obj, "update", "records.Goal")

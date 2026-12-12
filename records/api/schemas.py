@@ -53,9 +53,22 @@ METRIC_CODES = [
     *(alias for alias in sorted(R.METRIC_ALIASES) if alias not in R.METRICS),
 ]
 
+
 # The collections a proposal may name: the ones with a write endpoint, so a row it names is a
 # row a client can also reach. The map is the model's, so the two cannot disagree.
 COLLECTION_CODES = tuple(M.COLLECTION_MODELS)
+
+
+def canonical_metric(value):
+    """The code the registry stores for a code or alias; one it does not know is refused here.
+
+    A write body names a metric, so the closed set is checked before the router runs; a stored
+    row may hold a code retired after it was written, and no read shape uses this.
+    """
+    try:
+        return R.resolve_metric(value).code
+    except DjangoValidationError:
+        raise PydanticCustomError("enum", "Unknown metric.") from None
 
 
 MetricCode = Annotated[
@@ -70,6 +83,7 @@ MetricCode = Annotated[
             "codes of their own, and `workout_sessions` carries goals only."
         ),
     ),
+    AfterValidator(canonical_metric),
 ]
 
 
