@@ -271,6 +271,24 @@ def created(request, payload, replayed=False):
     return response
 
 
+def dry_run(handler, request, *args, **kwargs):
+    """A create handler's own answer, with the transaction that produced it undone.
+
+    The handler runs exactly as it does behind its own route - the schema, the registry, the
+    unit and context rules, the warnings, the panel expansion, the idempotency lookup and the
+    audit row - and the rollback takes all of it back, so no row and no key are left behind.
+    A create's answer is a `201` that names the row in `Location`; a row that does not exist has
+    no location, and the answer is a `200`.
+    """
+    with transaction.atomic():
+        answer = handler(request, *args, **kwargs)
+        transaction.set_rollback(True)
+    if isinstance(answer, HttpResponse):
+        answer.status_code = 200
+        answer.headers.pop("Location", None)
+    return answer
+
+
 def render(schema, obj, warnings=(), with_envelope=True):
     data = schema.model_validate(obj).model_dump()
     data["warnings"] = list(warnings)
@@ -374,7 +392,8 @@ def warnings_for(metric, value, path):
 
 def goal_warnings(user, metric, direction, status, pk=None):
     warnings = []
-    if R.METRICS[metric].authority.startswith("external:"):
+    known = R.METRICS.get(metric)
+    if known is not None and known.authority.startswith("external:"):
         warnings.append("This metric is recorded outside healthinfo; the goal cannot track it.")
     if status == "active":
         others = M.Goal._default_manager.filter(

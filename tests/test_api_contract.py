@@ -713,7 +713,7 @@ def test_the_published_bounds_are_the_ones_the_registry_enforces():
 def test_every_write_body_that_names_a_metric_publishes_the_registry_codes():
     document = SCHEMA["components"]["schemas"]
     published = set(R.METRICS) | set(R.METRIC_ALIASES)
-    for name in ("MeasurementIn", "GoalIn", "GoalPatch"):
+    for name in ("MeasurementIn", "MeasurementPatch", "GoalIn", "GoalPatch"):
         metric = document[name]["properties"]["metric"]
         codes = metric.get("enum") or metric["anyOf"][0]["enum"]
         assert codes[: len(R.METRICS)] == list(R.METRICS), name
@@ -726,7 +726,7 @@ def test_the_vaccination_note_is_capped_where_the_model_caps_it():
     assert note["maxLength"] == model_caps(M.Vaccination)["note"]
 
 
-def test_every_create_takes_the_idempotency_key():
+def test_every_write_takes_the_idempotency_key():
     posts = [(path, operation) for path, verb, operation in OPERATIONS if verb == "post"]
 
     assert len(posts) >= 15
@@ -734,4 +734,38 @@ def test_every_create_takes_the_idempotency_key():
         headers = [p for p in operation["parameters"] if p["in"] == "header"]
         assert [p["name"] for p in headers] == ["Idempotency-Key"], path
         assert 200 in operation["responses"], path
-        assert 201 in operation["responses"], path
+
+
+def test_every_write_that_can_append_a_row_documents_201():
+    creates = [
+        path
+        for path, verb, _operation in OPERATIONS
+        if verb == "post" and not path.endswith("/validate")
+    ]
+
+    assert len(creates) >= 15
+    for path in creates:
+        assert 201 in SCHEMA["paths"][path]["post"]["responses"], path
+
+
+def test_every_writable_collection_publishes_a_validate_route():
+    published = {
+        path: operations["post"]
+        for path, operations in SCHEMA["paths"].items()
+        if path.endswith("/validate")
+    }
+    creates = {
+        path: operations["post"]
+        for path, operations in SCHEMA["paths"].items()
+        if "post" in operations and path.startswith("/api/v1/") and not path.endswith("/validate")
+    }
+
+    assert set(published) == {f"{path}/validate" for path in creates}
+    assert len(published) == len(M.COLLECTION_MODELS) + 1
+    for path, operation in published.items():
+        create = creates[path.removesuffix("/validate")]
+        assert operation["requestBody"] == create["requestBody"], path
+        assert operation["parameters"] == create["parameters"], path
+        assert 200 in operation["responses"] and 201 not in operation["responses"], path
+        assert operation["summary"].endswith(" without writing it"), path
+        assert set(ERROR_STATUSES) <= set(operation["responses"]), path
