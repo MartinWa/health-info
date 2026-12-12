@@ -268,6 +268,16 @@ def test_purge_clears_the_copies_and_the_proposals_waiting(user, logged_in):
     assert M.AuditEntry._default_manager.filter(user=user, action="purge").exists()
 
 
+def test_the_purge_page_says_the_copies_a_delete_kept_go_too(logged_in):
+    english = logged_in.get(reverse("records:purge")).content.decode()
+    logged_in.cookies["django_language"] = "sv"
+    swedish = logged_in.get(reverse("records:purge")).content.decode()
+
+    assert "so a deleted row cannot be brought back afterwards" in english
+    assert "kan inte återställas" in swedish
+    assert "cannot be brought back" not in swedish
+
+
 def test_purge_removes_a_memory_correction_chain(user, logged_in):
     old = M.MemoryEntry._default_manager.create(
         user=user, kind="fact", subject="knee", statement="Hurts", observed_at=timezone.now()

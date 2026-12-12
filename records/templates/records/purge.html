@@ -10,10 +10,11 @@
 
   <div class="card u-max-640">
     <p>
-      {% blocktranslate %}This deletes every health record in this account: person, environment,
+      {% blocktranslate trimmed %}This deletes every health record in this account: person, environment,
       programme, goals, conditions, injuries, allergies, medications and doses, vaccinations, labs,
-      appointments, events, measurements, symptoms, check-ins, notes and memory. Tokens and the audit
-      trail stay.{% endblocktranslate %}
+      appointments, events, measurements, symptoms, check-ins, notes and memory. Tokens stay, and so
+      does the audit trail, except the copies a delete kept of the rows it removed: those copies go
+      too, so a deleted row cannot be brought back afterwards.{% endblocktranslate %}
     </p>
     <p>{% translate "There is no undo. Download an export first if you might want the data back." %}</p>
     <form method="post">

@@ -165,6 +165,8 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
         source = self.request.GET.get("source")
         if source in R.SOURCE:
             queryset = queryset.filter(source=source)
+        if self.request.GET.get("corrected") == "hide":
+            queryset = M.current_rows(queryset)
         if self.prefetch:
             queryset = queryset.prefetch_related(*self.prefetch)
         return queryset
@@ -191,6 +193,8 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
             empty_text=self.empty_text,
             state=M.domain_state(self.request.user, self.domain) if self.domain else None,
             source_filter=self.request.GET.get("source", ""),
+            can_be_corrected=issubclass(self.model, M.Correctable),
+            corrected_filter=self.request.GET.get("corrected", ""),
         )
         return context
 
