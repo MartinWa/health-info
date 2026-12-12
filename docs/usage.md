@@ -210,10 +210,12 @@ into a queue.
 
 ### Proposed retractions
 
-A client cannot delete: a token can create, edit and correct, and its only way to ask for a row
-to go is a proposal. `/proposals` is that queue — the collection, the row as the list pages name
-it, who asked, and the reason in its own words. Each row carries two buttons. **Delete the
-record** runs the same delete as the row's own page, so everything that refuses a delete there
+A token can delete, and a delete keeps what it removed: `DELETE` answers on every writable
+collection and writes the row's own columns to the audit first, which is the one copy a wrong
+delete leaves. A client that would rather ask proposes instead. `/proposals` is that queue — the
+collection, the row as the list pages name it, who asked, and the reason in its own words. Each
+row carries two buttons. **Delete the record** runs the same delete as the row's own page, so
+everything that refuses a delete there
 refuses it here: a row a correction replaces says a correction replaces it, and a row another
 row refers to says so. Either way the proposal stays pending and nothing is deleted. **Dismiss**
 answers no and keeps the row. A row deleted by hand before the click ends the proposal as
