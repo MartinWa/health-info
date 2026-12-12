@@ -78,12 +78,17 @@ def create_proposal(
     model = M.COLLECTION_MODELS.get(payload.collection)
     if model is None:
         raise invalid_field("collection", "Unknown collection.", allowed=list(COLLECTION_CODES))
-    rows = M.current_rows(model._default_manager.filter(user=user, pk=payload.row_id))
-    if model is M.Measurement:
-        # A panel's numbers are rows of their own, and its components have no delete of their own.
-        rows = rows.filter(parent__isnull=True)
-    if not rows.exists():
+    rows = model._default_manager.filter(user=user, pk=payload.row_id)
+    row = rows.first()
+    if row is None:
         raise invalid_field("row_id", "This account has no such row.")
+    if getattr(row, "parent_id", None):
+        # A panel's numbers are rows of their own, and its components have no delete of their own.
+        raise invalid_field(
+            "row_id", "A panel's component has no delete of its own; propose the panel."
+        )
+    if not M.current_rows(rows).exists():
+        raise invalid_field("row_id", "This row is superseded.")
     # The row already asked for is the answer: a second ask changes nothing the owner must read.
     repeat = pending(user, payload.collection, payload.row_id)
     if repeat is not None:

@@ -195,8 +195,10 @@ Twelve further collections share one shape — `GET` the page, `POST` a row, and
 
 `proposals` is a collection you can write to and cannot retract through. A row names one row of
 one of the fifteen writable collections and the reason in the client's own words; a `422` names
-the collections it does take when the name is unknown, and says this account has no such row
-when the id is not one of its own. There is no `DELETE`, by design: a token asks, and the owner
+the collections it does take when the name is unknown, and says which of three things a `row_id`
+is when it names none of them: an id that is not this account's, a blood-pressure panel's
+component, which has no delete of its own and is proposed through its panel, or a row a
+correction has dated out. There is no `DELETE`, by design: a token asks, and the owner
 clicks on `/proposals`, where the retraction runs in his own session through the same rules as
 the row's own page. An ask for a row that already has an open proposal answers that proposal
 with `200` and writes nothing, so a retried ask never fills the queue twice; a decided proposal

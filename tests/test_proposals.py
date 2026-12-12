@@ -171,7 +171,7 @@ def test_a_locked_entry_cannot_be_retracted_through_a_proposal(user, logged_in):
     assert asked.status == "pending"
 
 
-def test_a_proposal_cannot_name_a_panel_component_or_a_dated_out_row(api, user):
+def test_a_row_that_cannot_be_retracted_says_which_kind_it_is(api, user, stranger):
     panel = M.Measurement._default_manager.create(
         user=user, metric="blood_pressure", at=timezone.now()
     )
@@ -181,14 +181,27 @@ def test_a_proposal_cannot_name_a_panel_component_or_a_dated_out_row(api, user):
     gone = M.Goal._default_manager.create(
         user=user, metric="body_weight", direction="decrease", target=90, valid_until=timezone.now()
     )
+    mine = M.Note._default_manager.create(user=user, body="Synthetic note.", at=timezone.now())
+    _token, raw = M.ApiToken.issue(stranger, "bob")
+    elsewhere = Client(HTTP_AUTHORIZATION=f"Bearer {raw}")
 
-    for body_ in (
-        {"collection": "measurements", "row_id": reading.pk, "reason": "half a panel"},
-        {"collection": "goals", "row_id": gone.pk, "reason": "already history"},
+    messages = {}
+    for label, client, request in (
+        (
+            "component",
+            api,
+            {"collection": "measurements", "row_id": reading.pk, "reason": "half a panel"},
+        ),
+        ("superseded", api, {"collection": "goals", "row_id": gone.pk, "reason": "history"}),
+        ("not yours", elsewhere, {"collection": "notes", "row_id": mine.pk, "reason": "not mine"}),
     ):
-        response = post(api, "/api/v1/proposals", body_)
-        assert response.status_code == 422, body_
+        response = post(client, "/api/v1/proposals", request)
+        assert response.status_code == 422, label
         assert body(response)["error"]["details"] == ["row_id"]
+        messages[label] = body(response)["error"]["message"]
+
+    assert len(set(messages.values())) == 3
+    assert not M.Proposal._default_manager.exists()
 
 
 def test_a_panel_snapshot_keeps_the_numbers_its_components_hold(user, logged_in):
