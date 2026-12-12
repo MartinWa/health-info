@@ -199,6 +199,9 @@ class ApiToken(models.Model):
 def snapshot_of(obj):
     """The columns of a row on its way out, JSON-safe: the one copy a wrong delete leaves."""
     values = {field.name: getattr(obj, field.attname) for field in obj._meta.concrete_fields}
+    if isinstance(obj, Measurement) and obj.is_panel:
+        # A panel's numbers are rows of its own, and the cascade takes them with it.
+        values["components"] = [snapshot_of(part) for part in obj.components.all()]
     return json.loads(json.dumps(values, cls=DjangoJSONEncoder))
 
 

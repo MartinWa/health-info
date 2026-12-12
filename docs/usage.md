@@ -269,8 +269,9 @@ the record. There is no undo: take an export first, or a
 The audit trail at `/audit` counts changes by kind, 100 rows a page. It records what happened
 and when, and a delete is the one action that also keeps the row it removed — every column of
 it, so a delete made by mistake can be written back by hand. No other action stores a value.
-The copy is that one row: rows a delete took with it are not in it, so a blood-pressure panel
-keeps its components' ids but not their numbers, and a course's doses are not restated.
+The copy is that one row, and a blood-pressure panel's copy goes on to hold its components,
+because deleting the panel takes their readings with it. A course's doses are not restated: they
+have a page of their own.
 
 ## Language and appearance
 

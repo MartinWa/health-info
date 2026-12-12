@@ -191,6 +191,28 @@ def test_a_proposal_cannot_name_a_panel_component_or_a_dated_out_row(api, user):
         assert body(response)["error"]["details"] == ["row_id"]
 
 
+def test_a_panel_snapshot_keeps_the_numbers_its_components_hold(user, logged_in):
+    panel = M.Measurement._default_manager.create(
+        user=user, metric="blood_pressure", at=timezone.now()
+    )
+    for metric, value in (("systolic_bp", 120), ("diastolic_bp", 80)):
+        M.Measurement._default_manager.create(
+            user=user, metric=metric, value=value, unit="mm[Hg]", at=panel.at, parent=panel
+        )
+    asked = M.Proposal._default_manager.create(
+        user=user, collection="measurements", row_id=panel.pk, reason="logged twice"
+    )
+
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "apply"})
+
+    assert not M.Measurement._default_manager.filter(user=user).exists()
+    event = M.AuditEntry._default_manager.get(user=user, action="delete")
+    assert {float(part["value"]) for part in event.detail["snapshot"]["components"]} == {120, 80}
+    page = logged_in.get(reverse("records:audit")).content.decode()
+    assert "snapshot:" in page
+    assert "120" not in page
+
+
 def test_a_deleted_memory_entry_keeps_its_wording_in_the_trail(user, logged_in):
     entry = M.MemoryEntry._default_manager.create(
         user=user,
