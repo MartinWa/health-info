@@ -26,6 +26,10 @@ telemetry, no sidecar, nothing loaded from a CDN.
 - Memory with corrections rather than edits: a changed claim forks a new entry and dates
   the old one out, pinned and locked entries stay put, and client-written rows wait in
   `/memory/review`
+- A delete leaves a record: every collection of a record answers `DELETE` behind the same
+  token, and what the row held lands in the audit before it goes, while `/proposals` queues
+  the retractions a client asked for, where nothing goes until the owner clicks, through the
+  same rules as the row's own page
 - Owner-scoped everywhere: one account per person, and another account's id is a `404` in
   the UI as well as in the API
 - English and Swedish interface, chosen in the account menu and kept in a cookie: table

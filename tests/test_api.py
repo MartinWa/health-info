@@ -442,6 +442,66 @@ def test_an_appointment_takes_a_day_when_the_time_is_unknown(api, user):
     assert (local.date(), local.hour, local.minute) == (date(2026, 12, 1), 0, 0)
 
 
+def test_a_second_appointment_on_one_day_is_a_warning_not_a_refusal(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+    assert first["warnings"] == []
+
+    second = post(api, "/api/v1/appointments", {"at": "2026-12-01T14:00:00Z"})
+
+    assert second.status_code == 201, body(second)
+    assert f"#{first['id']}" in body(second)["warnings"][0]
+    assert M.Appointment._default_manager.count() == 2
+
+
+def test_two_day_only_appointments_name_the_lower_id(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+
+    second = post(api, "/api/v1/appointments", {"on": "2026-12-01"})
+
+    assert body(second)["warnings"] == [
+        f"Another appointment is already on that day: #{first['id']}."
+    ]
+
+    third = post(api, "/api/v1/appointments", {"on": "2026-12-01"})
+
+    assert body(third)["warnings"] == [
+        f"Another appointment is already on that day: #{first['id']}."
+    ]
+
+
+def test_a_cancelled_appointment_is_not_an_occupant_of_its_day(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+    assert first["warnings"] == []
+    M.Appointment._default_manager.filter(pk=first["id"]).update(status="cancelled")
+
+    second = post(api, "/api/v1/appointments", {"at": "2026-12-01T14:00:00Z"})
+
+    assert second.status_code == 201, body(second)
+    assert body(second)["warnings"] == []
+
+
+def test_an_edit_onto_an_occupied_day_is_warned_about_too(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+    second = post(api, "/api/v1/appointments", {"on": "2026-12-05"}).json()
+    assert second["warnings"] == []
+
+    moved = patch(api, f"/api/v1/appointments/{second['id']}", {"on": "2026-12-01"})
+
+    assert moved.status_code == 200, body(moved)
+    assert f"#{first['id']}" in body(moved)["warnings"][0]
+
+
+def test_a_correcting_appointment_is_not_warned_about_the_one_it_replaces(api):
+    first = post(api, "/api/v1/appointments", {"on": "2026-12-01"}).json()
+
+    second = post(
+        api, "/api/v1/appointments", {"at": "2026-12-01T14:00:00Z", "corrects_id": first["id"]}
+    )
+
+    assert second.status_code == 201, body(second)
+    assert body(second)["warnings"] == []
+
+
 def test_an_appointment_names_a_time_or_a_day_and_never_both(api):
     both = post(api, "/api/v1/appointments", {"at": "2026-12-01T10:00:00Z", "on": "2026-12-01"})
     assert both.status_code == 422
@@ -1007,6 +1067,105 @@ def test_a_context_the_metric_does_not_take_is_refused_on_edit_too(api):
 
     assert response.status_code == 422
     assert body(response)["error"]["details"] == ["context.posture"]
+
+
+def test_a_typo_in_the_metric_is_correctable_by_an_edit(api):
+    created = post(api, "/api/v1/measurements", {"metric": "body_weight", "value": 88.1}).json()
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "waist_cm"})
+
+    assert response.status_code == 200, response.content
+    # An alias stores the canonical code, and the unit follows the metric it now names.
+    assert response.json()["metric"] == "waist_cm"
+    assert response.json()["unit"] == "cm"
+    row = M.Measurement._default_manager.get(pk=created["id"])
+    assert (row.metric, row.unit) == ("waist_cm", "cm")
+
+
+def test_an_edit_cannot_turn_a_reading_into_a_panel_or_a_goal(api):
+    created = post(api, "/api/v1/measurements", {"metric": "body_weight", "value": 88.1}).json()
+    panel = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "blood_pressure"})
+    goal = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "workout_sessions"})
+
+    assert panel.status_code == 422
+    assert body(panel)["error"]["details"] == ["metric"]
+    assert goal.status_code == 422
+    assert body(goal)["error"]["details"] == ["metric"]
+    assert M.Measurement._default_manager.get(pk=created["id"]).metric == "body_weight"
+
+
+def test_a_new_metric_cannot_keep_a_value_it_would_refuse(api):
+    created = post(api, "/api/v1/measurements", {"metric": "body_weight", "value": 200}).json()
+
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "body_fat_pct"})
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["value"]
+    assert M.Measurement._default_manager.get(pk=created["id"]).metric == "body_weight"
+
+
+def test_a_null_value_does_not_slip_past_the_range_check(api):
+    created = post(api, "/api/v1/measurements", {"metric": "body_weight", "value": 200}).json()
+
+    cleared = patch(api, f"/api/v1/measurements/{created['id']}", {"value": None})
+    relabelled = patch(
+        api, f"/api/v1/measurements/{created['id']}", {"metric": "body_fat_pct", "value": None}
+    )
+
+    assert cleared.status_code == 422
+    assert body(cleared)["error"]["details"] == ["value"]
+    assert relabelled.status_code == 422
+    assert body(relabelled)["error"]["details"] == ["value"]
+    row = M.Measurement._default_manager.get(pk=created["id"])
+    assert (row.metric, row.value) == ("body_weight", 200)
+
+
+def test_a_new_metric_does_not_keep_a_context_it_never_takes(api):
+    created = post(
+        api,
+        "/api/v1/measurements",
+        {"metric": "body_weight", "value": 88, "context": {"fasted": True}},
+    ).json()
+    assert created["fasted"] is True
+
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "pulse"})
+
+    assert response.status_code == 200, response.content
+    assert response.json()["fasted"] is None
+    assert M.Measurement._default_manager.get(pk=created["id"]).fasted is None
+
+
+def test_a_new_metric_does_not_keep_a_posture_or_a_side_either(api):
+    created = post(
+        api,
+        "/api/v1/measurements",
+        {
+            "metric": "systolic_bp",
+            "value": 120,
+            "context": {"posture": "sitting", "side": "left"},
+        },
+    ).json()
+    assert (created["posture"], created["side"]) == ("sitting", "left")
+
+    response = patch(api, f"/api/v1/measurements/{created['id']}", {"metric": "pulse"})
+
+    assert response.status_code == 200, response.content
+    assert (response.json()["posture"], response.json()["side"]) == ("", "")
+
+
+def test_a_context_sent_with_a_new_metric_is_still_refused(api):
+    created = post(
+        api,
+        "/api/v1/measurements",
+        {"metric": "body_weight", "value": 88, "context": {"fasted": True}},
+    ).json()
+
+    response = patch(
+        api, f"/api/v1/measurements/{created['id']}", {"metric": "pulse", "fasted": True}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["context.fasted"]
+    assert M.Measurement._default_manager.get(pk=created["id"]).metric == "body_weight"
 
 
 def test_a_posture_the_panel_does_not_take_names_the_ones_it_does(api):

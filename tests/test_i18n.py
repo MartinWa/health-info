@@ -1,7 +1,9 @@
 """The UI language: cookie only, English everywhere else, and a complete catalogue."""
 
 from django.urls import reverse
+from django.utils import timezone
 
+from records import models as M
 from tools.compile_translations import catalogue_paths, catalogue_problems, parse
 
 
@@ -55,6 +57,25 @@ def test_the_catalogue_is_complete_and_has_no_placeholders_of_its_own():
 
     assert sources, "the Swedish catalogue is the point of the language switcher"
     assert {problem for source in sources for problem in catalogue_problems(source)} == set()
+
+
+def test_the_audit_snapshot_count_speaks_the_page_language(user, logged_in):
+    entry = M.MemoryEntry._default_manager.create(
+        user=user,
+        kind="fact",
+        subject="sleep",
+        statement="Synthetic claim going away.",
+        observed_at=timezone.now(),
+    )
+    logged_in.post(reverse("records:memory_delete", args=[entry.pk]))
+
+    english = logged_in.get(reverse("records:audit")).content.decode()
+    logged_in.post(reverse("set_language"), {"language": "sv", "next": reverse("records:audit")})
+    swedish = logged_in.get(reverse("records:audit")).content.decode()
+
+    assert " fields" in english
+    assert "fält" in swedish
+    assert " fields" not in swedish
 
 
 def test_an_entry_missing_its_blank_line_does_not_swallow_the_next_one(tmp_path):

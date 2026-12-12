@@ -240,12 +240,15 @@ def remove(obj, request, kind, path="id"):
     try:
         with transaction.atomic():
             reject_locked(obj)
+            # Read after the refusal and under the write lock: a locked row has no components to
+            # copy, and one changed before the delete would be missing from the copy kept.
+            snapshot = M.snapshot_of(obj)
             try:
                 obj.delete()
             except IntegrityError, DjangoValidationError:
                 undo_conflict = restored is not None
                 raise
-            audit(request, "delete", kind, pk)
+            audit(request, "delete", kind, pk, detail={"snapshot": snapshot})
             if restored is not None:
                 audit(request, "update", kind, restored, detail={"undone": True})
     except ProtectedError as exc:

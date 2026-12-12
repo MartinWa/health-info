@@ -552,6 +552,7 @@ WRITE_BODIES = {
     "VaccinationIn": M.Vaccination,
     "VaccinationPatch": M.Vaccination,
     "EnvironmentPatch": M.Environment,
+    "ProposalIn": M.Proposal,
 }
 
 
@@ -594,7 +595,6 @@ NOT_WRITABLE = (
         if hasattr(model, "idempotency_key")
     }
     | {
-        ("MeasurementPatch", "metric"),
         ("MeasurementPatch", "unit"),
         ("MemoryPatch", "source_ref"),
     }

@@ -182,14 +182,30 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
 | `PUT /api/v1/state/{domain}` | body: `state` | the owner's answer that a domain was never asked (`unknown`) or has none (`none`); `present` is derived and cannot be written |
-| `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `missing` and memory |
+| `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `domains` (every answerable domain's state, and the stamp of the answer that state comes from), `missing` and memory |
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
+| `GET /api/v1/proposals`, `GET /api/v1/proposals/{id}`, `POST /api/v1/proposals` | list: `status`, `sort`, `limit`, `offset`; item: none; body: `collection`, `row_id`, `reason` | the retractions this account asked for, and one more ask |
 
 Twelve further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
 `doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`.
+
+`proposals` is a collection you can write to and cannot retract through. A row names one row of
+one of the fifteen writable collections and the reason in the client's own words, which a `422`
+naming `reason` refuses when it is nothing but spaces; a `422` names the collections it does
+take when the name is unknown, and says which of three things a `row_id` is when it names none
+of them: an id that is not this account's, a blood-pressure panel's component, which has no
+delete of its own and is proposed through its panel, or a row a correction has dated out. This
+collection answers no `DELETE`, by design: a token asks, and the owner clicks on `/proposals`,
+where the retraction runs in his own session through the same rules as the row's own page. The
+other collections are not closed that way: each one answers a `DELETE` to the same token, and it
+keeps the row's own columns in the audit. An ask for a row that already has an open proposal
+answers that proposal with `200` and writes nothing, so a retried ask never fills the queue twice;
+a decided proposal leaves the row free for the next ask. `status` narrows the list to `pending`,
+`applied` or `dismissed`, and `GET /{id}` answers one proposal, so the `Location` a write
+returns resolves.
 
 ### Correction
 
@@ -519,6 +535,13 @@ A write is the resource plus the envelope, so a `201` — or a `200` for a repea
   number in `lot`. `at` takes a day, as it always has, or an instant: an aware datetime is read
   in the account's own zone and stored as that local day, because the column is a date. The
   answer echoes the day it stored, so a client that sent a time can see the time was dropped.
+- A second appointment landing on a day that already holds one is stored with a `warnings`
+  entry naming the row it joins. It is not refused: two appointments on one day are plausible,
+  and a client that cannot see the other row can still read the note. An edit that moves one
+  onto an occupied day warns the same way, so a reschedule is not the one write that says
+  nothing. A correcting create is never warned about the row it replaces, because that row is
+  dated out already, and a cancelled appointment does not occupy its day: the row that was
+  called off is not what the new one joins.
 - An appointment names `at`, or `on` for a day whose time the owner does not know: exactly one
   of the two, never both. `on` is the flag and `at` never disagrees with it, because a `PATCH`
   that sets one clears the other. While `on` is set, `at` holds that day's first instant in the
@@ -567,6 +590,17 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
   Sending one it does not take is a `422` naming `context.<name>`.
 - Editing a panel accepts `at` and `note` only, since its numbers live on its components, and
   moving the panel's `at` moves its components with it.
+- `PATCH` takes `metric`, so a typo'd code is corrected in place rather than superseded by a
+  second reading. An alias is stored under its canonical code, `unit` becomes the new metric's
+  own, and `value` is rounded to the digits that metric keeps, so read the answer and not the
+  request, and a stored value the new metric would refuse is a `422` naming `value` rather than
+  a number that metric never accepted. `value` is never cleared: a patch that sends `null` for
+  it is a `422` naming `value`, because only a panel has no number of its own. A stored
+  `posture`, `side` or `fasted` the new metric does not declare is cleared with the relabel, so
+  a row is never a shape its own create refuses; a context the request sends for it is still a
+  `422` naming `context.<name>`. A metric that is a panel, or that is recorded elsewhere, is a
+  `422` naming `metric`: a reading cannot be edited into a panel, and a panel cannot be
+  edited into a reading.
 
 ## Probing
 

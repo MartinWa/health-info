@@ -84,6 +84,7 @@
                 <h3>{% translate "Find and manage" %}</h3>
                 <a href="{% url 'records:search' %}"{% if request.resolver_match.url_name == "search" %} aria-current="page"{% endif %}>{% translate "Search" %}</a>
                 <a href="{% url 'records:memory_list' %}"{% if "memory" in request.resolver_match.url_name %} aria-current="page"{% endif %}>{% translate "Memory" %}</a>
+                <a href="{% url 'records:proposals' %}"{% if request.resolver_match.url_name == "proposals" %} aria-current="page"{% endif %}>{% translate "Proposals" %}</a>
                 <a href="{% url 'records:audit' %}"{% if request.resolver_match.url_name == "audit" %} aria-current="page"{% endif %}>{% translate "Audit" %}</a>
               </div>
             </div>

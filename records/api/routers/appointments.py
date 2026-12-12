@@ -1,8 +1,10 @@
 """Appointments: client rows are planned, and the status is the practitioner's to set."""
 
+from django.utils import timezone
 from ninja import Router
 
 from records import models as M
+from records import schedule as S
 
 from ..params import (
     END_QUERY,
@@ -24,9 +26,11 @@ from ..queries import (
     create_and_audit,
     created,
     fetch,
+    filtered,
     practitioner_for,
     remove,
     render,
+    user_of,
 )
 from ..schemas import AppointmentIn, AppointmentItem, AppointmentOut, AppointmentPatch, Page
 
@@ -59,6 +63,30 @@ def list_appointments(
     )
 
 
+def same_day(request, obj):
+    """The owner's other live appointments on the day this one lands, this row aside.
+
+    An appointment a correction replaces is dated out, and a cancelled one is not on the day at
+    all, so neither is warned about: the second row naming the first is the point of a correction.
+    """
+    user = user_of(request)
+    zone = S.account_timezone(user)
+    day = obj.on or timezone.localtime(obj.at, zone).date()
+    rows = (
+        M.Appointment._default_manager.filter(user=user, valid_until__isnull=True)
+        .exclude(pk=obj.pk)
+        .exclude(status="cancelled")
+    )
+    return filtered(request, rows, "at", day, day, "datetime")
+
+
+def day_warning(request, obj):
+    """Two on one day are plausible, so the second carries a warning and is never refused."""
+    # Two rows on the same day alone share midnight, so the id settles which one is named.
+    other = same_day(request, obj).order_by("at", "id").values_list("id", flat=True).first()
+    return [f"Another appointment is already on that day: #{other}."] if other else []
+
+
 @router.post(
     "/appointments",
     response={200: AppointmentItem, 201: AppointmentItem},
@@ -81,7 +109,8 @@ def create_appointment(
         practitioner=practitioner,
         key=idempotency_key,
     )
-    return created(request, render(AppointmentOut, obj), getattr(obj, "replayed", False))
+    warnings = day_warning(request, obj)
+    return created(request, render(AppointmentOut, obj, warnings), getattr(obj, "replayed", False))
 
 
 @router.get("/appointments/{id}", response=AppointmentItem, summary="Appointment detail")
@@ -99,7 +128,7 @@ def update_appointment(request, id: int, payload: AppointmentPatch, query: NoQue
     for field, value in data.items():
         setattr(obj, field, value)
     commit_and_audit(request, obj, "update", "records.Appointment")
-    return render(AppointmentOut, obj)
+    return render(AppointmentOut, obj, day_warning(request, obj))
 
 
 @router.delete("/appointments/{id}", response={204: None}, summary="Delete an appointment")

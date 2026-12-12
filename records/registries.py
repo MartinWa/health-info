@@ -101,6 +101,7 @@ MEMORY_KIND = (
     "follow_up",
 )
 MEMORY_STATUS = ("active", "superseded", "done")
+PROPOSAL_STATUS = ("pending", "applied", "dismissed")
 
 DOMAINS = (
     "identity",

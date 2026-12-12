@@ -144,6 +144,33 @@ def test_missing_names_only_the_domains_that_accept_an_answer(api):
     assert "program" not in missing
 
 
+def test_the_summary_publishes_a_state_for_every_domain_an_answer_settles(user, api):
+    published = api.get("/api/v1/summary").json()["summary"]["domains"]
+
+    assert {row["domain"] for row in published} == set(R.NONE_ELIGIBLE)
+
+    put_state(api, "injuries", "none")
+
+    answered = {
+        row["domain"]: row for row in api.get("/api/v1/summary").json()["summary"]["domains"]
+    }
+    assert answered["injuries"]["state"] == "none"
+    assert answered["injuries"]["updated_at"] is not None
+    assert answered["symptoms"]["updated_at"] is None
+
+
+def test_a_domain_a_later_row_took_back_carries_no_stamp(user, api):
+    put_state(api, "injuries", "none")
+    call(api, "post", "/api/v1/injuries", {"area": "knee", "status": "active"})
+
+    published = {
+        row["domain"]: row for row in api.get("/api/v1/summary").json()["summary"]["domains"]
+    }
+
+    assert published["injuries"]["state"] == "present"
+    assert published["injuries"]["updated_at"] is None
+
+
 def test_none_outlives_a_row_of_its_own_that_was_dismissed(user, api, logged_in):
     assert put_state(api, "allergies", "none").status_code == 200
     created = call(api, "post", "/api/v1/allergies", {"substance": "Peanut"}).json()
