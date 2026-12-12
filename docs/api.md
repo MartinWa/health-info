@@ -594,11 +594,12 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
   second reading. An alias is stored under its canonical code, `unit` becomes the new metric's
   own, and `value` is rounded to the digits that metric keeps, so read the answer and not the
   request, and a stored value the new metric would refuse is a `422` naming `value` rather than
-  a number that metric never accepted. A stored `posture`, `side` or `fasted` the new metric
-  does not declare is cleared with the relabel, so a row is never a shape its own create
-  refuses; a context the request sends for it is still a `422` naming `context.<name>`. A
-  metric that is a panel, or that is recorded elsewhere,
-  is a `422` naming `metric`: a reading cannot be edited into a panel, and a panel cannot be
+  a number that metric never accepted. `value` is never cleared: a patch that sends `null` for
+  it is a `422` naming `value`, because only a panel has no number of its own. A stored
+  `posture`, `side` or `fasted` the new metric does not declare is cleared with the relabel, so
+  a row is never a shape its own create refuses; a context the request sends for it is still a
+  `422` naming `context.<name>`. A metric that is a panel, or that is recorded elsewhere, is a
+  `422` naming `metric`: a reading cannot be edited into a panel, and a panel cannot be
   edited into one.
 
 ## Probing

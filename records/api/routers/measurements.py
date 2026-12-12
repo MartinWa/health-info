@@ -269,6 +269,9 @@ def update_measurement(request, id: int, payload: MeasurementPatch, query: NoQue
                 R.resolve_metric(obj.metric),
                 {name: data[name] for name in ("posture", "side", "fasted") if name in data},
             )
+            if "value" in data and data["value"] is None:
+                # A null would slip past the range check below, and only a panel has no number.
+                raise invalid_field("value", "A measurement needs a value.")
             if data.get("value") is not None or metric_changed:
                 # A stored number the new metric never accepted is refused here, not stored.
                 warnings = warnings_for(

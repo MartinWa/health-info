@@ -1076,6 +1076,22 @@ def test_a_new_metric_cannot_keep_a_value_it_would_refuse(api):
     assert M.Measurement._default_manager.get(pk=created["id"]).metric == "body_weight"
 
 
+def test_a_null_value_does_not_slip_past_the_range_check(api):
+    created = post(api, "/api/v1/measurements", {"metric": "body_weight", "value": 200}).json()
+
+    cleared = patch(api, f"/api/v1/measurements/{created['id']}", {"value": None})
+    relabelled = patch(
+        api, f"/api/v1/measurements/{created['id']}", {"metric": "body_fat_pct", "value": None}
+    )
+
+    assert cleared.status_code == 422
+    assert body(cleared)["error"]["details"] == ["value"]
+    assert relabelled.status_code == 422
+    assert body(relabelled)["error"]["details"] == ["value"]
+    row = M.Measurement._default_manager.get(pk=created["id"])
+    assert (row.metric, row.value) == ("body_weight", 200)
+
+
 def test_a_new_metric_does_not_keep_a_context_it_never_takes(api):
     created = post(
         api,
