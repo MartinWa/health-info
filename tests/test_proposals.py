@@ -284,6 +284,20 @@ def test_one_idempotency_key_answers_a_replay_rather_than_two_rows(api, note):
     assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
 
 
+def test_a_key_re_sent_after_the_decision_answers_two_hundred(api, logged_in, note):
+    payload = {"collection": "notes", "row_id": note.pk, "reason": "logged twice"}
+    first = post(api, "/api/v1/proposals", payload, key="proposal-2")
+    asked = M.Proposal._default_manager.get(pk=body(first)["id"])
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "dismiss"})
+
+    again = post(api, "/api/v1/proposals", payload, key="proposal-2")
+
+    assert first.status_code == 201
+    assert again.status_code == 200
+    assert body(again)["id"] == asked.pk
+    assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
+
+
 def test_a_second_ask_for_the_same_row_answers_the_open_one(api, proposal, note):
     again = post(
         api, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "again"}

@@ -100,4 +100,4 @@ def create_proposal(
         if repeat is None:
             raise
         return created(request, render(ProposalOut, repeat), True)
-    return created(request, render(ProposalOut, obj))
+    return created(request, render(ProposalOut, obj), getattr(obj, "replayed", False))
