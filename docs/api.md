@@ -182,7 +182,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
 | `PUT /api/v1/state/{domain}` | body: `state` | the owner's answer that a domain was never asked (`unknown`) or has none (`none`); `present` is derived and cannot be written |
-| `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `domains` (every answerable domain's state, and when the owner answered), `missing` and memory |
+| `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `domains` (every answerable domain's state, and the stamp of the answer that state comes from), `missing` and memory |
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
