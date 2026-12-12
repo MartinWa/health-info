@@ -33,8 +33,11 @@ from django.urls import reverse
 from django.utils import formats, timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext, gettext_lazy
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
+from health_info.releases import update_available
 from records import forms as F
 from records import models as M
 from records import registries as R
@@ -135,6 +138,13 @@ def _limit_text(limit):
 
 def healthz(request):
     return JsonResponse({"status": "ok", "version": settings.APP_VERSION})
+
+
+@login_required
+@require_GET
+@never_cache
+def release_status(request):
+    return JsonResponse({"update_available": update_available()})
 
 
 # --- Generic owner-scoped views --------------------------------------------------------

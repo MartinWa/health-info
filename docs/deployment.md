@@ -10,8 +10,9 @@ serves HTTP on `0.0.0.0:8000` inside the container, on `HEALTH_INFO_PORT` if you
 - A reverse proxy that terminates TLS for one hostname
 - A private, host-local filesystem for the database: `ext4`, `xfs`, `btrfs` or the host's own
   SSD. Not NFS, not SMB, not a fuse mount — the backend uses WAL and checks it at startup.
-- No other account, service or cloud storage is involved, and nothing in the image reaches
-  out at runtime.
+- No other account, service or cloud storage is involved. The one request the image makes at
+  runtime is the release check described under [Update check](#update-check); turn it off with
+  `HEALTH_INFO_UPDATE_CHECK=false` and the container touches nothing outside `/data`.
 
 ## Images
 
@@ -56,7 +57,8 @@ by Compose; the table says which.
 | `HEALTH_INFO_PORT` | `8000` | the port the server binds and the healthcheck probes |
 | `HEALTH_INFO_TRUST_PROXY` | `false` | believe `X-Forwarded-Proto` and `X-Forwarded-For` |
 | `HEALTH_INFO_TRUSTED_PROXY` | empty — startup fails when the flag is on | the one peer those headers are believed from |
-| `HEALTH_INFO_VERSION` | `development` | stamped at build from the tag; shown in the footer and the probes |
+| `HEALTH_INFO_VERSION` | `development` — the release workflow passes the tag | the version the footer, `/healthz` and the API report; a working copy derives it from `git describe` instead |
+| `HEALTH_INFO_UPDATE_CHECK` | `true` | ask GitHub for the newest stable release and mark the footer version when this build is behind it |
 | `APP_UID` / `APP_GID` | none — Compose refuses to start | the non-root user the container runs as |
 | `APP_DATA_PATH` | none — Compose refuses to start | host directory mounted at `/data` |
 | `APP_BACKUP_PATH` | none — `compose.backup.yaml` refuses to start | host directory mounted at `/backups` |
@@ -208,6 +210,20 @@ Two probes, and they answer different questions.
 healthcheck marks it on `docker compose ps` and leaves it running, because restarting does not
 fix a database the process cannot read. The log line that says why is in
 `docker compose logs app`.
+
+## Update check
+
+The footer of every page links its version to `https://github.com/MartinWa/health-info/releases`.
+When the build reports a stable `X.Y.Z` tag, the page also asks `/release-status/` — a route that
+needs a session and answers `GET` only — whether a newer stable release exists, and marks the
+version with a dot when it does. A build that reports anything else, such as `development` or
+`0.4.4-1-geae1bac-dirty`, is not a release and never asks.
+
+The answer comes from the GitHub API's latest release: drafts and prereleases are ignored, the
+request times out after three seconds and reads at most 64 KiB, and the answer is cached for six
+hours, or one after a failure so a bad network is retried sooner. The request carries a user
+agent and nothing about the installation, and the answer is not logged. Set
+`HEALTH_INFO_UPDATE_CHECK=false` to stop it; the version link stays.
 
 ## Upgrading
 

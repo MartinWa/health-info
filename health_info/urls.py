@@ -13,7 +13,7 @@ from django.views.i18n import set_language
 
 from health_info.context_processors import app_info
 from records.api import api
-from records.views import LoginView, healthz
+from records.views import LoginView, healthz, release_status
 
 
 def not_found(request, exception):
@@ -40,6 +40,8 @@ urlpatterns = [
         name="password",
     ),
     path("i18n/setlang/", set_language, name="set_language"),
+    # Signed-in only: the answer says whether this build is behind, so it is not public.
+    path("release-status/", release_status, name="release_status"),
     path("admin/", admin.site.urls),
     # Browsers and link unfurlers ask for this path even with a <link rel="icon">, and the ones
     # that cannot read an SVG need the raster icon the redirect points at.

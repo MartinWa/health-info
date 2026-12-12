@@ -423,6 +423,7 @@ main {
   padding-bottom: 1rem;
 }
 .footer-brand { display: inline-flex; align-items: center; gap: 0.5rem; }
+.update-indicator { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--accent); }
 
 .page-head {
   display: flex;
