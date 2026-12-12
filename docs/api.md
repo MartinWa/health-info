@@ -186,7 +186,6 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
-
 | `GET /api/v1/proposals`, `GET /api/v1/proposals/{id}`, `POST /api/v1/proposals` | list: `status`, `sort`, `limit`, `offset`; item: none; body: `collection`, `row_id`, `reason` | the retractions this account asked for, and one more ask |
 
 Twelve further collections share one shape — `GET` the page, `POST` a row, and
@@ -601,7 +600,7 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
   a row is never a shape its own create refuses; a context the request sends for it is still a
   `422` naming `context.<name>`. A metric that is a panel, or that is recorded elsewhere, is a
   `422` naming `metric`: a reading cannot be edited into a panel, and a panel cannot be
-  edited into one.
+  edited into a reading.
 
 ## Probing
 
