@@ -1681,9 +1681,9 @@ def memory_delete(request, pk):
         return render(request, "records/delete.html", {"title": "Forget this entry"})
     object_id = entry.pk
     restored = entry.corrects_id
-    snapshot = M.snapshot_of(entry)
     try:
         with transaction.atomic():
+            snapshot = M.snapshot_of(entry)
             entry.delete()
             audit(request.user, "delete", "records.MemoryEntry", object_id, {"snapshot": snapshot})
             if restored is not None:
