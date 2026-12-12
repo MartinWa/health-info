@@ -5,7 +5,7 @@
     <div>
       <span class="card-eyebrow">{% translate "Account" %}</span>
       <h1>{{ title }}</h1>
-      <p class="subtitle">{% translate "Counts and file names only; never a value." %}</p>
+      <p class="subtitle">{% translate "Counts and file names; a delete keeps the row's columns." %}</p>
     </div>
   </div>
   {% if entries %}
@@ -20,7 +20,7 @@
               <td data-label="{% translate "When" %}"><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|isodate }}</time></td>
               <td data-label="{% translate "Action" %}">{{ event.action }}</td>
               <td data-label="{% translate "Record" %}">{{ event.object_kind }}{% if event.object_id %} #{{ event.object_id }}{% endif %}</td>
-              <td data-label="{% translate "Detail" %}">{% for key, value in event.detail.items %}{{ key }}: {{ value }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+              <td data-label="{% translate "Detail" %}">{% for key, value in event.detail.items %}{{ key }}: {% if key == "snapshot" %}{{ value|length }} fields{% else %}{{ value }}{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
             </tr>
           {% endfor %}
         </tbody>

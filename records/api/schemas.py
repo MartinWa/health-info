@@ -22,6 +22,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from records import models as M
 from records import registries as R
 
 # A schema field named `date` would shadow the type inside the class body.
@@ -51,6 +52,11 @@ METRIC_CODES = [
     *R.METRICS,
     *(alias for alias in sorted(R.METRIC_ALIASES) if alias not in R.METRICS),
 ]
+
+# The collections a proposal may name: the ones with a write endpoint, so a row it names is a
+# row a client can also reach. The map is the model's, so the two cannot disagree.
+COLLECTION_CODES = tuple(M.COLLECTION_MODELS)
+
 
 MetricCode = Annotated[
     str,
@@ -349,6 +355,14 @@ class MemoryOut(RecordOut):
     tags: list[str]
 
 
+class ProposalOut(RecordOut):
+    collection: str
+    row_id: int
+    reason: str
+    status: str
+    decided_at: datetime | None = None
+
+
 class PractitionerOut(RecordOut):
     name: str
     specialty: str
@@ -537,6 +551,12 @@ class SummaryMemory(Schema):
     open_follow_ups: int
 
 
+class SummaryDomain(Schema):
+    domain: str
+    state: str
+    updated_at: datetime | None = None
+
+
 class SummaryOut(Schema):
     person: SummaryPerson
     goals: list[SummaryGoal]
@@ -545,6 +565,7 @@ class SummaryOut(Schema):
     constraints: ConstraintsOut
     regimen: RegimenOut
     availability: AvailabilityOut
+    domains: list[SummaryDomain]
     missing: list[str]
     memory: SummaryMemory
 
@@ -618,6 +639,7 @@ MedicationItem = enveloped(MedicationOut)
 LabItem = enveloped(LabOut)
 VaccinationItem = enveloped(VaccinationOut)
 PractitionerItem = enveloped(PractitionerOut)
+ProposalItem = enveloped(ProposalOut)
 
 
 class Strict(Schema):
@@ -888,6 +910,7 @@ class MeasurementIn(Strict):
 
 
 class MeasurementPatch(Strict):
+    metric: MetricCode | None = None
     value: Decimal | None = None
     at: AwareDatetime | None = None
     posture: str | None = None
@@ -1100,3 +1123,16 @@ class EnvironmentPatch(Strict):
     alcohol: str | None = None
     alcohol_units: str | None = Field(default=None, max_length=100)
     notes: str | None = Field(default=None, max_length=2000)
+
+
+class ProposalIn(Strict):
+    collection: str = Field(
+        max_length=32,
+        json_schema_extra={"enum": list(COLLECTION_CODES)},
+        description=(
+            "The collection the row is in. A proposal asks the owner to retract one row; "
+            "there is no endpoint that does it."
+        ),
+    )
+    row_id: int = Field(ge=1, description="The row's id in that collection, in this account.")
+    reason: str = Field(max_length=2000, description="Why the row should go, in the agent's words.")

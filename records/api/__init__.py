@@ -48,6 +48,7 @@ from .routers import (
     meta,
     notes,
     program,
+    proposals,
     reference,
     state,
     summary,
@@ -68,6 +69,7 @@ api.add_router("", checkins.router, tags=["checkins"])
 api.add_router("", notes.router, tags=["notes"])
 api.add_router("", appointments.router, tags=["appointments"])
 api.add_router("", memory.router, tags=["memory"])
+api.add_router("", proposals.router, tags=["proposals"])
 api.add_router("", state.router, tags=["context"])
 api.add_router("", summary.router, tags=["summary"])
 api.add_router("", reference.router, tags=["reference"])

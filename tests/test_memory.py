@@ -416,6 +416,44 @@ def test_audit_holds_no_health_values(user, logged_in):
     assert M.AuditEntry._default_manager.filter(action="create").exists()
 
 
+def test_a_delete_leaves_the_row_it_removed(user, logged_in):
+    note = M.Note._default_manager.create(
+        user=user, body="Synthetic note going away.", at=timezone.now()
+    )
+
+    logged_in.post(reverse("records:notes_delete", args=[note.pk]))
+
+    event = M.AuditEntry._default_manager.get(user=user, action="delete")
+    assert event.detail["snapshot"]["body"] == "Synthetic note going away."
+    assert event.detail["snapshot"]["id"] == note.pk
+
+    page = logged_in.get(reverse("records:audit")).content.decode()
+    assert "Synthetic note going away." not in page
+    assert "snapshot:" in page
+
+
+def test_a_delete_through_the_api_leaves_the_row_it_removed(user, api):
+    note = M.Note._default_manager.create(
+        user=user, body="Synthetic note going away.", at=timezone.now()
+    )
+
+    assert api.delete(f"/api/v1/notes/{note.pk}").status_code == 204
+
+    event = M.AuditEntry._default_manager.get(user=user, action="delete")
+    assert event.detail["snapshot"]["body"] == "Synthetic note going away."
+
+
+def test_only_a_delete_keeps_a_copy_of_the_row(user, logged_in):
+    original = entry(user)
+    logged_in.post(
+        reverse("records:memory_edit", args=[original.pk]),
+        {"subject": "training", "statement": "Trains in the mornings.", "tags": ""},
+    )
+
+    assert M.AuditEntry._default_manager.filter(action="update").exists()
+    assert not M.AuditEntry._default_manager.filter(detail__has_key="snapshot").exists()
+
+
 def test_tokens_are_owner_scoped(user, other_client):
     token, _ = M.ApiToken.issue(user, "health-mcp")
     assert other_client.get(reverse("records:tokens")).context["rows"].count() == 0

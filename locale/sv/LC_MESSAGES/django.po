@@ -96,11 +96,35 @@ msgstr "Bokade tider"
 msgid "Memory"
 msgstr "Minnet"
 
+msgid "Proposals"
+msgstr "Förslag"
+
 msgid "Entries"
 msgstr "Poster"
 
 msgid "Review client writes"
 msgstr "Granska klientposter"
+
+msgid "Proposed retractions"
+msgstr "Föreslagna borttagningar"
+
+msgid "A client asked for these rows to go. Nothing is deleted until you say so."
+msgstr "En klient vill att de här raderna tas bort. Inget raderas förrän du säger till."
+
+msgid "Waiting"
+msgstr "Väntar"
+
+msgid "Nothing is applied on its own"
+msgstr "Inget tillämpas av sig självt"
+
+msgid "Delete the record"
+msgstr "Radera posten"
+
+msgid "This row is gone."
+msgstr "Raden är borta."
+
+msgid "Nothing proposed."
+msgstr "Inget föreslaget."
 
 msgid "Data and account"
 msgstr "Data och konto"
@@ -488,8 +512,8 @@ msgstr "Kopiera"
 msgid "Copy it now. It cannot be recovered; replace a lost token with a new one."
 msgstr "Kopiera den nu. Den kan inte återskapas; ersätt en förlorad nyckel med en ny."
 
-msgid "Counts and file names only; never a value."
-msgstr "Bara antal och filnamn; aldrig ett värde."
+msgid "Counts and file names; a delete keeps the row's columns."
+msgstr "Antal och filnamn; en borttagning behåller radens kolumner."
 
 msgid "Course"
 msgstr "Kur"
@@ -1059,6 +1083,9 @@ msgstr "Bekräftat."
 
 msgid "Dismissed."
 msgstr "Avfärdat."
+
+msgid "That row no longer exists, so nothing was deleted."
+msgstr "Raden finns inte längre, så inget raderades."
 
 msgid "This row was dismissed; add a new one instead of correcting it."
 msgstr "Raden har avfärdats; lägg till en ny i stället för att rätta den."

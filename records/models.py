@@ -1,12 +1,14 @@
 """The data model: owner-scoped records, current-state rows, no revisions or tombstones."""
 
 import hashlib
+import json
 import secrets
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MaxLengthValidator
 from django.db import models, transaction
 from django.db.models import F, Q
@@ -194,8 +196,14 @@ class ApiToken(models.Model):
         )
 
 
+def snapshot_of(obj):
+    """The columns of a row on its way out, JSON-safe: the one copy a wrong delete leaves."""
+    values = {field.name: getattr(obj, field.attname) for field in obj._meta.concrete_fields}
+    return json.loads(json.dumps(values, cls=DjangoJSONEncoder))
+
+
 class AuditEntry(models.Model):
-    """Counts and file names only; never a value, an attempted name or a token prefix."""
+    """Counts and file names, and for a delete the row's own columns; nothing else a value."""
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -765,6 +773,30 @@ class MemoryEntry(OwnedRecord):
         return deleted
 
 
+class Proposal(OwnedRecord):
+    """An agent's request that the owner retract one row; only the owner's click deletes."""
+
+    collection = models.CharField(max_length=32)
+    row_id = models.PositiveIntegerField()
+    reason = models.TextField(validators=[MaxLengthValidator(2000)])
+    status = models.CharField(max_length=9, choices=R.choices(R.PROPOSAL_STATUS), default="pending")
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(OwnedRecord.Meta):
+        indexes = [models.Index(fields=["user", "status", "-created_at"])]
+        constraints = [
+            idempotent_key_constraint(),
+            models.UniqueConstraint(
+                fields=["user", "collection", "row_id"],
+                condition=Q(status="pending"),
+                name="uniq_pending_proposal",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.collection} #{self.row_id}"
+
+
 def apply_correction(old, correction):
     """One transaction: the old row stops being current before the replacement is checked."""
     model = type(old)
@@ -909,6 +941,26 @@ def live_courses_overlapping(
     if lock:
         rows = rows.select_for_update()
     return [row for row in rows if dates_overlap(started, stopped, row.started, row.stopped)]
+
+
+# The collections a proposal may name, keyed by the API's own path segment.
+COLLECTION_MODELS = {
+    "allergies": Allergy,
+    "appointments": Appointment,
+    "checkins": Checkin,
+    "conditions": Condition,
+    "doses": Dose,
+    "events": Event,
+    "goals": Goal,
+    "injuries": Injury,
+    "measurements": Measurement,
+    "medications": Medication,
+    "memory": MemoryEntry,
+    "notes": Note,
+    "programs": Program,
+    "symptoms": Symptom,
+    "vaccinations": Vaccination,
+}
 
 
 DOMAIN_MODELS = {

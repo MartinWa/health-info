@@ -1,0 +1,303 @@
+"""Proposed retractions: a client asks, the owner decides, and nothing else deletes."""
+
+import json
+
+import pytest
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from records import models as M
+from records.api.schemas import COLLECTION_CODES
+
+
+def post(client, url, payload, key=None):
+    headers = {"HTTP_IDEMPOTENCY_KEY": key} if key else {}
+    return client.post(url, data=json.dumps(payload), content_type="application/json", **headers)
+
+
+def patch(client, url, payload):
+    return client.patch(url, data=json.dumps(payload), content_type="application/json")
+
+
+def body(response):
+    return response.json()
+
+
+@pytest.fixture
+def note(user):
+    return M.Note._default_manager.create(
+        user=user, body="Synthetic note to retract.", at=timezone.now()
+    )
+
+
+@pytest.fixture
+def proposal(api, note):
+    response = post(
+        api,
+        "/api/v1/proposals",
+        {"collection": "notes", "row_id": note.pk, "reason": "logged twice"},
+    )
+    assert response.status_code == 201, response.content
+    return M.Proposal._default_manager.get(pk=body(response)["id"])
+
+
+def test_every_collection_a_proposal_names_has_a_page_to_link_to():
+    for code in COLLECTION_CODES:
+        assert reverse(f"records:{code}_detail", args=[1]).startswith("/")
+
+
+def test_the_collections_are_the_ones_with_a_write_endpoint(api):
+    schema = api.get("/api/v1/openapi.json")
+    document = schema.json()
+    writable = {
+        path.rsplit("/", 1)[-1]
+        for path, operations in document["paths"].items()
+        if "post" in operations and path.startswith("/api/v1/") and path.count("/") == 3
+    }
+    writable.discard("proposals")
+
+    assert writable == set(COLLECTION_CODES)
+    assert set(COLLECTION_CODES) == set(M.COLLECTION_MODELS)
+
+
+def test_a_client_can_ask_and_the_owner_sees_the_queue(api, logged_in, proposal, note):
+    listed = api.get("/api/v1/proposals?status=pending")
+
+    assert listed.status_code == 200
+    assert [row["id"] for row in body(listed)["items"]] == [proposal.pk]
+    page = logged_in.get(reverse("records:proposals"))
+    assert page.status_code == 200
+    assert [row["text"] for row in page.context["rows"]] == [str(note)]
+
+
+def test_applying_deletes_the_row_and_audits_both_ids(user, logged_in, proposal, note):
+    response = logged_in.post(reverse("records:proposals"), {"id": proposal.pk, "action": "apply"})
+
+    assert response.status_code == 303
+    assert not M.Note._default_manager.filter(pk=note.pk).exists()
+    proposal.refresh_from_db()
+    assert proposal.status == "applied"
+    assert proposal.decided_at is not None
+    applied = M.AuditEntry._default_manager.get(
+        user=user, action="proposal_apply", object_id=str(proposal.pk)
+    )
+    assert applied.detail == {"collection": "notes", "row_id": note.pk}
+    deleted = M.AuditEntry._default_manager.get(user=user, action="delete")
+    assert deleted.detail["snapshot"]["body"] == "Synthetic note to retract."
+
+
+def test_dismissing_leaves_the_row_alone(user, logged_in, proposal, note):
+    logged_in.post(reverse("records:proposals"), {"id": proposal.pk, "action": "dismiss"})
+
+    assert M.Note._default_manager.filter(pk=note.pk).exists()
+    proposal.refresh_from_db()
+    assert proposal.status == "dismissed"
+    assert M.AuditEntry._default_manager.filter(
+        user=user, action="proposal_dismiss", object_id=str(proposal.pk)
+    ).exists()
+
+
+def test_a_row_deleted_before_the_click_ends_dismissed(user, logged_in, proposal, note):
+    note.delete()
+
+    response = logged_in.post(reverse("records:proposals"), {"id": proposal.pk, "action": "apply"})
+
+    assert response.status_code == 303
+    proposal.refresh_from_db()
+    assert proposal.status == "dismissed"
+
+
+def test_a_corrected_target_refuses_and_stays_pending(user, logged_in):
+    goal = M.Goal._default_manager.create(
+        user=user, metric="body_weight", direction="decrease", target=90
+    )
+    correction = M.Goal._default_manager.create(
+        user=user, metric="body_weight", direction="decrease", target=88, corrects=goal
+    )
+    goal.valid_until = timezone.now()
+    goal.save(update_fields=["valid_until"])
+    asked = M.Proposal._default_manager.create(
+        user=user, collection="goals", row_id=goal.pk, reason="wrong target"
+    )
+
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "apply"})
+
+    assert M.Goal._default_manager.filter(pk=goal.pk).exists()
+    assert M.Goal._default_manager.filter(pk=correction.pk).exists()
+    asked.refresh_from_db()
+    assert asked.status == "pending"
+
+
+def test_a_target_with_children_refuses_and_stays_pending(user, logged_in):
+    course = M.Medication._default_manager.create(
+        user=user,
+        substance="Synthetic substance",
+        schedule={"type": "daily"},
+        started=timezone.localdate(),
+    )
+    dose = M.Dose._default_manager.create(
+        user=user, medication=course, at=timezone.now(), status="taken"
+    )
+    asked = M.Proposal._default_manager.create(
+        user=user, collection="medications", row_id=course.pk, reason="wrong substance"
+    )
+
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "apply"})
+
+    assert M.Medication._default_manager.filter(pk=course.pk).exists()
+    assert M.Dose._default_manager.filter(pk=dose.pk).exists()
+    asked.refresh_from_db()
+    assert asked.status == "pending"
+
+
+def test_a_locked_entry_cannot_be_retracted_through_a_proposal(user, logged_in):
+    entry = M.MemoryEntry._default_manager.create(
+        user=user,
+        kind="fact",
+        subject="sleep",
+        statement="Synthetic claim.",
+        observed_at=timezone.now(),
+        locked=True,
+    )
+    asked = M.Proposal._default_manager.create(
+        user=user, collection="memory", row_id=entry.pk, reason="wrong claim"
+    )
+
+    logged_in.post(reverse("records:proposals"), {"id": asked.pk, "action": "apply"})
+
+    assert M.MemoryEntry._default_manager.filter(pk=entry.pk).exists()
+    asked.refresh_from_db()
+    assert asked.status == "pending"
+
+
+def test_a_proposal_cannot_name_a_panel_component_or_a_dated_out_row(api, user):
+    panel = M.Measurement._default_manager.create(
+        user=user, metric="blood_pressure", at=timezone.now()
+    )
+    reading = M.Measurement._default_manager.create(
+        user=user, metric="systolic_bp", value=120, unit="mm[Hg]", at=timezone.now(), parent=panel
+    )
+    gone = M.Goal._default_manager.create(
+        user=user, metric="body_weight", direction="decrease", target=90, valid_until=timezone.now()
+    )
+
+    for body_ in (
+        {"collection": "measurements", "row_id": reading.pk, "reason": "half a panel"},
+        {"collection": "goals", "row_id": gone.pk, "reason": "already history"},
+    ):
+        response = post(api, "/api/v1/proposals", body_)
+        assert response.status_code == 422, body_
+        assert body(response)["error"]["details"] == ["row_id"]
+
+
+def test_a_deleted_memory_entry_keeps_its_wording_in_the_trail(user, logged_in):
+    entry = M.MemoryEntry._default_manager.create(
+        user=user,
+        kind="fact",
+        subject="sleep",
+        statement="Synthetic claim going away.",
+        observed_at=timezone.now(),
+    )
+
+    logged_in.post(reverse("records:memory_delete", args=[entry.pk]))
+
+    event = M.AuditEntry._default_manager.get(user=user, action="delete")
+    assert event.detail["snapshot"]["statement"] == "Synthetic claim going away."
+
+
+def test_another_accounts_proposal_and_row_are_both_404(user, other_client, proposal, note):
+    assert (
+        other_client.post(
+            reverse("records:proposals"), {"id": proposal.pk, "action": "apply"}
+        ).status_code
+        == 404
+    )
+    assert M.Note._default_manager.filter(pk=note.pk).exists()
+
+
+def test_another_account_cannot_propose_this_accounts_row(stranger, note):
+    _token, raw = M.ApiToken.issue(stranger, "bob")
+    client = Client(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+    response = post(
+        client, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "x"}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["details"] == ["row_id"]
+    assert not M.Proposal._default_manager.filter(user=stranger).exists()
+
+
+def test_an_unknown_collection_names_the_ones_it_takes(api, note):
+    response = post(
+        api, "/api/v1/proposals", {"collection": "nonsense", "row_id": note.pk, "reason": "x"}
+    )
+
+    assert response.status_code == 422
+    assert body(response)["error"]["allowed"] == list(COLLECTION_CODES)
+
+
+def test_one_idempotency_key_answers_a_replay_rather_than_two_rows(api, note):
+    payload = {"collection": "notes", "row_id": note.pk, "reason": "logged twice"}
+    first = post(api, "/api/v1/proposals", payload, key="proposal-1")
+    second = post(api, "/api/v1/proposals", payload, key="proposal-1")
+
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert body(second)["id"] == body(first)["id"]
+    assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
+
+
+def test_a_second_ask_for_the_same_row_answers_the_open_one(api, proposal, note):
+    again = post(
+        api, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "again"}
+    )
+
+    assert again.status_code == 200
+    assert body(again)["id"] == proposal.pk
+    assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
+
+
+def test_an_ask_that_slips_past_the_lookup_answers_the_open_one(api, proposal, note, monkeypatch):
+    from records.api.routers import proposals as P
+
+    calls = {"seen": 0}
+    real = P.pending
+
+    def miss_once(user, collection, row_id):
+        calls["seen"] += 1
+        return None if calls["seen"] == 1 else real(user, collection, row_id)
+
+    monkeypatch.setattr(P, "pending", miss_once)
+
+    again = post(
+        api, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "again"}
+    )
+
+    assert again.status_code == 200
+    assert body(again)["id"] == proposal.pk
+    assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 1
+
+
+def test_a_decided_proposal_leaves_room_for_the_next_ask(api, logged_in, proposal, note):
+    logged_in.post(reverse("records:proposals"), {"id": proposal.pk, "action": "dismiss"})
+
+    again = post(
+        api, "/api/v1/proposals", {"collection": "notes", "row_id": note.pk, "reason": "again"}
+    )
+
+    assert again.status_code == 201
+    assert M.Proposal._default_manager.filter(row_id=note.pk).count() == 2
+
+
+def test_the_summary_names_every_domain_an_answer_can_settle(api, user):
+    M.DomainState._default_manager.create(user=user, domain="symptoms", state="none")
+
+    summary = body(api.get("/api/v1/summary"))["summary"]
+
+    states = {row["domain"]: row for row in summary["domains"]}
+    assert states["symptoms"]["state"] == "none"
+    assert states["symptoms"]["updated_at"] is not None
+    assert states["injuries"]["state"] == "unknown"
+    assert "symptoms" not in summary["missing"]

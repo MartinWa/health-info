@@ -1,0 +1,44 @@
+{% extends "records/base.html" %}
+{% load i18n %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <span class="card-eyebrow">{% translate "Find and manage" %}</span>
+      <h1>{{ title }}</h1>
+      <p class="subtitle">{% translate "A client asked for these rows to go. Nothing is deleted until you say so." %}</p>
+    </div>
+  </div>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="proposals-heading">
+      <div class="card-head">
+        <div>
+          <span class="card-eyebrow">{% translate "Waiting" %}</span>
+          <h2 id="proposals-heading">{% translate "Nothing is applied on its own" %}</h2>
+        </div>
+      </div>
+      {% if rows %}
+        <ul class="plain">
+          {% for row in rows %}
+            <li>
+              <span class="badge">{{ row.collection }}</span>
+              {% if row.url %}<a href="{{ row.url }}">{{ row.text }}</a>{% else %}<span>{% translate "This row is gone." %}</span>{% endif %}
+              <span class="badge">{{ row.reported_by }}</span>
+              <p>{{ row.reason }}</p>
+              <form method="post" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="id" value="{{ row.id }}">
+                <button class="tap" name="action" value="apply">{% translate "Delete the record" %}</button>
+                <button class="tap" name="action" value="dismiss">{% translate "Dismiss" %}</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty">{% translate "Nothing proposed." %}</p>
+      {% endif %}
+    </section>
+
+    <p><a class="btn btn-ghost" href="{% url 'records:audit' %}">{% translate "Audit" %}</a></p>
+  </div>
+{% endblock %}

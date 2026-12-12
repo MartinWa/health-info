@@ -208,6 +208,21 @@ answered whose every row is refuted is asked again. Under that, the newest few r
 kinds are listed read-only, so a glance is enough to notice something odd without turning the page
 into a queue.
 
+### Proposed retractions
+
+A client cannot delete: a token can create, edit and correct, and its only way to ask for a row
+to go is a proposal. `/proposals` is that queue — the collection, the row as the list pages name
+it, who asked, and the reason in its own words. Each row carries two buttons. **Delete the
+record** runs the same delete as the row's own page, so everything that refuses a delete there
+refuses it here: a row a correction replaces says a correction replaces it, and a row another
+row refers to says so. Either way the proposal stays pending and nothing is deleted. **Dismiss**
+answers no and keeps the row. A row deleted by hand before the click ends the proposal as
+dismissed, with a message saying the row was already gone.
+
+Nothing applies itself and nothing expires: a proposal waits until the owner answers it. One
+open proposal per row is all the queue holds, so a client asking twice is told about the first
+ask rather than filling the page. A decided proposal frees the row for the next ask.
+
 ### Promoting a symptom
 
 A symptom's page offers two buttons that carry it into the record: into an **injury**
@@ -241,15 +256,21 @@ the app version — and links to everything else: the person, the environment, t
 tokens, the review queue, the audit trail, search, export and purge. It edits nothing itself.
 
 `/export` streams a zip with one `healthinfo-export.json` written from a single snapshot of
-the database. It leaves out API tokens and the audit trail.
+the database. It leaves out API tokens and the audit trail, so the copy a delete keeps of a row
+travels in a [backup](backup-and-recovery.md), not in an export.
 
-`/purge` empties the account: the record, the memories, the goals and the doses. It asks you
-to type `purge` first, and it leaves the account, its tokens and the audit trail in place, so
-the purge itself remains visible afterwards. There is no undo: take an export first, or a
+`/purge` empties the account: the record, the memories, the goals, the doses and the
+proposals waiting for an answer. It asks you to type `purge` first, and it leaves the account,
+its tokens and the audit trail in place, so the purge itself remains visible afterwards. One
+part of the trail goes with the records: the rows a delete kept a copy of, because that copy is
+the record. There is no undo: take an export first, or a
 [backup](backup-and-recovery.md).
 
 The audit trail at `/audit` counts changes by kind, 100 rows a page. It records what happened
-and when, never the values.
+and when, and a delete is the one action that also keeps the row it removed — every column of
+it, so a delete made by mistake can be written back by hand. No other action stores a value.
+The copy is that one row: rows a delete took with it are not in it, so a blood-pressure panel
+keeps its components' ids but not their numbers, and a course's doses are not restated.
 
 ## Language and appearance
 
