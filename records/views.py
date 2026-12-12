@@ -160,12 +160,25 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
     prefetch = ()
     empty_text = gettext_lazy("Nothing recorded yet.")
 
+    @property
+    def source_filter(self):
+        source = self.request.GET.get("source", "")
+        return source if source in R.SOURCE else ""
+
+    @property
+    def can_be_corrected(self):
+        return issubclass(self.model, M.Correctable)
+
+    @property
+    def corrected_filter(self):
+        asked = self.request.GET.get("corrected") == "hide"
+        return "hide" if asked and self.can_be_corrected else ""
+
     def get_queryset(self):
         queryset = super().get_queryset()
-        source = self.request.GET.get("source")
-        if source in R.SOURCE:
-            queryset = queryset.filter(source=source)
-        if self.request.GET.get("corrected") == "hide":
+        if self.source_filter:
+            queryset = queryset.filter(source=self.source_filter)
+        if self.corrected_filter:
             queryset = M.current_rows(queryset)
         if self.prefetch:
             queryset = queryset.prefetch_related(*self.prefetch)
@@ -192,9 +205,9 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
             new_url=reverse(self.new_url_name) if self.new_url_name else None,
             empty_text=self.empty_text,
             state=M.domain_state(self.request.user, self.domain) if self.domain else None,
-            source_filter=self.request.GET.get("source", ""),
-            can_be_corrected=issubclass(self.model, M.Correctable),
-            corrected_filter=self.request.GET.get("corrected", ""),
+            source_filter=self.source_filter,
+            can_be_corrected=self.can_be_corrected,
+            corrected_filter=self.corrected_filter,
         )
         return context
 

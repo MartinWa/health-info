@@ -970,6 +970,18 @@ def test_the_list_hides_a_corrected_row_only_when_asked(user, logged_in, api):
     assert "Valid until" in detail.content.decode()
 
 
+def test_a_filter_value_the_list_ignores_does_not_claim_to_have_hidden_anything(user, logged_in):
+    for url in (
+        reverse("records:allergies_list") + "?corrected=junk",
+        reverse("records:allergies_list") + "?source=junk",
+        reverse("records:notes_list") + "?corrected=hide",
+    ):
+        rendered = logged_in.get(url).content.decode()
+
+        assert "No records match these filters." not in rendered
+        assert "Nothing recorded yet." in rendered
+
+
 def test_a_domain_answered_none_prints_the_answer_not_a_count(user, logged_in):
     M.Allergy._default_manager.create(user=user, substance="Pollen")
     M.DomainState._default_manager.create(user=user, domain="allergies", state="none")
