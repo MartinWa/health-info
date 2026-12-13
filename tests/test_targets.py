@@ -4,6 +4,8 @@ import re
 from pathlib import Path
 
 STYLESHEET = Path(__file__).resolve().parent.parent / "records/static/records/app.css"
+TEMPLATES = Path(__file__).resolve().parent.parent / "records/templates"
+SVG = re.compile(r"<svg\b([^>]*)>")
 MINIMUM = 44
 FULL = 10**3  # a percentage: as wide as its container, never a thumb-sized box
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
@@ -105,3 +107,36 @@ def test_the_checkbox_is_its_label_and_the_label_is_44px_tall():
         assert min(inner["width"] or [0]) >= 20, inner
         assert min(inner["height"] or [0]) >= 20, inner
         assert min(sizes(wrapper)["height"] or [0]) >= MINIMUM, wrapper
+
+
+def icon_containers():
+    """Every selector that gives an untagged <svg> inside it a width and a height."""
+    text = re.sub(r"/\*.*?\*/", "", STYLESHEET.read_text(encoding="utf-8"), flags=re.S)
+    return {
+        part.strip()
+        for selector, body in RULE.findall(text)
+        for part in selector.split(",")
+        if part.strip().endswith(" svg") and "width" in body and "height" in body
+    }
+
+
+def enclosing_classes(source, at):
+    start = source.rfind("<", 0, at)
+    found = re.search(r'class="([^"]+)"', source[start:at])
+    return found.group(1).split() if found else []
+
+
+def test_every_untagged_icon_takes_its_size_from_its_container():
+    """A bare <svg> with a viewBox is 100% wide by default: the container must size it."""
+    sized = icon_containers()
+    unsized = []
+    for path in sorted(TEMPLATES.rglob("*.html")):
+        source = path.read_text(encoding="utf-8")
+        for match in SVG.finditer(source):
+            attrs = match.group(1)
+            if 'class="' in attrs or ('width="' in attrs and 'height="' in attrs):
+                continue
+            holders = [f".{name} svg" for name in enclosing_classes(source, match.start())]
+            if not any(holder in sized for holder in holders):
+                unsized.append(f"{path.name}: {holders or 'no container class'}")
+    assert unsized == []
