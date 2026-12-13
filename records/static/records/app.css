@@ -893,7 +893,8 @@ input[type="number"] { -moz-appearance: textfield; }
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 textarea { min-height: 108px; resize: vertical; }
-.check-label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
+.check-label,
+.choice-grid label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
 .checkbox { width: 20px; height: 20px; accent-color: var(--accent); }
 .field .req { color: var(--danger); }
 .field-invalid input:not([type="checkbox"]):not([type="radio"]),
@@ -935,17 +936,11 @@ textarea { min-height: 108px; resize: vertical; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 0 12px;
+  border: 0;
+  padding: 0;
+  background: none;
 }
-.choice-grid label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text);
-}
+.choice-grid label { margin: 0; font-size: 14px; color: var(--text); }
 .choice-grid input {
   flex: none;
   width: 20px;
