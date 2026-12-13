@@ -30,7 +30,7 @@ HEIGHT_ONLY = (
 # Form fields take the width of the form, so they must say so.
 FIELD = (r'input\[type="text"\]', r'input\[type="number"\]', r"^select$", r"^textarea$")
 # A box too small to be a target on its own; the row that wraps it carries the 44 px.
-WRAPPED = {r"\.checkbox": r"\.check-label"}
+WRAPPED = {r"\.checkbox": r"\.check-label", r"\.choice-grid input": r"\.choice-grid label"}
 
 
 def rules():

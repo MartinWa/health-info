@@ -282,6 +282,21 @@ def test_screens_render(name, logged_in):
     assert logged_in.get(reverse(name)).status_code == 200
 
 
+def test_the_equipment_choices_are_one_labelled_group(logged_in):
+    """A multiple choice is a group, not one checkbox wearing eighteen boxes."""
+    block = field_block(logged_in.get(reverse("records:environment")).content.decode(), "equipment")
+    assert "check-label" not in block
+    assert "<legend>Equipment</legend>" in block
+    assert block.count('type="checkbox"') == len(R.EQUIPMENT)
+
+
+def test_the_consumption_amounts_ask_for_a_period(logged_in):
+    """A bare 8 says nothing; the hint asks for the period beside the number."""
+    body = logged_in.get(reverse("records:environment")).content.decode()
+    assert "8 units a week" in field_block(body, "alcohol_units")
+    assert "10 cigarettes a day" in field_block(body, "tobacco_amount")
+
+
 def test_a_pulse_row_without_a_value_does_not_break_the_dashboard(user, logged_in):
     M.Measurement._default_manager.create(user=user, metric="pulse", value=None, at=timezone.now())
     response = logged_in.get(reverse("records:dashboard"))

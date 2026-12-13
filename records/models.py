@@ -240,7 +240,6 @@ class Environment(models.Model):
         max_length=8, choices=R.choices(R.WORK_PATTERN), default="unknown"
     )
     work_load = models.CharField(max_length=8, choices=R.choices(R.WORK_LOAD), default="unknown")
-    cooks_for = models.PositiveSmallIntegerField(null=True, blank=True)
     cooking_facilities = models.CharField(
         max_length=8, choices=R.choices(R.COOKING_FACILITIES), blank=True
     )

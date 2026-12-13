@@ -202,7 +202,6 @@ class EnvironmentForm(OwnerForm):
             "equipment",
             "work_pattern",
             "work_load",
-            "cooks_for",
             "cooking_facilities",
             "tobacco",
             "tobacco_amount",
@@ -210,6 +209,10 @@ class EnvironmentForm(OwnerForm):
             "alcohol_units",
             "notes",
         ]
+        help_texts = {
+            "tobacco_amount": "The amount and its period, e.g. 10 cigarettes a day.",
+            "alcohol_units": "The amount and its period, e.g. 8 units a week.",
+        }
 
 
 class GoalForm(OwnerForm):
