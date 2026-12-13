@@ -612,6 +612,7 @@ main {
   font-size: 13px;
   font-weight: 500;
 }
+.all-done svg { width: 18px; height: 18px; flex: none; }
 
 /* --- Today: activity, record -------------------------------------------------------- */
 
