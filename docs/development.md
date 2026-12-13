@@ -103,6 +103,46 @@ migration is pending, a validation of every Compose overlay combination against
 `uv sync` is not part of the gate because the container seeds its own environment; the local
 commands above are for the loop, not for the merge.
 
+## Documentation screenshots
+
+`docs/images/` holds the pictures `README.md` shows. Every one comes from a synthetic history,
+never from a record: `seed_demo` writes a hundred and twenty days of it from a fixed seed and
+dated relative to today, so the dashboard, the adherence heatmap and the trends are populated
+whenever it runs.
+
+```sh
+export HEALTH_INFO_DATA_DIR="$PWD/.data/demo"
+uv run python manage.py migrate
+uv run python manage.py seed_demo
+uv run python manage.py runserver 127.0.0.1:8011
+```
+
+It seeds the account `demo` / `demo` and refuses a database that already holds it: delete the
+data directory and start again. Sign in as that account, stay in English and in the light
+theme, and capture at 1280 CSS pixels wide:
+
+| File | Page |
+| --- | --- |
+| `dashboard.png` | `/`, the whole page |
+| `regimen.png` | `/regimen`, the whole page |
+| `labs.png` | `/labs`, the whole page |
+| `memory.png` | `/memory`, the whole page |
+| `tokens.png` | `/tokens`, the whole page |
+| `api-docs.png` | `/api/v1/docs`, the first screen only — the expanded schema is fifteen thousand pixels tall |
+
+The seed dates everything from the day it runs, so a regeneration months later still shows a
+full heatmap; only the dates move, and the greeting's time of day. The pixels are the part the
+private-data scan cannot check, so the page itself has to be synthetic: seed it, never point
+a capture at a real installation.
+
+The two wordmarks are not pages and are the only pictures here that are rendered rather than
+photographed: the name `health-info`, with no icon, in the type the header brand uses — Plus
+Jakarta Sans at 700 weight and `-0.02em` tracking, at a font size of 48 pixels, `-info` in the
+accent colour — on a transparent background, cropped to the glyphs, at twice the pixels, one
+file per theme so the README's `<picture>` element can swap them with `prefers-color-scheme`.
+The type, the weight, the tracking and both colour pairs come from
+`records/static/records/app.css`, so a wordmark cannot drift from the interface.
+
 ## The test suite
 
 `pytest` reads `DJANGO_SETTINGS_MODULE=health_info.settings.test` from `pyproject.toml` — not
