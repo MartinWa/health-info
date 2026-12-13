@@ -849,7 +849,7 @@ a.pager-page:hover { background: var(--surface-2); color: var(--text); text-deco
 }
 .record-form.compact { max-width: 520px; }
 .field { margin-bottom: 16px; }
-.field > label, .field label {
+.field > label, .field label, .field legend {
   display: block;
   margin-bottom: 6px;
   font-size: 13px;
@@ -893,7 +893,8 @@ input[type="number"] { -moz-appearance: textfield; }
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 textarea { min-height: 108px; resize: vertical; }
-.check-label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
+.check-label,
+.choice-grid label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
 .checkbox { width: 20px; height: 20px; accent-color: var(--accent); }
 .field .req { color: var(--danger); }
 .field-invalid input:not([type="checkbox"]):not([type="radio"]),
@@ -928,6 +929,29 @@ textarea { min-height: 108px; resize: vertical; }
 .field > div[id^="id_"] label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .field > div[id^="id_"] label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .field > div[id^="id_"] input:disabled + * { opacity: 0.5; }
+
+/* A group of checkboxes stays a visible checkbox beside its label, one row each. */
+.choice-grid { min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-grid > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 12px;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.choice-grid label { margin: 0; font-size: 14px; color: var(--text); }
+.choice-grid input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  accent-color: var(--accent);
+}
 
 
 .segmented {

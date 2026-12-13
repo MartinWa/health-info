@@ -104,7 +104,9 @@ badge itself stays wherever a row is shown.
 birth, gender, height, units, locale, and the **timezone** every page and every derived
 schedule counts days in. `/context/environment` is the living and training context the
 dashboard reads — country, region, urban or not, the equipment you have, work, tobacco,
-alcohol, notes.
+alcohol, notes. **Tobacco amount** and **Alcohol units** are free text, and their hint asks
+for the period with the number — `8 units a week` — because neither field implies one, and
+the context carries no date of its own.
 
 Goals have their own list at `/context/goals`: a metric, a direction, a target and an
 optional review date. A goal whose metric is recorded elsewhere, or a second active goal

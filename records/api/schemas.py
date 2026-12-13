@@ -412,7 +412,6 @@ class EnvironmentOut(Schema):
     equipment: list[str]
     work_pattern: str
     work_load: str
-    cooks_for: int | None = None
     cooking_facilities: str
     tobacco: str
     tobacco_amount: str
@@ -1130,7 +1129,6 @@ class EnvironmentPatch(Strict):
     equipment: list[str] | None = None
     work_pattern: str | None = None
     work_load: str | None = None
-    cooks_for: int | None = None
     cooking_facilities: str | None = None
     tobacco: str | None = None
     tobacco_amount: str | None = Field(default=None, max_length=100)
