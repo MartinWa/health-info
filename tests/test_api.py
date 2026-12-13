@@ -148,6 +148,17 @@ def test_patch_distinguishes_an_absent_field_from_null(api):
     assert cleared["resolved_at"] is None
 
 
+def test_a_field_left_empty_on_create_can_be_filled_by_itself(api):
+    created = post(api, "/api/v1/programs", {"name": "Base block", "phase": "base"}).json()
+    assert created["started"] is None
+
+    filled = patch(api, f"/api/v1/programs/{created['id']}", {"started": "2026-12-01"}).json()
+
+    assert filled["started"] == "2026-12-01"
+    assert filled["name"] == "Base block"
+    assert filled["phase"] == "base"
+
+
 def test_unknown_fields_are_422_and_the_value_is_never_echoed(api):
     sentinel = "sentinel-9f3a-do-not-echo"
     response = post(api, "/api/v1/notes", {"body": "ok", "extra_field": sentinel})
