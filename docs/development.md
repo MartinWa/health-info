@@ -117,9 +117,9 @@ uv run python manage.py seed_demo
 uv run python manage.py runserver 127.0.0.1:8011
 ```
 
-It seeds the account `demo` / `demo` and refuses a database that already holds it: delete the
-data directory and start again. Sign in as that account, stay in English and in the light
-theme, and capture at 1280 CSS pixels wide:
+It seeds the account `demo` / `demo` and refuses any database that already holds an account:
+delete the data directory and start again. Sign in as that account, stay in English and in the
+light theme, and capture at 1280 CSS pixels wide:
 
 | File | Page |
 | --- | --- |
@@ -141,7 +141,8 @@ Jakarta Sans at 700 weight and `-0.02em` tracking, at a font size of 48 pixels, 
 accent colour — on a transparent background, cropped to the glyphs, at twice the pixels, one
 file per theme so the README's `<picture>` element can swap them with `prefers-color-scheme`.
 The type, the weight, the tracking and both colour pairs come from
-`records/static/records/app.css`, so a wordmark cannot drift from the interface.
+`records/static/records/app.css`, so none of them can drift from the interface. The name keeps
+the hyphen the header brand drops, because the project's name has it.
 
 ## The test suite
 
