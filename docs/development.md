@@ -136,13 +136,13 @@ private-data scan cannot check, so the page itself has to be synthetic: seed it,
 a capture at a real installation.
 
 The two wordmarks are not pages and are the only pictures here that are rendered rather than
-photographed: the name `health-info`, with no icon, in the type the header brand uses — Plus
-Jakarta Sans at 700 weight and `-0.02em` tracking, at a font size of 48 pixels, `-info` in the
-accent colour — on a transparent background, cropped to the glyphs, at twice the pixels, one
-file per theme so the README's `<picture>` element can swap them with `prefers-color-scheme`.
-The type, the weight, the tracking and both colour pairs come from
-`records/static/records/app.css`, so none of them can drift from the interface. The name keeps
-the hyphen the header brand drops, because the project's name has it.
+photographed: the name `healthinfo`, with no icon and no hyphen, as the header brand draws it —
+`health` in the ink colour, `info` in the accent colour, both pairs taken from
+`records/static/records/app.css` — in a bold face at `-0.02em` tracking, on a transparent
+background, cropped to the glyphs, with 96 pixels of type in a file the README shows at 256
+pixels wide, one file per theme so its `<picture>` element can swap them with
+`prefers-color-scheme`. The face is Segoe UI Bold where it exists and the bold DejaVu face
+otherwise, which moves the metrics by a hair.
 
 ## The test suite
 
