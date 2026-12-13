@@ -46,6 +46,6 @@ def test_seed_demo_fills_a_history_that_renders():
 
 
 def test_seed_demo_refuses_a_database_it_already_filled():
-    get_user_model().objects.create_user("demo", password="taken")
-    with pytest.raises(CommandError, match="already exists"):
+    get_user_model().objects.create_user("owner", password="taken")
+    with pytest.raises(CommandError, match="already holds"):
         call_command("seed_demo")

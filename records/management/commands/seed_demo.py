@@ -6,8 +6,8 @@ are minted at random. The history is dated relative to today, so the dashboard, 
 heatmap and the trend charts stay populated however long after the screenshots were taken the
 command is run.
 
-The command refuses an account that already exists: point `HEALTH_INFO_DATA_DIR` at an empty
-directory, migrate, and seed that.
+The command refuses any database that already holds an account: point `HEALTH_INFO_DATA_DIR`
+at an empty directory, migrate, and seed that.
 """
 
 import random
@@ -42,9 +42,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         user_model = get_user_model()
-        if user_model.objects.filter(username=DEMO_USERNAME).exists():
+        if user_model.objects.exists():
             raise CommandError(
-                f"{DEMO_USERNAME} already exists. Point HEALTH_INFO_DATA_DIR at an empty "
+                "This database already holds an account. Point HEALTH_INFO_DATA_DIR at an empty "
                 "directory, then migrate and seed again."
             )
         self.rng = random.Random(SEED)  # noqa: S311
