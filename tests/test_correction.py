@@ -1754,8 +1754,10 @@ def test_an_appointment_is_corrected_by_a_row_that_names_it(user, api):
 
 
 def test_a_superseded_appointment_refuses_an_edit_and_leaves_the_dashboard(user, api):
-    first = appointment(api, at="2026-12-15T10:00:00Z").json()
-    second = appointment(api, at="2026-12-15T14:00:00Z", corrects_id=first["id"]).json()
+    first_at = timezone.now() + timedelta(days=1)
+    second_at = first_at + timedelta(hours=4)
+    first = appointment(api, at=first_at.isoformat()).json()
+    second = appointment(api, at=second_at.isoformat(), corrects_id=first["id"]).json()
 
     refused = call(api, "patch", f"/api/v1/appointments/{first['id']}", {"reason": "checkup"})
     assert refused.status_code == 422
