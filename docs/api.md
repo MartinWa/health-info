@@ -275,8 +275,8 @@ value with them. Four things follow from that, and a reader should not have to i
 `panel` and `analyte` are the report's own strings, stored as printed and mapped to no
 vocabulary, while `unit` folds onto one spelling of itself, so a litre spelled out arrives as
 `L` and an `E` notation as `10^12/L`, and a unit the registry does not know is kept as sent; a
-bound the report did not print is `null`, so `<15` arrives as a `ref_high` with no
-`ref_low`; a qualitative or censored print such as `neg` or `>90` arrives in `value_text` with
+bound the report did not print is `null`, so `<40` arrives as a `ref_high` with no
+`ref_low`; a qualitative or censored print such as `neg` or `>120` arrives in `value_text` with
 `value` null; and `fasting` is `true` only when the report says the sample was fasting, `null`
 when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
 the `lab_name` and `fasting` of every row sharing its panel and time, so a client changing a
