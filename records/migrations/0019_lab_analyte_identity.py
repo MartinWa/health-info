@@ -7,7 +7,7 @@ from records import registries as R
 
 
 def backfill(apps, schema_editor):
-    """The printed name folded into the code, through the same table `clean()` reads."""
+    """The printed name folded into the code, through the same table `save()` folds with."""
     lab = apps.get_model("records", "Lab")
     codes = {
         analyte: R.canonical_analyte(analyte)

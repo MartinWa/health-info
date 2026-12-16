@@ -320,7 +320,7 @@ class Command(BaseCommand):
                 "Lipids",
                 (
                     ("P-Kolesterol", "4.8", "mmol/L", "3.0", "5.0"),
-                    ("P-LDL-kolesterol", "3.1", "mmol/L", "0.0", "3.0"),
+                    ("S-LDL-kolesterol", "3.1", "mmol/L", "0.0", "3.0"),
                     ("P-HDL-kolesterol", "1.3", "mmol/L", "1.0", "2.7"),
                     ("P-Triglycerider", "1.4", "mmol/L", "0.4", "1.7"),
                 ),
@@ -330,7 +330,7 @@ class Command(BaseCommand):
                 "Lipids",
                 (
                     ("P-Kolesterol", "4.5", "mmol/L", "3.0", "5.0"),
-                    ("P-LDL-kolesterol", "2.8", "mmol/L", "0.0", "3.0"),
+                    ("S-LDL-kolesterol", "2.8", "mmol/L", "0.0", "3.0"),
                     ("P-HDL-kolesterol", "1.4", "mmol/L", "1.0", "2.7"),
                     ("P-Triglycerider", "1.2", "mmol/L", "0.4", "1.7"),
                 ),

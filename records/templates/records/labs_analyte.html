@@ -25,7 +25,7 @@
         <div class="card-head">
           <div>
             <span class="card-eyebrow">{% translate "Over time" %}</span>
-            <h2>{{ chart.label }}</h2>
+            <h2>{{ chart.label }}{% if chart.unit %} ({{ chart.unit }}){% endif %}</h2>
           </div>
         </div>
         {% include "records/_trend_chart.html" %}

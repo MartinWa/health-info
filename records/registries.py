@@ -509,8 +509,8 @@ LAB_ANALYTES = {
     "U—Glukos (remsa)": "U-Glukos (remsa)",
     "U—Kreatinin": "U-Kreatinin",
     "VB-BE(St)ABL/PNA": "B-BE(St) ABL/PNA",
-    "fS-LDL/HDL-kvot": "P-LDL/HDL-kvot",
-    "fS-Triglycerider": "P-Triglycerider",
+    "fS-LDL/HDL-kvot": "fS-LDL/HDL-kvot",
+    "fS-Triglycerider": "fS-Triglycerider",
     "vB-AnjGap ABL/PNA": "B-AnjGap ABL/PNA",
     "vB-BE(st) ABL/PNA": "B-BE(St) ABL/PNA",
     "vB-Bilirubin ABL/PNA": "B-Bilirubin ABL/PNA",
@@ -542,13 +542,6 @@ LAB_FAMILIES = {
     "P(fPt)-LDL-kolesterol": "LDL-kolesterol",
     "P(fPt)-Triglycerider": "Triglycerider",
     "P-LDL/HDL-kolesterol": "LDL/HDL-kvot",
-    "P-LDL/HDL-kvot": "LDL/HDL-kvot",
-    "P-Triglycerider": "Triglycerider",
-    "S-ALP": "ALP",
-    "S-LDL-kolesterol": "LDL-kolesterol",
-    "S-LDL/HDL-kvot": "LDL/HDL-kvot",
-    "S-PSA": "PSA",
-    "S-TSH": "TSH",
 }
 SPECIMEN_STRIP = ["fS-", "P-", "S-"]
 
@@ -640,7 +633,7 @@ def analyte_family(code):
     if code in LAB_FAMILIES:
         return LAB_FAMILIES[code]
     for prefix in SPECIMEN_STRIP:
-        if code.startswith(prefix):
+        if code.startswith(prefix) and len(code) > len(prefix):
             return code[len(prefix) :]
     return code
 

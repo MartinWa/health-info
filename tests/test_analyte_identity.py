@@ -405,3 +405,78 @@ def test_the_api_publishes_todays_fold_whatever_the_row_stored(user, api):
 
     assert payload["analyte"] == "U-Glukos"
     assert payload["analyte_code"] == "U-Glukos (remsa)"
+
+
+def test_the_chart_caption_and_its_label_repeat_the_mark(user, logged_in):
+    lab(user, "Pt-eGFR(Krea)relativ", "90", qualifier=">", ref_low="80", unit="mL/min/1.73m²")
+    lab(
+        user,
+        "Pt-eGFR(Krea)relativ",
+        "88",
+        qualifier=">",
+        ref_low="80",
+        unit="mL/min/1.73m²",
+        at="2026-11-12T08:47",
+    )
+
+    page = reverse("records:labs_analyte", args=["Pt-eGFR(Krea)relativ"])
+    chart = logged_in.get(page).context["charts"][0]
+
+    assert (chart["first"]["text"], chart["last"]["text"]) == (">90", ">88")
+    assert "from >90 to >88" in chart["aria"]
+
+
+def test_a_mark_without_a_number_is_refused(user, api):
+    response = api.post(
+        "/api/v1/labs",
+        data=json.dumps(
+            {
+                "panel": "Urinsticka",
+                "analyte": "U-Blod",
+                "value_text": "neg",
+                "qualifier": ">",
+                "collected_at": "2026-11-20T08:00:00Z",
+            }
+        ),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 422, response.json()
+    assert response.json()["error"]["details"] == ["qualifier"]
+
+    row = lab(user, "P-ALAT", "0.5", qualifier=">")
+    patch = api.patch(
+        f"/api/v1/labs/{row.pk}",
+        data=json.dumps({"value": None, "value_text": "neg"}),
+        content_type="application/json",
+    )
+
+    assert patch.status_code == 422, patch.json()
+    assert patch.json()["error"]["details"] == ["qualifier"]
+
+
+def test_an_analyte_printed_as_a_bare_prefix_still_renders(user, logged_in):
+    row = lab(user, "S-", "1.0")
+
+    assert logged_in.get(reverse("records:labs_list")).status_code == 200
+    assert logged_in.get(reverse("records:labs_detail", args=[row.pk])).status_code == 200
+    page = logged_in.get(reverse("records:labs_analyte", args=["S-"]))
+    assert page.status_code == 200
+    assert [row["value"] for row in page.context["rows"]] == [Decimal("1.0")]
+
+
+def test_the_family_override_table_holds_only_the_overrides():
+    natural = {
+        code: code.split("-", 1)[1]
+        for code in R.LAB_ANALYTES.values()
+        if code.startswith(("P-", "S-", "fS-")) and code.split("-", 1)[1]
+    }
+    redundant = {code for code, family in R.LAB_FAMILIES.items() if natural.get(code) == family}
+
+    assert redundant == set()
+
+
+def test_a_fasting_serum_name_keeps_its_own_specimen():
+    assert R.canonical_analyte("fS-Triglycerider") == "fS-Triglycerider"
+    assert R.canonical_analyte("fS-LDL/HDL-kvot") == "fS-LDL/HDL-kvot"
+    assert R.analyte_family("fS-Triglycerider") == R.analyte_family("P-Triglycerider")

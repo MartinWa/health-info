@@ -374,8 +374,8 @@ def trend_chart(points, label, unit="", marks=None):
         "unit": unit,
         "dots": dots,
         "path": path,
-        "first": {"when": first[0], "value": values[0], "text": number(values[0])},
-        "last": {"when": last[0], "value": values[-1], "text": number(values[-1])},
+        "first": {"when": first[0], "value": values[0], "text": f"{first[2]}{number(values[0])}"},
+        "last": {"when": last[0], "value": values[-1], "text": f"{last[2]}{number(values[-1])}"},
         "plot": {"width": width, "height": height, "left": left, "right": right, "bottom": bottom},
         "axis": {
             "high": high,
@@ -389,8 +389,8 @@ def trend_chart(points, label, unit="", marks=None):
         % {
             "label": label,
             "count": len(pairs),
-            "first": number(values[0]),
-            "last": number(values[-1]),
+            "first": f"{first[2]}{number(values[0])}",
+            "last": f"{last[2]}{number(values[-1])}",
         },
     }
 
