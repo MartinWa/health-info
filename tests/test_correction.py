@@ -31,6 +31,20 @@ def goal(client, **overrides):
     return call(client, "post", "/api/v1/goals", body)
 
 
+BODIES = {
+    "goals": ({"metric": "weight", "direction": "decrease", "target": 80}, "metric"),
+    "programs": ({"name": "Block one"}, "name"),
+    "conditions": ({"name": "Asthma"}, "name"),
+    "injuries": ({"area": "knee"}, "area"),
+    "allergies": ({"substance": "Penicillin"}, "substance"),
+    "medications": ({"substance": "Ramipril"}, "substance"),
+    "doses": ({"medication_id": None, "at": None, "scheduled_for": None}, None),
+    "vaccinations": ({"vaccine": "Influenza"}, "vaccine"),
+    "measurements": ({"metric": "waist_cm", "value": 84}, "metric"),
+    "appointments": ({"at": None}, None),
+}
+
+
 def test_a_corrected_row_leaves_the_collection_and_stays_readable_by_id(user, api):
     original = goal(api, target=80).json()
     corrected = goal(api, target=75, corrects_id=original["id"])
@@ -112,11 +126,26 @@ def test_correcting_another_accounts_row_is_not_found(user, other_api, api):
     assert response.json()["error"]["details"] == ["corrects_id"]
 
 
-def test_deleting_a_corrected_row_is_refused_on_every_collection(user, api):
-    original = goal(api, target=80).json()
-    goal(api, target=75, corrects_id=original["id"])
+@pytest.mark.parametrize("name", BODIES)
+def test_deleting_a_corrected_row_is_refused_on_every_collection(name, user, api, course):
+    body = dict(BODIES[name][0])
+    if "at" in body:
+        body["at"] = (timezone.now() + timedelta(hours=1)).isoformat()
+    if "scheduled_for" in body:
+        body["scheduled_for"] = body["at"]
+    if "medication_id" in body:
+        prescription = course()
+        prescription.save()
+        body["medication_id"] = prescription.pk
 
-    response = call(api, "delete", f"/api/v1/goals/{original['id']}")
+    original = call(api, "post", f"/api/v1/{name}", body)
+    assert original.status_code == 201, original.json()
+    correction = call(
+        api, "post", f"/api/v1/{name}", {**body, "corrects_id": original.json()["id"]}
+    )
+    assert correction.status_code == 201, correction.json()
+
+    response = call(api, "delete", f"/api/v1/{name}/{original.json()['id']}")
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "has_corrections"
@@ -442,20 +471,15 @@ def test_deleting_a_course_a_logged_dose_names_answers_in_use_not_has_correction
     assert response.json()["error"]["code"] == "in_use"
 
 
-def test_a_whitespace_only_substance_is_refused(user, api):
-    response = call(api, "post", "/api/v1/medications", {"substance": "   "})
+@pytest.mark.parametrize("name", [name for name, (_, field) in BODIES.items() if field])
+def test_a_whitespace_only_required_text_is_refused_where_a_collection_has_one(user, api, name):
+    body, field = BODIES[name]
+
+    response = call(api, "post", f"/api/v1/{name}", {**body, field: "   "})
 
     assert response.status_code == 422
-    assert response.json()["error"]["details"] == ["substance"]
-    assert M.Medication._default_manager.filter(user=user).count() == 0
-
-
-def test_a_whitespace_only_name_is_refused_on_every_collection(user, api):
-    response = call(api, "post", "/api/v1/allergies", {"substance": "   "})
-
-    assert response.status_code == 422
-    assert response.json()["error"]["details"] == ["substance"]
-    assert M.Allergy._default_manager.filter(user=user).count() == 0
+    assert response.json()["error"]["details"] == [field]
+    assert call(api, "get", f"/api/v1/{name}").json()["items"] == []
 
 
 def test_a_constraint_violation_does_not_name_the_constraint(user, api):
