@@ -1,0 +1,2 @@
+{% load formatting i18n %}
+{% if reference %}{% if reference.low is not None and reference.high is not None %}{{ reference.low|num }}–{{ reference.high|num }}{% elif reference.high is not None %}{{ reference.mark }}{{ reference.high|num }}{% else %}{{ reference.mark }}{{ reference.low|num }}{% endif %}{% else %}—{% endif %}

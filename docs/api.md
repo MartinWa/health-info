@@ -68,7 +68,7 @@ parameter, so paging never loses a filter or a sort:
   "has_more": true,
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": 1
+  "registry_version": 2
 }
 ```
 
@@ -115,7 +115,7 @@ path is its own name, so `{"at": 5}` is `details: ["at"]`.
 {
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": 1,
+  "registry_version": 2,
   "error": {
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
@@ -272,13 +272,20 @@ a number or a word, never both, and a client moving one to the other sends both 
 model's own check refuses the save with a `422` naming `non_field_errors` otherwise. Nothing
 grades a result: `ref_low` and `ref_high` are the report's own bounds, and no route compares a
 value with them. Four things follow from that, and a reader should not have to infer them:
-`panel` and `analyte` are the report's own strings, stored as printed and mapped to no
-vocabulary, while `unit` folds onto one spelling of itself, so a litre spelled out arrives as
-`L` and an `E` notation as `10^12/L`, and a unit the registry does not know is kept as sent; a
-bound the report did not print is `null`, so `<40` arrives as a `ref_high` with no
-`ref_low`; a qualitative or censored print such as `neg` or `>120` arrives in `value_text` with
-`value` null; and `fasting` is `true` only when the report says the sample was fasting, `null`
-when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
+`panel` and `analyte` are the report's own strings, stored as printed, and `analyte_code` is
+that name folded onto one code per test: `B-Hb`, `B-Hemoglobin(Hb)` and `B—Hemoglobin (Hb)` all
+arrive as `B-Hemoglobin`, and a name the table does not know is its own code, so an import never
+fails on one. It is the fold of the printed name *as the table reads it now*, never the code the
+row happened to store when it was written, so two rows of one test cannot come back under two
+codes. The code keeps its specimen prefix; the family the lab pages group on drops it, so
+`P-ALAT` and `S-ALAT` are one series while `U-Albumin` and `S-Albumin` are two. `unit` folds onto
+one spelling of itself, so a litre spelled out arrives as `L` and an `E` notation as `10^12/L`,
+and a unit the registry does not know is kept as sent; a bound the report did not print is
+`null`, so `<40` arrives as a `ref_high` with no `ref_low`; a censored print such as `>120`
+arrives as `value` 120 with `qualifier` `>`, and the only marks a body may send are `<` and `>`
+(the vocabulary publishes them; anything else is a `422` naming `qualifier`), while a
+qualitative `neg` arrives in `value_text` with `value` null and no qualifier; and `fasting` is `true` only when the report says the sample
+was fasting, `null` when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
 the `lab_name` and `fasting` of every row sharing its panel and time, so a client changing a
 panel's header sends it with each of the panel's rows.
 
@@ -449,6 +456,7 @@ discover there that `/api/v1/openapi.json` does not describe better.
 | `start` | 29 days before `end` | `YYYY-MM-DD`, inclusive |
 | `end` | today, in the account's zone | `YYYY-MM-DD`, inclusive |
 | `medication_id` | none | one course; another owner's id is a `404` |
+| `analyte` | none | an analyte name or code; the whole family answers, so `P-ALAT`, `S-ALAT` and `P—ALAT` are one question |
 
 The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/vocabulary`,
 `/person`, `/environment`, `/summary`, and every `/{id}` route) reject **any** query parameter
@@ -478,8 +486,12 @@ These routes narrow to a window, and only these: `events` and `expected-doses` b
 inclusive and the window is the account's local day boundaries, so a request without `start`
 never pages through a whole lifetime.
 
+`labs` takes the same pair by `collected_at`, and is the one collection whose window is opt-in:
+without `start` or `end` it answers every row, because a test's history is asked for with
+`analyte`, and a quiet 30-day default would hide the years that make it a history.
+
 The rest take no window at all: `goals`, `programs`, `conditions`, `injuries`, the
-transcribed collections, `labs` and `practitioners` answer a `422` for `start` or `end` rather
+transcribed collections and `practitioners` answer a `422` for `start` or `end` rather
 than quietly ignoring half a question. Where a collection has a date but is not windowed, the date is a column you can sort
 by.
 

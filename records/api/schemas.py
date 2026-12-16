@@ -19,6 +19,7 @@ from pydantic import (
     create_model,
     field_validator,
     model_serializer,
+    model_validator,
 )
 from pydantic_core import PydanticCustomError
 
@@ -259,6 +260,8 @@ class VaccinationOut(RecordOut):
 class LabOut(RecordOut):
     panel: str
     analyte: str
+    analyte_code: str
+    qualifier: str
     value: Number | None = None
     value_text: str | None = None
     unit: str
@@ -267,6 +270,12 @@ class LabOut(RecordOut):
     fasting: bool | None = None
     collected_at: datetime
     lab_name: str
+
+    @model_validator(mode="after")
+    def code_is_todays_fold(self):
+        """Whatever the row stored, the published code is the one the table reads today."""
+        self.analyte_code = R.canonical_analyte(self.analyte)
+        return self
 
 
 class ComponentOut(Schema):
@@ -1124,6 +1133,7 @@ class VaccinationPatch(Strict):
 class LabIn(Strict):
     panel: str = Field(max_length=100)
     analyte: str = Field(max_length=100)
+    qualifier: str = Field(default="", max_length=1, pattern="^[<>]?$")
     value: Decimal | None = None
     value_text: str | None = Field(default=None, max_length=100)
     unit: str = Field(default="", max_length=32)
@@ -1137,6 +1147,7 @@ class LabIn(Strict):
 class LabPatch(Strict):
     panel: str | None = Field(default=None, max_length=100)
     analyte: str | None = Field(default=None, max_length=100)
+    qualifier: str | None = Field(default=None, max_length=1, pattern="^[<>]?$")
     value: Decimal | None = None
     value_text: str | None = Field(default=None, max_length=100)
     unit: str | None = Field(default=None, max_length=32)

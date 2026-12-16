@@ -161,15 +161,31 @@ March" is one page however many analytes it holds.
 
 `/labs/new` is one form with a header and twelve analyte rows, prefilled from the most recent
 panel with the same name — name, unit and reference bounds come along, so a repeat panel is
-mostly typing numbers. A prefilled row left untouched is ignored; a form with no changed row
+mostly typing numbers. The analyte field offers the names a report prints and takes any other
+name as it is typed. A prefilled row left untouched is ignored; a form with no changed row
 is refused rather than saving twelve empty analytes.
 
-`/labs` shows the newest value of every analyte across all panels as cards, then the panels
-newest first. A panel page lists each analyte with its unit, its reference range, whether the
-value falls outside it, and a trend of that analyte across panels. Editing a result's panel
-metadata edits the panel: the lab name and the fasting flag are copied onto every row that
-shares that panel and that collection time, in one transaction, so a header cannot disagree
-with the rows under it. A value stored as text is never flagged as out of range.
+`/labs` is tests, not dates: one block per clinical group, one row per test, showing its newest
+value, the reference interval that came with that value, when it was collected and how many
+values exist. Below it, unchanged, the panels: one row per collection time. A test the groups do
+not name lands under `Other` rather than vanishing.
+
+`/labs/analytes/<code>` is one test's whole history, newest first, with a trend per unit the
+test was reported in — two charts where a lab changed unit, never one line that jumps. This is
+the page that survives ten years and several labs: `P-ALAT`, `S-ALAT` and `P—ALAT` are one test
+with one series, because the printed name folds to a code and plasma and serum fold to one
+family. Urine albumin and serum albumin stay two tests, and so do blood-gas potassium and serum
+potassium. Each row keeps the reference interval its own report printed, so an old value stays
+outside the bounds it was measured against after the lab moved them; a row outside them is
+marked `*`. A censored result prints its mark, `>90` rather than `90`, and the row form has a
+mark beside the number for exactly that, so a bound can be entered without the API. Numbers are written the
+way the selected language writes them, so a Swedish page shows `0,45` and a reference `<1,1`.
+
+A panel page lists each analyte with its unit, its reference range and whether the value falls
+outside it, and each analyte links to its history. Editing a result's panel metadata edits the
+panel: the lab name and the fasting flag are copied onto every row that shares that panel and
+that collection time, in one transaction, so a header cannot disagree with the rows under it. A
+value stored as text is never flagged as out of range.
 
 ## Memory
 

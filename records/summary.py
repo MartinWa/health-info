@@ -334,16 +334,22 @@ def latest_readings(user, metric, limit=30):
     return list(reversed(rows))
 
 
-def trend_chart(points, label, unit=""):
+def trend_chart(points, label, unit="", marks=None):
     """Inline-SVG geometry for one series: no chart library and nothing to build.
 
-    `points` is a sequence of (when, value). The plot is a fixed viewBox with the values
+    `points` is a sequence of (when, value), and `marks` the censor mark of each point, so a
+    plotted bound still reads `>90` and not `90`. The plot is a fixed viewBox with the values
     mapped into it, so the stylesheet decides the size and the numbers decide the shape.
     """
-    pairs = [(when, float(value)) for when, value in points if value is not None]
+    marks = list(marks) if marks is not None else [""] * len(points)
+    pairs = [
+        (when, float(value), mark)
+        for (when, value), mark in zip(points, marks, strict=False)
+        if value is not None
+    ]
     if len(pairs) < 2:
         return None
-    values = [value for _, value in pairs]
+    values = [value for _, value, _ in pairs]
     low, high = min(values), max(values)
     span = (high - low) or 1
     width, height = 620, 170
@@ -354,9 +360,10 @@ def trend_chart(points, label, unit=""):
             "x": round(left + index * step, 1),
             "y": round(bottom - (value - low) / span * (bottom - top), 1),
             "value": value,
+            "mark": mark,
             "when": when,
         }
-        for index, (when, value) in enumerate(pairs)
+        for index, (when, value, mark) in enumerate(pairs)
     ]
     path = " ".join(
         f"{'M' if index == 0 else 'L'}{dot['x']} {dot['y']}" for index, dot in enumerate(dots)
@@ -367,8 +374,8 @@ def trend_chart(points, label, unit=""):
         "unit": unit,
         "dots": dots,
         "path": path,
-        "first": {"when": first[0], "value": values[0], "text": number(values[0])},
-        "last": {"when": last[0], "value": values[-1], "text": number(values[-1])},
+        "first": {"when": first[0], "value": values[0], "text": f"{first[2]}{number(values[0])}"},
+        "last": {"when": last[0], "value": values[-1], "text": f"{last[2]}{number(values[-1])}"},
         "plot": {"width": width, "height": height, "left": left, "right": right, "bottom": bottom},
         "axis": {
             "high": high,
@@ -382,8 +389,8 @@ def trend_chart(points, label, unit=""):
         % {
             "label": label,
             "count": len(pairs),
-            "first": number(values[0]),
-            "last": number(values[-1]),
+            "first": f"{first[2]}{number(values[0])}",
+            "last": f"{last[2]}{number(values[-1])}",
         },
     }
 
@@ -394,36 +401,30 @@ def weight_chart(user, limit=30):
     return trend_chart([(row.at, row.value) for row in readings], gettext("Weight"), unit="kg")
 
 
-def latest_analytes(user, limit=4):
-    """One row per analyte, its newest value across every panel."""
-    seen, newest = set(), []
-    for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at"):
-        if lab.analyte in seen:
-            continue
-        seen.add(lab.analyte)
-        newest.append(lab)
-        if len(newest) == limit:
-            break
-    return newest
+def analyte_charts(labs, label):
+    """One trend per unit these results were reported in, in the order they were reported.
 
-
-def analyte_chart(user, analytes):
-    """The analyte of this panel with the longest numeric history, as a trend.
-
-    One series per analyte and unit, so a unit change starts a new series instead of a
-    jump in the measured value.
+    A unit change starts a new series instead of a jump in the measured value, and a unit with
+    a single reading has no line to draw, so it is absent rather than flat.
     """
     series = {}
-    for lab in M.Lab._default_manager.filter(
-        user=user, analyte__in=list(analytes), value__isnull=False
-    ).order_by("collected_at"):
-        series.setdefault((lab.analyte, lab.unit), []).append(lab)
-    longest = max(series.values(), key=len, default=[])
-    if len(longest) < 2:
-        return None
-    return trend_chart(
-        [(lab.collected_at, lab.value) for lab in longest], longest[0].analyte, unit=longest[0].unit
-    )
+    for lab in labs:
+        if lab.value is not None:
+            series.setdefault(lab.unit, []).append(lab)
+    charts = []
+    for unit, points in series.items():
+        if len(points) < 2:
+            continue
+        points.sort(key=lambda lab: lab.collected_at)
+        charts.append(
+            trend_chart(
+                [(lab.collected_at, lab.value) for lab in points],
+                label,
+                unit=unit,
+                marks=[lab.qualifier for lab in points],
+            )
+        )
+    return charts
 
 
 def heat_level(day):

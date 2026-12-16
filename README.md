@@ -53,11 +53,12 @@ from that one function — [medication and adherence](docs/usage.md#medication-a
 
 ![The regimen page: every course with its schedule in words and the doses it holds](docs/images/regimen.png)
 
-A lab panel is one page however many analytes it holds: a card for the newest value of each of
-the four latest analytes first, then the panels newest first, with a trend per analyte behind
-them — [labs](docs/usage.md#labs).
+Lab results are grouped the way a report groups them: one block per clinical group, one row per
+test with its newest value and the reference interval that came with it, and the panels below.
+Each test has its own history page with one series and one trend however many labs, spellings and
+specimens printed it — [labs](docs/usage.md#labs).
 
-![The labs page: a card for the newest value of each of the four latest analytes, then the panels](docs/images/labs.png)
+![The labs page: one block per clinical group, a row per test with its newest value and reference, then the panels](docs/images/labs.png)
 
 What was learned is kept apart from what was measured: an entry is a claim with a kind, an
 observation date and a status, and a correction forks a new claim instead of editing the old

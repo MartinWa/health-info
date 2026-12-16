@@ -11,14 +11,52 @@
     </div>
   </div>
 
-  {% include "records/_stats.html" %}
-
   <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
     {% csrf_token %}
     {% if state != "present" %}<button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>{% endif %}
     <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
     <a class="tap" href="{% url 'records:labs_new' %}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>
   </form>
+
+  <div class="stack">
+  {% for group in groups %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>{% if group.label %}{{ group.label }}{% else %}{% translate "Other" %}{% endif %}</h2>
+        </div>
+        <span class="stat-sub">{% translate "Tests" %}: {{ group.count|num }}</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">{% translate "Analyte" %}</th>
+              <th scope="col">{% translate "Value" %}</th>
+              <th scope="col">{% translate "Unit" %}</th>
+              <th scope="col">{% translate "Reference" %}</th>
+              <th scope="col">{% translate "Newest" %}</th>
+              <th scope="col">{% translate "Results" %}</th>
+              <th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in group.rows %}
+              <tr>
+                <td data-label="{% translate "Analyte" %}">{{ row.label }}</td>
+                <td data-label="{% translate "Value" %}">{% if row.value is not None %}{{ row.qualifier }}{{ row.value|num }}{% else %}{{ row.value_text }}{% endif %}</td>
+                <td data-label="{% translate "Unit" %}">{{ row.unit }}</td>
+                <td data-label="{% translate "Reference" %}">{% include "records/_lab_reference.html" with reference=row.reference %}</td>
+                <td data-label="{% translate "Newest" %}">{{ row.collected_at|isodate:"day" }}</td>
+                <td data-label="{% translate "Results" %}">{{ row.count|num }}</td>
+                <td class="row-actions"><a href="{{ row.url }}">{% translate "Open" %}</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endfor %}
 
   {% if panels %}
     <div class="table-wrap">
@@ -46,4 +84,5 @@
       <a class="btn" href="{% url 'records:labs_new' %}">{% translate "Add the first panel" %}</a>
     </div>
   {% endif %}
+  </div>
 {% endblock %}

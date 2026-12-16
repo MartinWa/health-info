@@ -30,6 +30,10 @@
       </fieldset>
     {% endfor %}
 
+    <datalist id="known-analytes">
+      {% for name in known_analytes %}<option value="{{ name }}"></option>{% endfor %}
+    </datalist>
+
     <div class="actions">
       <button class="btn" type="submit" data-label-busy="{% translate "Saving…" %}">{% translate "Save panel" %}</button>
       <a class="btn btn-ghost" href="{{ cancel_url }}">{% translate "Cancel" %}</a>

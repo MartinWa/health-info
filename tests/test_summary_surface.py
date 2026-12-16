@@ -120,10 +120,10 @@ def test_lab_readings_in_two_units_stay_on_separate_series(user):
             collected_at=timezone.now() - timedelta(days=days_ago),
         )
 
-    chart = summary.analyte_chart(user, ["Hemoglobin"])
+    charts = summary.analyte_charts(M.Lab._default_manager.filter(user=user), "Hemoglobin")
 
-    assert chart["unit"] == "g/L"
-    assert len(chart["dots"]) == 3
+    assert [chart["unit"] for chart in charts] == ["g/dL", "g/L"]
+    assert [len(chart["dots"]) for chart in charts] == [2, 3]
 
 
 def test_the_follow_up_card_counts_past_the_five_it_lists(user, logged_in):

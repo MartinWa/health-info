@@ -9,7 +9,7 @@
       <text class="chart-tick" x="2" y="{{ chart.axis.bottom|add:4 }}">{{ chart.axis.low_text }}</text>
       <path class="chart-line" d="{{ chart.path }}"></path>
       {% for dot in chart.dots %}
-        <circle class="chart-dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3"><title>{{ dot.value|floatformat:"-1" }} {{ chart.unit }}</title></circle>
+        <circle class="chart-dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="3"><title>{{ dot.mark }}{{ dot.value|floatformat:"-1" }} {{ chart.unit }}</title></circle>
       {% endfor %}
     </svg>
   </div>

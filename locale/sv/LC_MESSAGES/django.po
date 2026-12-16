@@ -1102,3 +1102,18 @@ msgstr "Raden finns inte längre, så inget raderades."
 msgid "This row was dismissed; add a new one instead of correcting it."
 msgstr "Raden har avfärdats; lägg till en ny i stället för att rätta den."
 
+
+msgid "Newest"
+msgstr "Senast"
+
+msgid "Tests"
+msgstr "Tester"
+
+msgid "Other"
+msgstr "Övrigt"
+
+msgid "* lies outside the reference interval stored with the value."
+msgstr "* ligger utanför det referensintervall som sparades med värdet."
+
+msgid "This test changed unit; each unit is drawn as its own series."
+msgstr "Detta prov bytte enhet; varje enhet ritas som en egen serie."

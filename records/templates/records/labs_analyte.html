@@ -1,0 +1,65 @@
+{% extends "records/base.html" %}
+{% load formatting i18n %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <span class="card-eyebrow">{% translate "Blood work" %}</span>
+      <h1>{{ title }}</h1>
+    </div>
+    <div class="page-actions">
+      <a class="btn" href="{% url 'records:labs_list' %}">{% translate "Back to labs" %}</a>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <dl class="detail">
+        <div><dt>{% translate "Reference" %}</dt><dd>{% include "records/_lab_reference.html" with reference=reference %}</dd></div>
+        <div><dt>{% translate "Unit" %}</dt><dd>{{ units|join:", "|default:"—" }}</dd></div>
+        <div><dt>{% translate "Results" %}</dt><dd>{{ rows|length|num }}</dd></div>
+      </dl>
+    </div>
+
+    {% for chart in charts %}
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Over time" %}</span>
+            <h2>{{ chart.label }}{% if chart.unit %} ({{ chart.unit }}){% endif %}</h2>
+          </div>
+        </div>
+        {% include "records/_trend_chart.html" %}
+      </div>
+    {% endfor %}
+
+    {% if charts|length > 1 %}
+      <p class="chart-note">{% translate "This test changed unit; each unit is drawn as its own series." %}</p>
+    {% endif %}
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th scope="col">{% translate "Collected" %}</th><th scope="col">{% translate "Value" %}</th><th scope="col">{% translate "Unit" %}</th><th scope="col">{% translate "Reference" %}</th><th scope="col"><span class="visually-hidden">{% translate "Row" %}</span></th></tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td data-label="{% translate "Collected" %}">{{ row.collected_at|isodate }}</td>
+              <td data-label="{% translate "Value" %}">{% if row.value is not None %}{{ row.qualifier }}{{ row.value|num }}{% else %}{{ row.value_text }}{% endif %}{% if row.outside %} *{% endif %}</td>
+              <td data-label="{% translate "Unit" %}">{{ row.unit }}</td>
+              <td data-label="{% translate "Reference" %}">{% include "records/_lab_reference.html" with reference=row.reference %}</td>
+              <td class="row-actions">
+                <a href="{{ row.edit_url }}">{% translate "Edit" %}</a>
+                <a href="{{ row.delete_url }}">{% translate "Delete" %}</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if any_outside %}
+      <p class="chart-note">{% translate "* lies outside the reference interval stored with the value." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}
