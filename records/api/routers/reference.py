@@ -1,4 +1,4 @@
-"""Reference data: labs and practitioners are read-only, the transcribed collections are written."""
+"""Reference data: practitioners are read-only, the transcribed collections are written."""
 
 from ninja import Router
 
@@ -30,8 +30,10 @@ from ..schemas import (
     AllergyItem,
     AllergyOut,
     AllergyPatch,
+    LabIn,
     LabItem,
     LabOut,
+    LabPatch,
     MedicationIn,
     MedicationItem,
     MedicationOut,
@@ -265,3 +267,27 @@ def update_vaccination(request, id: int, payload: VaccinationPatch, query: NoQue
 @router.delete("/vaccinations/{id}", response={204: None}, summary="Delete a vaccination")
 def delete_vaccination(request, id: int, query: NoQuery = NO_VALUE):
     return remove(fetch(M.Vaccination, request, id), request, "records.Vaccination")
+
+
+@router.post("/labs", response={200: LabItem, 201: LabItem}, summary="Create a lab result")
+def create_lab(
+    request,
+    payload: LabIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
+    obj = create_and_audit(M.Lab, request, payload.model_dump(), key=idempotency_key)
+    return created(request, render(LabOut, obj), getattr(obj, "replayed", False))
+
+
+@router.patch("/labs/{id}", response=LabItem, summary="Edit a lab result")
+def update_lab(request, id: int, payload: LabPatch, query: NoQuery = NO_VALUE):
+    obj = fetch(M.Lab, request, id)
+    changed = apply_client_edit(obj, payload.model_dump(exclude_unset=True))
+    commit_and_audit(request, obj, "update", "records.Lab", {"client": True} if changed else None)
+    return render(LabOut, obj)
+
+
+@router.delete("/labs/{id}", response={204: None}, summary="Delete a lab result")
+def delete_lab(request, id: int, query: NoQuery = NO_VALUE):
+    return remove(fetch(M.Lab, request, id), request, "records.Lab")

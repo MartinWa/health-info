@@ -2,7 +2,7 @@
 
 The API is versioned and owner-scoped, served at `/api/v1/`. It exposes the rows the pages
 read: the person and the environment, the dashboard summary, the metric and enum vocabularies,
-fifteen writable collections with item routes, two read-only collections with a list and an
+sixteen writable collections with item routes, one read-only collection with a list and an
 item route, and the two derived dose views. Every response carries a contract envelope, every
 query is scoped to the token's owner, and an error names the parameter at fault rather than
 repeating what was sent. The generated reference is at `GET /api/v1/docs` and its OpenAPI
@@ -191,12 +191,12 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/proposals`, `GET /api/v1/proposals/{id}`, `POST /api/v1/proposals` | list: `status`, `sort`, `limit`, `offset`; item: none; body: `collection`, `row_id`, `reason` | the retractions this account asked for, and one more ask |
 | `POST /api/v1/{collection}/validate` | the body its create takes, and `Idempotency-Key` where the create takes one | `200` with the row the create would have written; writes nothing |
 
-Twelve further collections share one shape — `GET` the page, `POST` a row, and
+Thirteen further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
-`doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`.
+`doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`, `labs`.
 
 `proposals` is a collection you can write to and cannot retract through. A row names one row of
-one of the fifteen writable collections and the reason in the client's own words, which a `422`
+one of the sixteen writable collections and the reason in the client's own words, which a `422`
 naming `reason` refuses when it is nothing but spaces; a `422` names the collections it does
 take when the name is unknown, and says which of three things a `row_id` is when it names none
 of them: an id that is not this account's, a blood-pressure panel's component, which has no
@@ -262,10 +262,25 @@ not corrected through `measurements`, because its components are rows of their o
 a row that a correction names is the `409` above. A correction carries no audit kind of its own
 — it is a create, and the pairing is visible in the two rows.
 
-Two collections are **read-only** in the API and writable only in the UI: `labs` and
-`practitioners`. They answer `GET` on the collection and `GET` on `/{id}`, and nothing else: no
-`POST`, no `PATCH`, no `DELETE`. A result comes from a report, and a practitioner is not
-something to invent.
+One collection is **read-only** in the API and writable only in the UI: `practitioners`. It
+answers `GET` on the collection and `GET` on `/{id}`, and nothing else: no `POST`, no `PATCH`, no
+`DELETE`; a practitioner is not something to invent.
+
+`labs` is written like the rest, because a panel is transcribed from a report and the UI has
+always done exactly that: a client holding the report sends the rows the form would. A row holds
+a number or a word, never both, and a client moving one to the other sends both keys, because the
+model's own check refuses the save with a `422` naming `non_field_errors` otherwise. Nothing
+grades a result: `ref_low` and `ref_high` are the report's own bounds, and no route compares a
+value with them. Four things follow from that, and a reader should not have to infer them:
+`panel` and `analyte` are the report's own strings, stored as printed and mapped to no
+vocabulary, while `unit` folds onto one spelling of itself, so a litre spelled out arrives as
+`L` and an `E` notation as `10^12/L`, and a unit the registry does not know is kept as sent; a
+bound the report did not print is `null`, so `<40` arrives as a `ref_high` with no
+`ref_low`; a qualitative or censored print such as `neg` or `>120` arrives in `value_text` with
+`value` null; and `fasting` is `true` only when the report says the sample was fasting, `null`
+when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
+the `lab_name` and `fasting` of every row sharing its panel and time, so a client changing a
+panel's header sends it with each of the panel's rows.
 
 `allergies`, `medications` and `vaccinations` are written like the rest, and carry a
 `verification_status` no client can set: every row a token writes *or edits* lands `unconfirmed`, so
@@ -447,7 +462,8 @@ Each collection has its own allowlist and the schema spells the whole list out u
 parameter. `id` and `created_at` are on every list route. `updated_at` is in the allowlist of
 seven — `goals`, `programs`, `events`, `conditions`, `injuries`, `doses` and `symptoms` — even
 though every row's payload carries the field, so `measurements`, `checkins`, `notes`,
-`appointments` and `memory` answer a `422` for it. No read-only collection has it. `-` sorts
+`appointments`, `memory` and `labs` answer a `422` for it. `practitioners` answers the same
+`422`. `-` sorts
 descending, and ties are broken by `id` ascending, so a page boundary cannot move between two
 requests of the same page.
 
@@ -463,7 +479,7 @@ inclusive and the window is the account's local day boundaries, so a request wit
 never pages through a whole lifetime.
 
 The rest take no window at all: `goals`, `programs`, `conditions`, `injuries`, the
-transcribed collections and the two read-only ones answer a `422` for `start` or `end` rather
+transcribed collections, `labs` and `practitioners` answer a `422` for `start` or `end` rather
 than quietly ignoring half a question. Where a collection has a date but is not windowed, the date is a column you can sort
 by.
 
@@ -615,7 +631,7 @@ answers nested under its own key — `{...envelope, environment: {...}}` — lik
 ### Checking a write
 
 `POST /api/v1/{collection}/validate` answers one question: would this create be accepted, and
-what would it write? Every collection a token can write answers it — the fifteen the proposal
+what would it write? Every collection a token can write answers it — the sixteen the proposal
 list names, plus `proposals` — and each route takes exactly the body, and the `Idempotency-Key`,
 that its create takes.
 

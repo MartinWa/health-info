@@ -30,6 +30,8 @@ from ..schemas import (
     GoalItem,
     InjuryIn,
     InjuryItem,
+    LabIn,
+    LabItem,
     MeasurementIn,
     MeasurementItem,
     MedicationIn,
@@ -59,7 +61,7 @@ from .memory import create_memory
 from .notes import create_note
 from .program import create_program
 from .proposals import create_proposal
-from .reference import create_allergy, create_medication, create_vaccination
+from .reference import create_allergy, create_lab, create_medication, create_vaccination
 from .symptoms import create_symptom
 
 router = Router()
@@ -167,6 +169,18 @@ def validate_injury(
     query: NoQuery = NO_VALUE,
 ):
     return dry_run(create_injury, request, payload, idempotency_key=idempotency_key, query=query)
+
+
+@router.post(
+    "/labs/validate", response={200: LabItem}, summary="Check a lab result without writing it"
+)
+def validate_lab(
+    request,
+    payload: LabIn,
+    idempotency_key: str = IDEMPOTENCY_QUERY,
+    query: NoQuery = NO_VALUE,
+):
+    return dry_run(create_lab, request, payload, idempotency_key=idempotency_key, query=query)
 
 
 @router.post(

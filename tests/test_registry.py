@@ -137,6 +137,14 @@ def test_inconsistent_or_unknown_schedules_are_rejected(schedule):
         R.validate_schedule(schedule)
 
 
+def test_every_lab_unit_folds_once_and_keeps_what_it_does_not_know():
+    for printed, folded in R.LAB_UNIT_ALIASES.items():
+        assert R.canonical_lab_unit(printed) == folded
+        assert R.canonical_lab_unit(folded) == folded, f"{folded} is a key of its own table"
+    assert R.canonical_lab_unit("dB HL") == "dB HL"
+    assert R.canonical_lab_unit("") == ""
+
+
 def test_unknown_metric_unit_area_pattern_route_reject():
     with pytest.raises(ValidationError):
         R.resolve_metric("resting_hr")

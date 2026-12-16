@@ -1121,6 +1121,32 @@ class VaccinationPatch(Strict):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class LabIn(Strict):
+    panel: str = Field(max_length=100)
+    analyte: str = Field(max_length=100)
+    value: Decimal | None = None
+    value_text: str | None = Field(default=None, max_length=100)
+    unit: str = Field(default="", max_length=32)
+    ref_low: Decimal | None = None
+    ref_high: Decimal | None = None
+    fasting: bool | None = None
+    collected_at: AwareDatetime
+    lab_name: str = Field(default="", max_length=200)
+
+
+class LabPatch(Strict):
+    panel: str | None = Field(default=None, max_length=100)
+    analyte: str | None = Field(default=None, max_length=100)
+    value: Decimal | None = None
+    value_text: str | None = Field(default=None, max_length=100)
+    unit: str | None = Field(default=None, max_length=32)
+    ref_low: Decimal | None = None
+    ref_high: Decimal | None = None
+    fasting: bool | None = None
+    collected_at: AwareDatetime | None = None
+    lab_name: str | None = Field(default=None, max_length=200)
+
+
 class EnvironmentPatch(Strict):
     country: str | None = Field(default=None, max_length=100)
     region: str | None = Field(default=None, max_length=100)
