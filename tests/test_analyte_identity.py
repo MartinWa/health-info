@@ -27,7 +27,7 @@ def lab(user, analyte, value="1.0", unit="mmol/L", at="2026-09-17T12:04", **over
         "user": user,
         "panel": "Metabolic",
         "analyte": analyte,
-        "value": Decimal(value),
+        "value": None if value is None else Decimal(value),
         "unit": unit,
         "collected_at": timezone.make_aware(datetime.fromisoformat(at)),
     }
@@ -41,6 +41,11 @@ def lab(user, analyte, value="1.0", unit="mmol/L", at="2026-09-17T12:04", **over
 def backfill():
     module = importlib.import_module("records.migrations.0019_lab_analyte_identity")
     module.backfill(apps, None)
+
+
+def refold():
+    module = importlib.import_module("records.migrations.0020_refold_analyte_code")
+    module.refold(apps, None)
 
 
 def test_the_five_hemoglobin_spellings_fold_to_one_code_and_one_family():
@@ -267,3 +272,26 @@ def test_a_group_count_and_its_history_page_agree(user, logged_in):
     page = logged_in.get(reverse("records:labs_analyte", args=["B-Hemoglobin"]))
 
     assert row["count"] == len(page.context["rows"]) == 2
+
+
+@pytest.mark.parametrize(
+    "printed, code",
+    [
+        ("(B)Erc-MCV", "Erc(B)-MCV"),
+        ("U-Blod", "U-Blod (remsa)"),
+        ("U-Glukos", "U-Glukos (remsa)"),
+        ("U-Nitrit", "U-Nitrit (remsa)"),
+    ],
+)
+def test_a_bare_or_bracket_swapped_spelling_folds_onto_its_sibling(printed, code):
+    assert R.canonical_analyte(printed) == code
+
+
+def test_the_refold_migration_moves_a_code_the_table_has_learned_since(user):
+    row = lab(user, "U-Glukos", value=None, unit="", value_text="neg")
+    M.Lab._default_manager.filter(pk=row.pk).update(analyte_code="U-Glukos")
+
+    refold()
+
+    row.refresh_from_db()
+    assert row.analyte_code == "U-Glukos (remsa)"
