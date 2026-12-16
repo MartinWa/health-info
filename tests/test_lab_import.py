@@ -261,10 +261,11 @@ def test_an_export_pasted_with_its_byte_order_mark_is_read(user, logged_in):
 def test_a_panel_or_lab_typed_after_the_preview_is_refused_too(user, logged_in):
     digest = post(logged_in, table(ALAT)).context["preview"]["digest"]
 
-    stale = post(logged_in, table(ALAT), confirm="1", previewed=digest, panel="Egen provtagning")
+    for extra in ({"panel": "Egen provtagning"}, {"lab_name": "Vårdcentralen"}):
+        stale = post(logged_in, table(ALAT), confirm="1", previewed=digest, **extra)
 
-    assert "changed after the preview" in stale.context["errors"][0][1]
-    assert not M.Lab._default_manager.filter(user=user).exists()
+        assert "changed after the preview" in stale.context["errors"][0][1]
+        assert not M.Lab._default_manager.filter(user=user).exists()
 
 
 @pytest.mark.parametrize(
