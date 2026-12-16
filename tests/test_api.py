@@ -1618,6 +1618,19 @@ def test_a_lab_row_needs_exactly_one_of_a_number_and_a_word(fields, api):
     assert not M.Lab._default_manager.exists()
 
 
+def test_a_lab_unit_is_folded_to_one_spelling_and_an_unknown_one_is_kept(api, user):
+    folded = post(api, "/api/v1/labs", lab_payload(unit="10E12/L", analyte="Erythrocytes"))
+
+    assert folded.status_code == 201, body(folded)
+    assert body(folded)["unit"] == "10^12/L"
+
+    kept = post(api, "/api/v1/labs", lab_payload(unit="dB HL", analyte="PTA"))
+
+    assert kept.status_code == 201, body(kept)
+    assert body(kept)["unit"] == "dB HL"
+    assert M.Lab._default_manager.get(pk=body(folded)["id"]).unit == "10^12/L"
+
+
 def test_a_lab_row_refuses_an_instant_without_a_zone(api):
     response = post(api, "/api/v1/labs", lab_payload(collected_at="2026-11-20T08:00:00"))
 

@@ -318,6 +318,26 @@ def canonical_unit(value):
     raise ValidationError("Unknown unit.")
 
 
+# A lab prints its own unit column, so a spelling is folded but an unknown one is kept.
+LAB_UNIT_ALIASES = {
+    "": "",
+    "0": "",
+    "10E12/L": "10^12/L",
+    "10E9/L": "10^9/L",
+    "mE/L": "mIU/L",
+    "mL/min/1,73m²": "mL/min/1.73m²",
+    "LITER": "L",
+    "kvot": "ratio",
+    "arb enh": "arb. units",
+}
+
+
+def canonical_lab_unit(value):
+    """The folded spelling of a lab's unit, or the one it printed."""
+    text = (value or "").strip()
+    return LAB_UNIT_ALIASES.get(text, text)
+
+
 @dataclass(frozen=True)
 class Metric:
     code: str

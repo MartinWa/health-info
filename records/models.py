@@ -540,6 +540,7 @@ class Lab(OwnedRecord):
     def clean(self):
         if (self.value is None) == (self.value_text is None):
             raise ValidationError("A result needs a number or a text value, not both.")
+        self.unit = R.canonical_lab_unit(self.unit)
 
     def __str__(self):
         return f"{self.panel} {self.analyte}"

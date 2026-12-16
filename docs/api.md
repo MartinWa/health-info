@@ -272,8 +272,10 @@ a number or a word, never both, and a client moving one to the other sends both 
 model's own check refuses the save with a `422` naming `non_field_errors` otherwise. Nothing
 grades a result: `ref_low` and `ref_high` are the report's own bounds, and no route compares a
 value with them. Four things follow from that, and a reader should not have to infer them:
-`panel`, `analyte` and `unit` are the report's own strings, stored as printed and mapped to no
-vocabulary; a bound the report did not print is `null`, so `<15` arrives as a `ref_high` with no
+`panel` and `analyte` are the report's own strings, stored as printed and mapped to no
+vocabulary, while `unit` folds onto one spelling of itself, so a litre spelled out arrives as
+`L` and an `E` notation as `10^12/L`, and a unit the registry does not know is kept as sent; a
+bound the report did not print is `null`, so `<15` arrives as a `ref_high` with no
 `ref_low`; a qualitative or censored print such as `neg` or `>90` arrives in `value_text` with
 `value` null; and `fasting` is `true` only when the report says the sample was fasting, `null`
 when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
