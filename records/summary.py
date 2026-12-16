@@ -334,16 +334,22 @@ def latest_readings(user, metric, limit=30):
     return list(reversed(rows))
 
 
-def trend_chart(points, label, unit=""):
+def trend_chart(points, label, unit="", marks=None):
     """Inline-SVG geometry for one series: no chart library and nothing to build.
 
-    `points` is a sequence of (when, value). The plot is a fixed viewBox with the values
+    `points` is a sequence of (when, value), and `marks` the censor mark of each point, so a
+    plotted bound still reads `>90` and not `90`. The plot is a fixed viewBox with the values
     mapped into it, so the stylesheet decides the size and the numbers decide the shape.
     """
-    pairs = [(when, float(value)) for when, value in points if value is not None]
+    marks = list(marks) if marks is not None else [""] * len(points)
+    pairs = [
+        (when, float(value), mark)
+        for (when, value), mark in zip(points, marks, strict=False)
+        if value is not None
+    ]
     if len(pairs) < 2:
         return None
-    values = [value for _, value in pairs]
+    values = [value for _, value, _ in pairs]
     low, high = min(values), max(values)
     span = (high - low) or 1
     width, height = 620, 170
@@ -354,9 +360,10 @@ def trend_chart(points, label, unit=""):
             "x": round(left + index * step, 1),
             "y": round(bottom - (value - low) / span * (bottom - top), 1),
             "value": value,
+            "mark": mark,
             "when": when,
         }
-        for index, (when, value) in enumerate(pairs)
+        for index, (when, value, mark) in enumerate(pairs)
     ]
     path = " ".join(
         f"{'M' if index == 0 else 'L'}{dot['x']} {dot['y']}" for index, dot in enumerate(dots)
@@ -410,7 +417,12 @@ def analyte_charts(labs, label):
             continue
         points.sort(key=lambda lab: lab.collected_at)
         charts.append(
-            trend_chart([(lab.collected_at, lab.value) for lab in points], label, unit=unit)
+            trend_chart(
+                [(lab.collected_at, lab.value) for lab in points],
+                label,
+                unit=unit,
+                marks=[lab.qualifier for lab in points],
+            )
         )
     return charts
 

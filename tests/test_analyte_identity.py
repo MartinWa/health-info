@@ -1,11 +1,13 @@
 """One test, one series: the printed analyte name folds onto a code and a family."""
 
 import importlib
+import json
 from datetime import datetime
 from decimal import Decimal
 
 import pytest
 from django.apps import apps
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -163,6 +165,10 @@ def test_the_outside_rule_is_the_one_the_portal_marker_agrees_with(user, value, 
         ("1", "<", "2", None, True),
         ("5", "<", None, "5", False),
         ("90", ">", "80", None, False),
+        ("4", ">", None, "4", True),
+        ("2", "<", "2", None, True),
+        ("4", "", None, "4", False),
+        ("2", "", "2", None, False),
     ],
 )
 def test_a_censored_value_is_outside_only_when_it_crosses(
@@ -176,7 +182,8 @@ def test_a_censored_value_is_outside_only_when_it_crosses(
 def test_a_censored_value_prints_its_mark_beside_the_bound(user, logged_in):
     lab(user, "Pt-eGFR", "90", qualifier=">", ref_low="80", unit="mL/min/1.73m²")
 
-    body = logged_in.get(reverse("records:labs_analyte", args=["Pt-eGFR"])).content.decode()
+    page = reverse("records:labs_analyte", args=["Pt-eGFR"])
+    body = logged_in.get(page).content.decode()
 
     assert "&gt;90" in body
     assert "&gt;80" in body
@@ -278,6 +285,8 @@ def test_a_group_count_and_its_history_page_agree(user, logged_in):
     "printed, code",
     [
         ("(B)Erc-MCV", "Erc(B)-MCV"),
+        ("B-MCV", "Erc(B)-MCV"),
+        ("B—MCV", "Erc(B)-MCV"),
         ("U-Blod", "U-Blod (remsa)"),
         ("U-Glukos", "U-Glukos (remsa)"),
         ("U-Nitrit", "U-Nitrit (remsa)"),
@@ -295,3 +304,94 @@ def test_the_refold_migration_moves_a_code_the_table_has_learned_since(user):
 
     row.refresh_from_db()
     assert row.analyte_code == "U-Glukos (remsa)"
+
+
+def test_mcv_is_one_test_however_the_report_spelled_it(user, logged_in):
+    lab(user, "B-MCV", "92", unit="fL")
+    lab(user, "Erc(B)-MCV", "93", unit="fL", at="2026-03-12T08:47")
+
+    groups = logged_in.get(reverse("records:labs_list")).context["groups"]
+    blood = next(group for group in groups if group["label"] == "Blodstatus")
+
+    assert [row["label"] for row in blood["rows"]] == ["Erc(B)-MCV"]
+    assert blood["rows"][0]["count"] == 2
+
+
+def test_a_code_left_behind_by_the_table_does_not_split_the_list_or_the_page(user, logged_in):
+    first = lab(user, "U-Glukos", "1.0")
+    second = lab(user, "U-Glukos", "2.0", at="2026-03-12T08:47")
+    M.Lab._default_manager.filter(pk=first.pk).update(analyte_code="U-Glukos")
+    M.Lab._default_manager.filter(pk=second.pk).update(analyte_code="U-Glukos (remsa)")
+
+    groups = logged_in.get(reverse("records:labs_list")).context["groups"]
+    row = next(row for group in groups for row in group["rows"] if row["label"])
+    page = logged_in.get(reverse("records:labs_analyte", args=["U-Glukos (remsa)"]))
+
+    assert row["label"] == "U-Glukos (remsa)"
+    assert row["count"] == len(page.context["rows"]) == 2
+
+
+def test_a_mark_the_report_never_prints_is_refused(user, api, logged_in):
+    for body in ({"qualifier": "Z"}, {"qualifier": ">>"}):
+        response = api.post(
+            "/api/v1/labs",
+            data=json.dumps(
+                {
+                    "panel": "Metabolic",
+                    "analyte": "P-ALAT",
+                    "value": 0.5,
+                    "collected_at": "2026-11-20T08:00:00Z",
+                    **body,
+                }
+            ),
+            content_type="application/json",
+        )
+        assert response.status_code == 422, response.json()
+        assert response.json()["error"]["details"] == ["qualifier"]
+
+    saved = lab(user, "P-ALAT", "0.5")
+    saved.qualifier = "Z"
+    with pytest.raises(ValidationError):
+        saved.full_clean()
+
+
+def test_the_row_form_can_enter_a_mark_the_api_accepts(user, logged_in):
+    response = logged_in.post(
+        reverse("records:labs_new"),
+        {
+            "panel": "Metabolic",
+            "collected_at": "2026-11-20T08:00",
+            "analyte-TOTAL_FORMS": "1",
+            "analyte-INITIAL_FORMS": "0",
+            "analyte-MIN_NUM_FORMS": "0",
+            "analyte-MAX_NUM_FORMS": "1000",
+            "analyte-0-analyte": "Pt-eGFR(Krea)relativ",
+            "analyte-0-value": "90",
+            "analyte-0-qualifier": ">",
+            "analyte-0-unit": "mL/min/1.73m²",
+            "analyte-0-ref_low": "80",
+        },
+    )
+
+    assert response.status_code == 303
+    row = M.Lab._default_manager.get(user=user)
+    assert (row.qualifier, row.value) == (">", Decimal("90"))
+
+
+def test_the_chart_repeats_the_mark_beside_its_point(user, logged_in):
+    lab(user, "Pt-eGFR(Krea)relativ", "90", qualifier=">", ref_low="80", unit="mL/min/1.73m²")
+    lab(
+        user,
+        "Pt-eGFR(Krea)relativ",
+        "88",
+        qualifier=">",
+        ref_low="80",
+        unit="mL/min/1.73m²",
+        at="2026-11-12T08:47",
+    )
+
+    page = reverse("records:labs_analyte", args=["Pt-eGFR(Krea)relativ"])
+    body = logged_in.get(page).content.decode()
+
+    assert "&gt;90 mL/min/1.73m²" in body
+    assert "&gt;88 mL/min/1.73m²" in body

@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy
 
-REGISTRY_VERSION = 1
+REGISTRY_VERSION = 2
 
 COURSE_OVERLAP = gettext_lazy(
     "Another course of this substance overlaps; close the current course the day before the new "
@@ -364,7 +364,7 @@ LAB_ANALYTES = {
     "B-Laktat ABL/PNA": "B-Laktat ABL/PNA",
     "B-Leukocyter": "B-Leukocyter",
     "B-Lymfocyter": "B-Lymfocyter",
-    "B-MCV": "B-MCV",
+    "B-MCV": "Erc(B)-MCV",
     "B-Monocyter": "B-Monocyter",
     "B-Natrium ABL/PNA": "B-Natrium ABL/PNA",
     "B-Neutrofila": "B-Neutrofila granulocyter",
@@ -384,7 +384,7 @@ LAB_ANALYTES = {
     "B—HbA1c(IFCC)": "B-HbA1c (IFCC)",
     "B—Hemoglobin (Hb)": "B-Hemoglobin",
     "B—Leukocyter": "B-Leukocyter",
-    "B—MCV": "B-MCV",
+    "B—MCV": "Erc(B)-MCV",
     "B—Neutrofila granulocyter": "B-Neutrofila granulocyter",
     "B—SR": "B-SR",
     "B—Trombocyter": "B-Trombocyter",
@@ -578,7 +578,6 @@ LAB_GROUPS = {
         "B-Hemoglobin",
         "B-Leukocyter",
         "B-Lymfocyter",
-        "B-MCV",
         "B-Monocyter",
         "B-Neutrofila granulocyter",
         "B-Trombocyter",
@@ -624,6 +623,10 @@ LAB_GROUPS = {
         "U-pH (remsa)",
     ),
 }
+
+
+# The only marks a censored print carries in front of its number: `>90` is the bound 90.
+LAB_QUALIFIERS = ("<", ">")
 
 
 def canonical_analyte(value):

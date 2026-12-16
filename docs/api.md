@@ -68,7 +68,7 @@ parameter, so paging never loses a filter or a sort:
   "has_more": true,
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": 1
+  "registry_version": 2
 }
 ```
 
@@ -115,7 +115,7 @@ path is its own name, so `{"at": 5}` is `details: ["at"]`.
 {
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": 1,
+  "registry_version": 2,
   "error": {
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
@@ -280,8 +280,9 @@ fails on one. The code keeps its specimen prefix; the family the lab pages group
 one spelling of itself, so a litre spelled out arrives as `L` and an `E` notation as `10^12/L`,
 and a unit the registry does not know is kept as sent; a bound the report did not print is
 `null`, so `<40` arrives as a `ref_high` with no `ref_low`; a censored print such as `>120`
-arrives as `value` 120 with `qualifier` `>`, while a qualitative `neg` arrives in `value_text`
-with `value` null and no qualifier; and `fasting` is `true` only when the report says the sample
+arrives as `value` 120 with `qualifier` `>`, and the only marks a body may send are `<` and `>`
+(the vocabulary publishes them; anything else is a `422` naming `qualifier`), while a
+qualitative `neg` arrives in `value_text` with `value` null and no qualifier; and `fasting` is `true` only when the report says the sample
 was fasting, `null` when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
 the `lab_name` and `fasting` of every row sharing its panel and time, so a client changing a
 panel's header sends it with each of the panel's rows.

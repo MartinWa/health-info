@@ -893,8 +893,8 @@ def _reference(lab):
 
 
 def _analyte_code(lab):
-    """The folded code of a row, through the column or through the table when it is empty."""
-    return lab.analyte_code or R.canonical_analyte(lab.analyte)
+    """The fold of what the row printed, which is never older than the code the row stored."""
+    return R.canonical_analyte(lab.analyte)
 
 
 def _family(lab):
@@ -963,7 +963,7 @@ def labs_list(request):
 def _analyte_groups(user):
     """One row per analyte family under its clinical group, newest value first."""
     counts, newest = {}, {}
-    for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at"):
+    for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at", "-id"):
         family = _family(lab)
         counts[family] = counts.get(family, 0) + 1
         newest.setdefault(family, lab)
@@ -1002,7 +1002,7 @@ def labs_analyte(request, code):
     labs = list(
         M.Lab._default_manager.filter(
             user=request.user, analyte_code__in=R.family_codes(code, stored)
-        ).order_by("-collected_at")
+        ).order_by("-collected_at", "-id")
     )
     if not labs:
         raise Http404("Unknown analyte")
@@ -1036,7 +1036,7 @@ def labs_analyte(request, code):
 @login_required
 def labs_detail(request, pk):
     row = get_object_or_404(M.Lab._default_manager.filter(user=request.user), pk=pk)
-    group = list(_lab_group(request.user, row).order_by("analyte"))
+    group = list(_lab_group(request.user, row).order_by("analyte", "id"))
     return render(
         request,
         "records/labs_detail.html",
@@ -1064,12 +1064,20 @@ def labs_detail(request, pk):
 
 
 def _outside_reference(lab):
-    """True when a number sits outside its reference range; text values never do."""
+    """True when a number sits outside its reference range; text values never do.
+
+    A censored value is its bound, so `<2` against a low bound of 2 is below it and `>4` against
+    a high bound of 4 is above it, while an uncensored value equal to a bound is inside.
+    """
     if lab.value is None:
         return False
-    if lab.ref_low is not None and lab.value < lab.ref_low:
-        return True
-    return lab.ref_high is not None and lab.value > lab.ref_high
+    below = lab.ref_low is not None and (
+        lab.value < lab.ref_low or (lab.qualifier == "<" and lab.value == lab.ref_low)
+    )
+    above = lab.ref_high is not None and (
+        lab.value > lab.ref_high or (lab.qualifier == ">" and lab.value == lab.ref_high)
+    )
+    return below or above
 
 
 def _panel_detail_stats(row, group):

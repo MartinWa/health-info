@@ -654,8 +654,17 @@ class EventForm(OwnerForm):
         fields = ["kind", "start", "end", "note"]
 
 
+CENSOR_MARK = forms.ChoiceField(
+    choices=[("", "—"), ("<", "less than"), (">", "greater than")],
+    required=False,
+    help_text="A printed bound, so the page can say >90 instead of 90.",
+)
+
+
 class LabForm(OwnerForm):
     """One analyte row, for editing a saved result."""
+
+    qualifier = CENSOR_MARK
 
     class Meta:
         model = M.Lab
@@ -664,6 +673,7 @@ class LabForm(OwnerForm):
             "analyte",
             "value",
             "value_text",
+            "qualifier",
             "unit",
             "ref_low",
             "ref_high",
@@ -698,9 +708,11 @@ class LabPanelForm(SafeErrors, forms.Form):
 class LabAnalyteForm(SafeErrors, forms.ModelForm):
     """One analyte row; the view supplies owner, panel and collected_at."""
 
+    qualifier = CENSOR_MARK
+
     class Meta:
         model = M.Lab
-        fields = ["analyte", "value", "value_text", "unit", "ref_low", "ref_high"]
+        fields = ["analyte", "value", "value_text", "qualifier", "unit", "ref_low", "ref_high"]
         labels = {"value_text": "Value (text)"}
 
     def __init__(self, *args, **kwargs):

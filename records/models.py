@@ -546,6 +546,8 @@ class Lab(OwnedRecord):
         if (self.value is None) == (self.value_text is None):
             raise ValidationError("A result needs a number or a text value, not both.")
         self.unit = R.canonical_lab_unit(self.unit)
+        if self.qualifier and self.qualifier not in R.LAB_QUALIFIERS:
+            raise ValidationError({"qualifier": "A censor mark is <, > or nothing."})
 
     def save(self, *args, **kwargs):
         """Every write carries the folded code, so no importer can leave the analyte pages empty."""

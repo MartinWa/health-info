@@ -177,7 +177,8 @@ with one series, because the printed name folds to a code and plasma and serum f
 family. Urine albumin and serum albumin stay two tests, and so do blood-gas potassium and serum
 potassium. Each row keeps the reference interval its own report printed, so an old value stays
 outside the bounds it was measured against after the lab moved them; a row outside them is
-marked `*`. A censored result prints its mark, `>90` rather than `90`. Numbers are written the
+marked `*`. A censored result prints its mark, `>90` rather than `90`, and the row form has a
+mark beside the number for exactly that, so a bound can be entered without the API. Numbers are written the
 way the selected language writes them, so a Swedish page shows `0,45` and a reference `<1,1`.
 
 A panel page lists each analyte with its unit, its reference range and whether the value falls

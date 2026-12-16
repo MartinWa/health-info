@@ -851,7 +851,7 @@ def test_api_has_no_bare_default_manager_calls():
 
 def test_the_registry_version_is_the_envelope_value(api):
     _, payload = get(api, "/api/v1/goals")
-    assert payload["registry_version"] == R.REGISTRY_VERSION == 1
+    assert payload["registry_version"] == R.REGISTRY_VERSION == 2
 
 
 def test_a_measurement_at_defaults_to_now(api):
@@ -954,7 +954,7 @@ def test_item_reads_and_writes_carry_the_envelope(api):
         assert payload["generated_at"]
     note_id = created.json()["id"]
     _, fetched = get(api, f"/api/v1/notes/{note_id}")
-    assert (fetched["contract_version"], fetched["registry_version"]) == (A.CONTRACT_VERSION, 1)
+    assert (fetched["contract_version"], fetched["registry_version"]) == (A.CONTRACT_VERSION, 2)
     patched = patch(api, f"/api/v1/notes/{note_id}", {"body": "still enveloped"}).json()
     assert patched["contract_version"] == A.CONTRACT_VERSION
     _, health = get(api, "/api/v1/health")
