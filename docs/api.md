@@ -271,7 +271,12 @@ always done exactly that: a client holding the report sends the rows the form wo
 a number or a word, never both, and a client moving one to the other sends both keys, because the
 model's own check refuses the save with a `422` naming `non_field_errors` otherwise. Nothing
 grades a result: `ref_low` and `ref_high` are the report's own bounds, and no route compares a
-value with them. A write touches only the row it names, while the UI's own edit form rewrites
+value with them. Four things follow from that, and a reader should not have to infer them:
+`panel`, `analyte` and `unit` are the report's own strings, stored as printed and mapped to no
+vocabulary; a bound the report did not print is `null`, so `<15` arrives as a `ref_high` with no
+`ref_low`; a qualitative or censored print such as `neg` or `>90` arrives in `value_text` with
+`value` null; and `fasting` is `true` only when the report says the sample was fasting, `null`
+when it does not say. A write touches only the row it names, while the UI's own edit form rewrites
 the `lab_name` and `fasting` of every row sharing its panel and time, so a client changing a
 panel's header sends it with each of the panel's rows.
 
