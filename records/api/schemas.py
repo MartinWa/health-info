@@ -19,6 +19,7 @@ from pydantic import (
     create_model,
     field_validator,
     model_serializer,
+    model_validator,
 )
 from pydantic_core import PydanticCustomError
 
@@ -269,6 +270,12 @@ class LabOut(RecordOut):
     fasting: bool | None = None
     collected_at: datetime
     lab_name: str
+
+    @model_validator(mode="after")
+    def code_is_todays_fold(self):
+        """Whatever the row stored, the published code is the one the table reads today."""
+        self.analyte_code = R.canonical_analyte(self.analyte)
+        return self
 
 
 class ComponentOut(Schema):

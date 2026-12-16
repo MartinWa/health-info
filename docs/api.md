@@ -275,7 +275,9 @@ value with them. Four things follow from that, and a reader should not have to i
 `panel` and `analyte` are the report's own strings, stored as printed, and `analyte_code` is
 that name folded onto one code per test: `B-Hb`, `B-Hemoglobin(Hb)` and `B—Hemoglobin (Hb)` all
 arrive as `B-Hemoglobin`, and a name the table does not know is its own code, so an import never
-fails on one. The code keeps its specimen prefix; the family the lab pages group on drops it, so
+fails on one. It is the fold of the printed name *as the table reads it now*, never the code the
+row happened to store when it was written, so two rows of one test cannot come back under two
+codes. The code keeps its specimen prefix; the family the lab pages group on drops it, so
 `P-ALAT` and `S-ALAT` are one series while `U-Albumin` and `S-Albumin` are two. `unit` folds onto
 one spelling of itself, so a litre spelled out arrives as `L` and an `E` notation as `10^12/L`,
 and a unit the registry does not know is kept as sent; a bound the report did not print is

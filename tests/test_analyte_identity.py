@@ -395,3 +395,13 @@ def test_the_chart_repeats_the_mark_beside_its_point(user, logged_in):
 
     assert "&gt;90 mL/min/1.73m²" in body
     assert "&gt;88 mL/min/1.73m²" in body
+
+
+def test_the_api_publishes_todays_fold_whatever_the_row_stored(user, api):
+    row = lab(user, "U-Glukos", "1.0")
+    M.Lab._default_manager.filter(pk=row.pk).update(analyte_code="U-Glukos")
+
+    payload = api.get(f"/api/v1/labs/{row.pk}").json()
+
+    assert payload["analyte"] == "U-Glukos"
+    assert payload["analyte_code"] == "U-Glukos (remsa)"

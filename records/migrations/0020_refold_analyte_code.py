@@ -5,8 +5,9 @@ from django.db import migrations
 from records import registries as R
 
 
-# shortcut: a refold replays every row against today's table, so a later LAB_ANALYTES edit
-# ships with its own migration like this one; upgrade when the table is versioned.
+# shortcut: every reader folds the printed name, so this aligns rows written before the table
+# learned a spelling and a later edit needs no migration like it; upgrade if anything ever reads
+# the stored code as the truth.
 def refold(apps, schema_editor):
     """A row keeps the code it was written with; this makes it agree with today's table."""
     lab = apps.get_model("records", "Lab")
