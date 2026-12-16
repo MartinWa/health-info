@@ -200,6 +200,73 @@ def test_a_naive_time_is_read_in_the_account_zone(user, logged_in):
     assert row.collected_at == datetime(2026, 9, 17, 12, 4, tzinfo=ZoneInfo("Europe/Stockholm"))
 
 
+def test_a_row_held_under_a_unit_the_model_folds_counts_as_saved(user, logged_in):
+    held = M.Lab(
+        user=user,
+        panel="1177 Journalen",
+        analyte="Pt-eGFR(Krea)relativ",
+        value=Decimal("90"),
+        unit="mL/min/1,73m²",
+        collected_at=datetime.fromisoformat(MOMENT).replace(tzinfo=ZoneInfo("Europe/Stockholm")),
+    )
+    held.full_clean()
+    held.save()
+
+    response = post(logged_in, table(CENSORED))
+
+    assert held.unit == "mL/min/1.73m²"
+    assert response.context["preview"]["held"] == 1
+    assert response.context["preview"]["fresh"] == 0
+
+
+def test_a_row_held_under_another_spelling_of_its_name_counts_as_saved(user, logged_in):
+    write(logged_in, table(ALAT))
+
+    response = post(logged_in, table({**ALAT, "analyte_reported": "P-ALAT"}))
+
+    assert response.context["preview"]["held"] == 1
+    assert response.context["preview"]["fresh"] == 0
+
+
+def test_a_table_with_no_panel_column_needs_the_panel_field(user, logged_in):
+    cells = table(
+        line(analyte_reported="P-ALAT", value="0.45", collected_at=MOMENT),
+        header=("analyte_reported", "value", "collected_at"),
+    )
+
+    response = post(logged_in, cells)
+
+    assert response.context["errors"] == [(2, "no panel for this row; fill the panel field")]
+
+
+def test_an_export_pasted_with_its_byte_order_mark_is_read(user, logged_in):
+    header = ("analyte_reported", "value", "unit", "panel", "collected_at")
+    cells = table(
+        line(
+            analyte_reported="P-ALAT",
+            value="0.45",
+            unit="µkat/L",
+            panel="Egen",
+            collected_at=MOMENT,
+        ),
+        header=header,
+    )
+
+    response = post(logged_in, "\ufeff" + cells)
+
+    assert response.context["errors"] == []
+    assert response.context["preview"]["fresh"] == 1
+
+
+def test_a_panel_or_lab_typed_after_the_preview_is_refused_too(user, logged_in):
+    digest = post(logged_in, table(ALAT)).context["preview"]["digest"]
+
+    stale = post(logged_in, table(ALAT), confirm="1", previewed=digest, panel="Egen provtagning")
+
+    assert "changed after the preview" in stale.context["errors"][0][1]
+    assert not M.Lab._default_manager.filter(user=user).exists()
+
+
 @pytest.mark.parametrize(
     "cells, reason",
     [

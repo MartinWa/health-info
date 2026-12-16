@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 
 from records import models as M
+from records import registries as R
 from records import schedule as S
 
 FIELDS = (
@@ -113,6 +114,8 @@ def _row(row, line, zone, panel, lab_name):
         "panel": _cell(row, "panel") or panel,
         "lab_name": _cell(row, "lab_name", "lab") or lab_name,
     }
+    if not parsed["panel"]:
+        raise ValueError("no panel for this row; fill the panel field")
     parsed["idempotency_key"] = _fingerprint(parsed)
     parsed["reference"] = _reference(parsed)
     return parsed
@@ -129,7 +132,7 @@ def _reader(text):
 
 def parse(text, *, user, panel="", lab_name=""):
     """(rows, [(line, reason)]): every column this app does not store is ignored."""
-    reader = _reader(text)
+    reader = _reader(text.lstrip("\ufeff"))
     if not reader.fieldnames:
         return [], [(1, "Paste a table with a header line.")]
     zone = S.account_timezone(user)
@@ -149,13 +152,13 @@ def parse(text, *, user, panel="", lab_name=""):
 
 
 def _holds(user, row):
-    """A row written before keys existed still counts as held when every field matches."""
+    """A row written before keys existed still counts as held when every folded field matches."""
     return M.Lab._default_manager.filter(
         user=user,
-        analyte=row["analyte"],
+        analyte_code=R.canonical_analyte(row["analyte"]),
         value=row["value"],
         value_text=row["value_text"],
-        unit=row["unit"],
+        unit=R.canonical_lab_unit(row["unit"]),
         collected_at=row["collected_at"],
     ).exists()
 

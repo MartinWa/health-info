@@ -1116,7 +1116,12 @@ def labs_import(request):
         if not errors:
             rows = importing.annotate(user, rows)
             fresh = [row for row in rows if not row["present"]]
-            digest = hashlib.sha256(form.cleaned_data["rows"].encode()).hexdigest()
+            previewed = (
+                form.cleaned_data["rows"],
+                form.cleaned_data["panel"],
+                form.cleaned_data["lab_name"],
+            )
+            digest = hashlib.sha256("\x00".join(previewed).encode()).hexdigest()
             if request.POST.get("previewed") != digest:
                 if request.POST.get("confirm"):
                     errors = [(1, gettext("The paste changed after the preview; import it again."))]
