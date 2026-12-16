@@ -1,0 +1,78 @@
+{% extends "records/base.html" %}
+{% load formatting i18n %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <span class="card-eyebrow">{% translate "Blood work" %}</span>
+      <h1>{{ title }}</h1>
+      <p class="subtitle">{% translate "Paste a table of results once. Pasting the same table again writes nothing, because every row is fingerprinted from what it holds." %}</p>
+    </div>
+  </div>
+
+  {% if errors %}
+    <div class="errors" role="alert">
+      <p>{% translate "Nothing was written: fix these lines and paste again." %}</p>
+      <ul>
+        {% for line, reason in errors %}<li>{% blocktranslate with number=line %}Line {{ number }}{% endblocktranslate %}: {{ reason }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" class="record-form u-max-760" novalidate>
+    {% csrf_token %}
+    {% if preview %}<input type="hidden" name="previewed" value="{{ preview.digest }}">{% endif %}
+    {% if form.non_field_errors %}
+      <div class="errors" role="alert">{{ form.non_field_errors }}</div>
+    {% endif %}
+    {% for field in form %}{% include "records/_field.html" %}{% endfor %}
+
+    <div class="actions">
+      {% if preview and preview.fresh %}
+        <button class="btn" type="submit" name="confirm" value="1" data-label-busy="{% translate "Importing…" %}">{% blocktranslate with count=preview.fresh %}{{ count }} rows to import{% endblocktranslate %}</button>
+      {% endif %}
+      <button class="btn btn-ghost" type="submit">{% translate "Preview" %}</button>
+      <a class="btn btn-ghost" href="{{ cancel_url }}">{% translate "Cancel" %}</a>
+    </div>
+  </form>
+
+  {% if preview %}
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>{% translate "Preview" %}</h2>
+        </div>
+        <span class="stat-sub">
+          {% blocktranslate with fresh=preview.fresh held=preview.held %}{{ fresh }} new, {{ held }} already saved{% endblocktranslate %}
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">{% translate "Line" %}</th>
+              <th scope="col">{% translate "Collected" %}</th>
+              <th scope="col">{% translate "Analyte" %}</th>
+              <th scope="col">{% translate "Value" %}</th>
+              <th scope="col">{% translate "Unit" %}</th>
+              <th scope="col">{% translate "Reference" %}</th>
+              <th scope="col">{% translate "State" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in preview.rows %}
+              <tr>
+                <td data-label="{% translate "Line" %}">{{ row.line|num }}</td>
+                <td data-label="{% translate "Collected" %}">{{ row.collected_at|isodate }}</td>
+                <td data-label="{% translate "Analyte" %}">{{ row.analyte }}</td>
+                <td data-label="{% translate "Value" %}">{% if row.value is not None %}{{ row.qualifier }}{{ row.value|num }}{% else %}{{ row.value_text }}{% endif %}</td>
+                <td data-label="{% translate "Unit" %}">{{ row.unit }}</td>
+                <td data-label="{% translate "Reference" %}">{% include "records/_lab_reference.html" with reference=row.reference %}</td>
+                <td data-label="{% translate "State" %}">{% if row.present %}{% translate "already saved" %}{% else %}{% translate "new" %}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -1117,3 +1117,54 @@ msgstr "* ligger utanför det referensintervall som sparades med värdet."
 
 msgid "This test changed unit; each unit is drawn as its own series."
 msgstr "Detta prov bytte enhet; varje enhet ritas som en egen serie."
+
+msgid "%(count)s rows to import"
+msgstr "%(count)s rader att importera"
+
+msgid "%(fresh)s new, %(held)s already saved"
+msgstr "%(fresh)s nya, %(held)s redan sparade"
+
+msgid "Line"
+msgstr "Rad"
+
+msgid "Line %(number)s"
+msgstr "Rad %(number)s"
+
+msgid "Preview"
+msgstr "Förhandsgranska"
+
+msgid "Import a table"
+msgstr "Importera en tabell"
+
+msgid "Import lab results"
+msgstr "Importera labbsvar"
+
+msgid "Importing…"
+msgstr "Importerar…"
+
+msgid "Nothing was written: fix these lines and paste again."
+msgstr "Ingenting skrevs: rätta dessa rader och klistra in igen."
+
+msgid "Paste a table of results once. Pasting the same table again writes nothing, because every row is fingerprinted from what it holds."
+msgstr "Klistra in en tabell med svar en gång. Klistrar du in samma tabell igen skrivs ingenting, eftersom varje rad fingeravtrycks från sitt eget innehåll."
+
+msgid "already saved"
+msgstr "redan sparad"
+
+msgid "new"
+msgstr "ny"
+
+msgid "Pasted rows"
+msgstr "Inklistrade rader"
+
+msgid "Comma, semicolon or tab separated, with a header line; columns this app does not store are ignored."
+msgstr "Kommaseparerat, semikolonseparerat eller tabbseparerat, med rubrikrad; kolumner som appen inte sparar ignoreras."
+
+msgid "The paste changed after the preview; import it again."
+msgstr "Inklistringen ändrades efter förhandsgranskningen; importera den igen."
+
+msgid "Used for rows whose table has no panel column."
+msgstr "Används för rader vars tabell saknar panelkolumn."
+
+msgid "Used for rows whose table has no lab column."
+msgstr "Används för rader vars tabell saknar labbkolumn."
