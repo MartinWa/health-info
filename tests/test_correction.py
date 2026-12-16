@@ -31,6 +31,7 @@ def goal(client, **overrides):
     return call(client, "post", "/api/v1/goals", body)
 
 
+# A None is a value the delete test fills at runtime; every other value is sent as written.
 BODIES = {
     "goals": ({"metric": "weight", "direction": "decrease", "target": 80}, "metric"),
     "programs": ({"name": "Block one"}, "name"),
@@ -124,6 +125,15 @@ def test_correcting_another_accounts_row_is_not_found(user, other_api, api):
 
     assert response.status_code == 404
     assert response.json()["error"]["details"] == ["corrects_id"]
+
+
+CORRECTABLE = {
+    slug for slug, model in M.COLLECTION_MODELS.items() if issubclass(model, M.Correctable)
+}
+
+
+def test_the_body_table_covers_every_correctable_collection():
+    assert set(BODIES) == CORRECTABLE
 
 
 @pytest.mark.parametrize("name", BODIES)
