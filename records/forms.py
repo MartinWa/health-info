@@ -724,6 +724,30 @@ class LabAnalyteForm(SafeErrors, forms.ModelForm):
         self.fields["analyte"].widget.attrs["list"] = "known-analytes"
 
 
+class LabImportForm(SafeErrors, forms.Form):
+    """A pasted table of results, with the panel and lab a row may leave out."""
+
+    rows = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 14, "class": "input"}),
+        label="Pasted rows",
+        help_text=(
+            "Comma, semicolon or tab separated, with a header line; "
+            "columns this app does not store are ignored."
+        ),
+    )
+    panel = forms.CharField(
+        max_length=100,
+        required=False,
+        help_text="Used for rows whose table has no panel column.",
+    )
+    lab_name = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Lab",
+        help_text="Used for rows whose table has no lab column.",
+    )
+
+
 # The two numbers of a panel are typed into fields named after the component's metric.
 FIELD_OF = {"systolic_bp": "systolic", "diastolic_bp": "diastolic"}
 

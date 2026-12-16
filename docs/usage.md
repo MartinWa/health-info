@@ -165,6 +165,18 @@ mostly typing numbers. The analyte field offers the names a report prints and ta
 name as it is typed. A prefilled row left untouched is ignored; a form with no changed row
 is refused rather than saving twelve empty analytes.
 
+`/labs/import` takes a table pasted from a spreadsheet or a report export, comma, semicolon or
+tab separated: a header line, then one row per result. A column it does not know is ignored.
+A panel and a lab can be supplied once for a table that has no such column; every row needs a
+panel, from the table or from that field. The paste is
+parsed and previewed first, each row marked new or already saved, and written only when
+confirmed — every row or none, because one bad line refuses the whole paste and names the line,
+and the confirm writes the paste it previewed rather than whatever is in the box by then.
+Pasting the same table again adds nothing: a row is keyed on its printed name, its number or
+word, its unit and its time, so a second paste of an unchanged export lands on the rows the
+first one wrote. A row the account already holds counts as saved even when the export spells
+its name or its unit another way, because the folded names and units are what get compared.
+
 `/labs` is tests, not dates: one block per clinical group, one row per test, showing its newest
 value, the reference interval that came with that value, when it was collected and how many
 values exist. Below it, unchanged, the panels: one row per collection time. A test the groups do

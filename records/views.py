@@ -1,5 +1,6 @@
 """Server-rendered UI: GET renders, POST validates and redirects (303)."""
 
+import hashlib
 import json
 import zipfile
 from datetime import date, datetime
@@ -39,10 +40,10 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 
 from health_info.releases import update_available
 from records import forms as F
+from records import importing, summary
 from records import models as M
 from records import registries as R
 from records import schedule as S
-from records import summary
 
 
 def see_other(url):
@@ -1095,6 +1096,69 @@ def _panel_detail_stats(row, group):
             "sub": "",
         },
     ]
+
+
+@login_required
+def labs_import(request):
+    """Paste an extracted table once, then again without writing a second copy."""
+    user = request.user
+    form = F.LabImportForm(request.POST or None)
+    preview, errors = None, []
+    if request.method == "POST" and form.is_valid():
+        rows, errors = importing.parse(
+            form.cleaned_data["rows"],
+            user=user,
+            panel=form.cleaned_data["panel"].strip(),
+            lab_name=form.cleaned_data["lab_name"].strip(),
+        )
+        if not errors and not rows:
+            errors = [(1, "The paste holds no result rows.")]
+        if not errors:
+            rows = importing.annotate(user, rows)
+            fresh = [row for row in rows if not row["present"]]
+            previewed = (
+                form.cleaned_data["rows"],
+                form.cleaned_data["panel"],
+                form.cleaned_data["lab_name"],
+            )
+            digest = hashlib.sha256("\x00".join(previewed).encode()).hexdigest()
+            if request.POST.get("previewed") != digest:
+                if request.POST.get("confirm"):
+                    errors = [(1, gettext("The paste changed after the preview; import it again."))]
+            else:
+                try:
+                    with transaction.atomic():
+                        first = importing.write(user, fresh)
+                        if first is not None:
+                            audit(user, "create", "records.Lab", first.pk, {"imported": len(fresh)})
+                except importing.RowRefused as exc:
+                    errors = [(exc.line, exc.reason)]
+                else:
+                    if fresh:
+                        messages.success(
+                            request, gettext("Imported %(count)s results.") % {"count": len(fresh)}
+                        )
+                    else:
+                        messages.info(request, gettext("Every row was already saved."))
+                    return see_other(reverse("records:labs_list"))
+            preview = {
+                "rows": rows,
+                "fresh": len(fresh),
+                "held": len(rows) - len(fresh),
+                "digest": digest,
+            }
+    return render(
+        request,
+        "records/labs_import.html",
+        {
+            "title": gettext_lazy("Import lab results"),
+            "domain": "labs",
+            "form": form,
+            "errors": errors,
+            "preview": preview,
+            "cancel_url": reverse("records:labs_list"),
+        },
+    )
 
 
 LabAnalyteFormSet = formset_factory(F.LabAnalyteForm, extra=12)

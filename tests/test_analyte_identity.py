@@ -480,3 +480,25 @@ def test_a_fasting_serum_name_keeps_its_own_specimen():
     assert R.canonical_analyte("fS-Triglycerider") == "fS-Triglycerider"
     assert R.canonical_analyte("fS-LDL/HDL-kvot") == "fS-LDL/HDL-kvot"
     assert R.analyte_family("fS-Triglycerider") == R.analyte_family("P-Triglycerider")
+
+
+def test_one_dipstick_pad_keeps_one_name_across_the_spellings_it_was_printed_under():
+    assert R.canonical_analyte("U-Bakterie, nitrit (remsa)") == "U-Nitrit (remsa)"
+    assert R.canonical_analyte("U—Bakterie,nitrit(remsa)") == "U-Nitrit (remsa)"
+    assert R.canonical_analyte("U-Hb (remsa)") == "U-Blod (remsa)"
+    assert R.analyte_family(R.canonical_analyte("U-Hb (remsa)")) == R.analyte_family(
+        R.canonical_analyte("U-Blod, remsa")
+    )
+
+
+def test_a_dipstick_and_the_same_test_in_a_tube_stay_two_series():
+    assert R.canonical_analyte("U-Glukos (PNA)") != R.canonical_analyte("U-Glukos (remsa)")
+    assert R.canonical_analyte("U-Bakterie, nitrit (PNA)") != R.canonical_analyte(
+        "U-Bakterie, nitrit (remsa)"
+    )
+
+
+def test_every_group_member_is_a_family_the_table_still_produces():
+    families = {R.analyte_family(code) for code in R.LAB_ANALYTES.values()}
+
+    assert {member for members in R.LAB_GROUPS.values() for member in members} <= families
