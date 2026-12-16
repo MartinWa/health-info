@@ -71,6 +71,22 @@ def test_a_client_can_ask_and_the_owner_sees_the_queue(api, logged_in, proposal,
     assert [row["text"] for row in page.context["rows"]] == [str(note)]
 
 
+def test_a_proposal_may_name_a_lab_row(api, logged_in, user):
+    lab_row = M.Lab._default_manager.create(
+        user=user, panel="Metabolic", analyte="Glucose", value=5.2, collected_at=timezone.now()
+    )
+
+    asked = post(
+        api,
+        "/api/v1/proposals",
+        {"collection": "labs", "row_id": lab_row.pk, "reason": "logged twice"},
+    )
+
+    assert asked.status_code == 201, asked.content
+    page = logged_in.get(reverse("records:proposals"))
+    assert [row["text"] for row in page.context["rows"]] == [str(lab_row)]
+
+
 def test_applying_deletes_the_row_and_audits_both_ids(user, logged_in, proposal, note):
     response = logged_in.post(reverse("records:proposals"), {"id": proposal.pk, "action": "apply"})
 

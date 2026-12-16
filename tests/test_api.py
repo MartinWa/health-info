@@ -1566,6 +1566,100 @@ def test_a_vaccination_refuses_an_instant_without_a_zone(api):
     assert error["fields"] == {"at": "timezone"}
 
 
+def lab_payload(**overrides):
+    payload = {
+        "panel": "Metabolic",
+        "analyte": "Glucose",
+        "value": 5.2,
+        "unit": "mmol/L",
+        "ref_low": 4.0,
+        "ref_high": 6.0,
+        "collected_at": "2026-11-20T08:00:00Z",
+        "lab_name": "Example lab",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_a_lab_row_is_written_edited_and_removed_like_any_other(api, user):
+    created = post(api, "/api/v1/labs", lab_payload())
+
+    assert created.status_code == 201, body(created)
+    row = body(created)
+    assert (row["panel"], row["analyte"]) == ("Metabolic", "Glucose")
+    assert (row["lab_name"], row["value"]) == ("Example lab", 5.2)
+    assert (row["ref_low"], row["ref_high"]) == (4.0, 6.0)
+
+    edited = patch(api, f"/api/v1/labs/{row['id']}", {"ref_high": 6.5})
+
+    assert edited.status_code == 200, body(edited)
+    assert (body(edited)["ref_high"], body(edited)["value"]) == (6.5, 5.2)
+    assert body(edited)["collected_at"] == row["collected_at"]
+
+    assert call(api, "delete", f"/api/v1/labs/{row['id']}").status_code == 204
+    assert not M.Lab._default_manager.filter(user=user).exists()
+
+
+def test_a_lab_row_takes_a_word_instead_of_a_number(api):
+    created = post(api, "/api/v1/labs", lab_payload(value=None, value_text="negative", unit=""))
+
+    assert created.status_code == 201, body(created)
+    assert (body(created)["value"], body(created)["value_text"]) == (None, "negative")
+
+
+def test_a_lab_row_that_names_both_a_number_and_a_word_is_refused(api):
+    response = post(api, "/api/v1/labs", lab_payload(value_text="negative"))
+
+    assert response.status_code == 422, body(response)
+    assert body(response)["error"]["details"] == ["non_field_errors"]
+    assert not M.Lab._default_manager.exists()
+
+
+def test_a_lab_row_refuses_an_instant_without_a_zone(api):
+    response = post(api, "/api/v1/labs", lab_payload(collected_at="2026-11-20T08:00:00"))
+
+    assert response.status_code == 422, body(response)
+    assert body(response)["error"]["fields"] == {"collected_at": "timezone"}
+
+
+def test_a_repeated_labs_key_answers_the_row_the_first_attempt_wrote(api):
+    first = keyed(api, "/api/v1/labs", lab_payload(), "attempt-1")
+    second = keyed(api, "/api/v1/labs", lab_payload(), "attempt-1")
+
+    assert (first.status_code, second.status_code) == (201, 200)
+    assert body(second)["id"] == body(first)["id"]
+    assert M.Lab._default_manager.count() == 1
+
+
+def test_another_accounts_lab_row_is_404(api, other_api, user):
+    row = M.Lab._default_manager.create(
+        user=user,
+        panel="Metabolic",
+        analyte="Glucose",
+        value=5,
+        collected_at=timezone.now(),
+    )
+
+    assert call(other_api, "patch", f"/api/v1/labs/{row.pk}", {"ref_high": 6.5}).status_code == 404
+    assert call(other_api, "delete", f"/api/v1/labs/{row.pk}").status_code == 404
+    row.refresh_from_db()
+    assert row.ref_high is None
+
+
+def test_every_labs_write_leaves_an_audit_row(api, user):
+    row = body(post(api, "/api/v1/labs", lab_payload()))["id"]
+    patch(api, f"/api/v1/labs/{row}", {"ref_high": 6.5})
+    call(api, "delete", f"/api/v1/labs/{row}")
+
+    entries = M.AuditEntry._default_manager.filter(user=user, object_kind="records.Lab")
+    assert [(entry.action, entry.object_id) for entry in entries.order_by("id")] == [
+        ("create", str(row)),
+        ("update", str(row)),
+        ("delete", str(row)),
+    ]
+    assert entries.filter(action="delete").first().detail["snapshot"]["analyte"] == "Glucose"
+
+
 def test_a_metric_alias_is_still_a_code_a_goal_accepts(api):
     accepted = post(
         api, "/api/v1/goals", {"metric": "weight", "direction": "decrease", "target": 90}
@@ -1978,6 +2072,13 @@ def test_every_writable_collection_answers_a_validate(api, user, course):
         "events": {"kind": "travel", "start": "2026-11-02"},
         "goals": {"metric": "body_weight", "direction": "decrease", "target": 90},
         "injuries": {"area": "knee", "side": "left"},
+        "labs": {
+            "panel": "Metabolic",
+            "analyte": "Glucose",
+            "value": 5.2,
+            "unit": "mmol/L",
+            "collected_at": "2026-11-24T08:00:00Z",
+        },
         "measurements": {"metric": "body_weight", "value": 90, "at": "2026-11-24T08:00:00Z"},
         "medications": {"substance": "Ramipril", "schedule": {"type": "daily"}},
         "memory": {

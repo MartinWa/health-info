@@ -77,6 +77,12 @@ BASE = {
     "/api/v1/medications": {"substance": "sentinel-course"},
     "/api/v1/vaccinations": {"vaccine": "sentinel-vaccine"},
     "/api/v1/injuries": {"area": "knee", "side": "left"},
+    "/api/v1/labs": {
+        "panel": "sentinel-panel",
+        "analyte": "sentinel-analyte",
+        "value": 5.2,
+        "collected_at": "2026-11-24T08:00:00Z",
+    },
     "/api/v1/measurements": {"metric": "pulse", "value": 60},
     "/api/v1/symptoms": {"name": "sentinel-symptom", "onset_at": "2026-11-24T09:00:00Z"},
     "/api/v1/checkins": {"at": "2026-11-24T09:00:00Z", "energy": 3},

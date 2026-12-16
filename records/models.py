@@ -955,6 +955,7 @@ COLLECTION_MODELS = {
     "events": Event,
     "goals": Goal,
     "injuries": Injury,
+    "labs": Lab,
     "measurements": Measurement,
     "medications": Medication,
     "memory": MemoryEntry,

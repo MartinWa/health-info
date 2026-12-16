@@ -10,7 +10,6 @@ from django.core.validators import MaxLengthValidator
 from django.db import OperationalError
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
-from django.utils import timezone
 from pydantic import TypeAdapter
 
 from records import api as A
@@ -488,9 +487,6 @@ def test_adherence_answers_a_day_series_beside_the_window_totals(api, course, kn
 
 
 REFERENCE_ROWS = {
-    "/api/v1/labs": lambda user: M.Lab._default_manager.create(
-        user=user, panel="lipids", analyte="ldl", value=3.1, collected_at=timezone.now()
-    ),
     "/api/v1/practitioners": lambda user: M.Practitioner._default_manager.create(
         user=user, name="dr-a"
     ),
@@ -551,6 +547,8 @@ WRITE_BODIES = {
     "MedicationPatch": M.Medication,
     "VaccinationIn": M.Vaccination,
     "VaccinationPatch": M.Vaccination,
+    "LabIn": M.Lab,
+    "LabPatch": M.Lab,
     "EnvironmentPatch": M.Environment,
     "ProposalIn": M.Proposal,
 }

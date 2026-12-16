@@ -160,6 +160,52 @@ def test_another_accounts_panel_is_404(user, other_client):
     assert response.status_code == 404
 
 
+def test_a_patch_naming_a_number_and_a_word_is_refused_and_changes_nothing(user, api):
+    row = lab(user, value=None, value_text="neg", unit="")
+
+    response = api.patch(
+        f"/api/v1/labs/{row.pk}",
+        data=json.dumps({"value": 5, "value_text": "neg"}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 422, response.json()
+    assert response.json()["error"]["details"] == ["non_field_errors"]
+    row.refresh_from_db()
+    assert (row.value, row.value_text) == (None, "neg")
+
+
+def test_a_patch_that_moves_a_number_to_a_word_must_clear_the_number(user, api):
+    row = lab(user)
+
+    response = api.patch(
+        f"/api/v1/labs/{row.pk}",
+        data=json.dumps({"value_text": "neg"}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 422, response.json()
+    assert response.json()["error"]["details"] == ["non_field_errors"]
+    row.refresh_from_db()
+    assert (row.value, row.value_text) == (Decimal("5.2"), None)
+
+
+def test_moving_a_result_from_a_word_to_a_number_keeps_the_panel_and_the_time(user, api):
+    row = lab(user, value=None, value_text="neg", unit="")
+    at = row.collected_at
+
+    response = api.patch(
+        f"/api/v1/labs/{row.pk}",
+        data=json.dumps({"value": 5, "value_text": None}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.json()
+    row.refresh_from_db()
+    assert (row.value, row.value_text) == (Decimal("5"), None)
+    assert (row.panel, row.collected_at) == ("Metabolic", at)
+
+
 def test_a_saved_result_can_be_corrected_and_deleted(user, logged_in):
     row = lab(user)
     response = logged_in.post(
