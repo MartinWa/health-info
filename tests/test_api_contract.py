@@ -516,6 +516,14 @@ def test_an_unknown_id_in_a_read_only_collection_is_404(collection, api):
     assert error_of(response)["details"] == ["id"]
 
 
+@pytest.mark.parametrize("collection", sorted(REFERENCE_ROWS))
+def test_a_read_only_collection_refuses_a_delete(collection, api):
+    response = api.delete(f"{collection}/999999")
+
+    assert response.status_code == 405
+    assert error_of(response)["code"] == "method_not_allowed"
+
+
 WRITE_BODIES = {
     "GoalIn": M.Goal,
     "GoalPatch": M.Goal,

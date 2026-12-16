@@ -1607,8 +1607,11 @@ def test_a_lab_row_takes_a_word_instead_of_a_number(api):
     assert (body(created)["value"], body(created)["value_text"]) == (None, "negative")
 
 
-def test_a_lab_row_that_names_both_a_number_and_a_word_is_refused(api):
-    response = post(api, "/api/v1/labs", lab_payload(value_text="negative"))
+@pytest.mark.parametrize(
+    "fields", [{"value_text": "negative"}, {"value": None, "value_text": None}]
+)
+def test_a_lab_row_needs_exactly_one_of_a_number_and_a_word(fields, api):
+    response = post(api, "/api/v1/labs", lab_payload(**fields))
 
     assert response.status_code == 422, body(response)
     assert body(response)["error"]["details"] == ["non_field_errors"]
