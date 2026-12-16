@@ -320,7 +320,6 @@ def canonical_unit(value):
 
 # A lab prints its own unit column, so a spelling is folded but an unknown one is kept.
 LAB_UNIT_ALIASES = {
-    "": "",
     "0": "",
     "10E12/L": "10^12/L",
     "10E9/L": "10^9/L",
