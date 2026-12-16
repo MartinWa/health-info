@@ -3,14 +3,20 @@
 from ninja import Router
 
 from records import models as M
+from records import registries as R
 
 from ..params import (
+    END_QUERY,
     IDEMPOTENCY_QUERY,
     LIMIT_QUERY,
     NO_VALUE,
     OFFSET_QUERY,
+    START_QUERY,
+    FilterParam,
     IntParam,
     NoQuery,
+    OptDateParam,
+    StrictQuery,
     sort_query,
 )
 from ..queries import (
@@ -24,6 +30,7 @@ from ..queries import (
     practitioner_for,
     remove,
     render,
+    user_of,
 )
 from ..schemas import (
     AllergyIn,
@@ -50,6 +57,13 @@ from ..schemas import (
 ALLERGY_KEYS = ("created_at", "id", "severity", "substance")
 MEDICATION_KEYS = ("created_at", "id", "kind", "started", "stopped", "substance")
 LAB_KEYS = ("analyte", "collected_at", "created_at", "id", "panel")
+ANALYTE_QUERY = StrictQuery(
+    None,
+    description=(
+        "An analyte name or code. Its whole family answers, so `P-ALAT`, `S-ALAT` and "
+        "`P—ALAT` all return the same rows."
+    ),
+)
 VACCINATION_KEYS = ("at", "created_at", "id", "vaccine")
 PRACTITIONER_KEYS = ("created_at", "id", "name")
 
@@ -102,8 +116,34 @@ def list_labs(
     sort: str | None = sort_query(LAB_KEYS, "id"),
     limit: IntParam = LIMIT_QUERY,
     offset: IntParam = OFFSET_QUERY,
+    analyte: FilterParam = ANALYTE_QUERY,
+    start: OptDateParam = START_QUERY,
+    end: OptDateParam = END_QUERY,
 ):
-    return collection(request, M.Lab, LabOut, limit=limit, offset=offset, sort=sort, keys=LAB_KEYS)
+    narrow = None
+    if analyte:
+        stored = (
+            M.Lab._default_manager.filter(user=user_of(request))
+            .values_list("analyte_code", flat=True)
+            .distinct()
+        )
+        narrow = {"analyte_code__in": R.family_codes(analyte, stored)}
+    window = (
+        {"start": start, "end": end, "date_field": "collected_at"}
+        if start is not None or end is not None
+        else {}
+    )
+    return collection(
+        request,
+        M.Lab,
+        LabOut,
+        limit=limit,
+        offset=offset,
+        sort=sort,
+        keys=LAB_KEYS,
+        narrow=narrow,
+        **window,
+    )
 
 
 @router.get("/labs/{id}", response=LabItem, summary="Lab result detail")

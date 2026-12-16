@@ -319,31 +319,32 @@ class Command(BaseCommand):
                 40,
                 "Lipids",
                 (
-                    ("Total cholesterol", "4.8", "mmol/L", "3.0", "5.0"),
-                    ("LDL cholesterol", "3.1", "mmol/L", "0.0", "3.0"),
-                    ("HDL cholesterol", "1.3", "mmol/L", "1.0", "2.7"),
-                    ("Triglycerides", "1.4", "mmol/L", "0.4", "1.7"),
+                    ("P-Kolesterol", "4.8", "mmol/L", "3.0", "5.0"),
+                    ("P-LDL-kolesterol", "3.1", "mmol/L", "0.0", "3.0"),
+                    ("P-HDL-kolesterol", "1.3", "mmol/L", "1.0", "2.7"),
+                    ("P-Triglycerider", "1.4", "mmol/L", "0.4", "1.7"),
                 ),
             ),
             (
                 5,
                 "Lipids",
                 (
-                    ("Total cholesterol", "4.5", "mmol/L", "3.0", "5.0"),
-                    ("LDL cholesterol", "2.8", "mmol/L", "0.0", "3.0"),
-                    ("HDL cholesterol", "1.4", "mmol/L", "1.0", "2.7"),
-                    ("Triglycerides", "1.2", "mmol/L", "0.4", "1.7"),
+                    ("P-Kolesterol", "4.5", "mmol/L", "3.0", "5.0"),
+                    ("P-LDL-kolesterol", "2.8", "mmol/L", "0.0", "3.0"),
+                    ("P-HDL-kolesterol", "1.4", "mmol/L", "1.0", "2.7"),
+                    ("P-Triglycerider", "1.2", "mmol/L", "0.4", "1.7"),
                 ),
             ),
             (
                 30,
-                "Thyroid",
+                "Liver",
                 (
-                    ("TSH", "2.4", "mIU/L", "0.4", "4.0"),
-                    ("Free T4", "15.1", "pmol/L", "9.0", "19.0"),
+                    ("P-ALAT", "0.45", "µkat/L", "0.15", "1.1"),
+                    ("P-ALP", "1.0", "µkat/L", "0.7", "1.9"),
                 ),
             ),
-            (60, "HbA1c", (("HbA1c", "44", "mmol/mol", "27", "42"),)),
+            (30, "Thyroid", (("S-TSH", "2.4", "mIU/L", "0.4", "4.0"),)),
+            (60, "HbA1c", (("B-HbA1c (IFCC)", "44", "mmol/mol", "27", "42"),)),
         )
         for days_ago, name, analytes in panels:
             day = self.today - timedelta(days=days_ago)

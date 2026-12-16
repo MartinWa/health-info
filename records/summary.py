@@ -394,36 +394,25 @@ def weight_chart(user, limit=30):
     return trend_chart([(row.at, row.value) for row in readings], gettext("Weight"), unit="kg")
 
 
-def latest_analytes(user, limit=4):
-    """One row per analyte, its newest value across every panel."""
-    seen, newest = set(), []
-    for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at"):
-        if lab.analyte in seen:
-            continue
-        seen.add(lab.analyte)
-        newest.append(lab)
-        if len(newest) == limit:
-            break
-    return newest
+def analyte_charts(labs, label):
+    """One trend per unit these results were reported in, in the order they were reported.
 
-
-def analyte_chart(user, analytes):
-    """The analyte of this panel with the longest numeric history, as a trend.
-
-    One series per analyte and unit, so a unit change starts a new series instead of a
-    jump in the measured value.
+    A unit change starts a new series instead of a jump in the measured value, and a unit with
+    a single reading has no line to draw, so it is absent rather than flat.
     """
     series = {}
-    for lab in M.Lab._default_manager.filter(
-        user=user, analyte__in=list(analytes), value__isnull=False
-    ).order_by("collected_at"):
-        series.setdefault((lab.analyte, lab.unit), []).append(lab)
-    longest = max(series.values(), key=len, default=[])
-    if len(longest) < 2:
-        return None
-    return trend_chart(
-        [(lab.collected_at, lab.value) for lab in longest], longest[0].analyte, unit=longest[0].unit
-    )
+    for lab in labs:
+        if lab.value is not None:
+            series.setdefault(lab.unit, []).append(lab)
+    charts = []
+    for unit, points in series.items():
+        if len(points) < 2:
+            continue
+        points.sort(key=lambda lab: lab.collected_at)
+        charts.append(
+            trend_chart([(lab.collected_at, lab.value) for lab in points], label, unit=unit)
+        )
+    return charts
 
 
 def heat_level(day):

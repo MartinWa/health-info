@@ -603,6 +603,8 @@ NOT_WRITABLE = (
     | {
         ("MeasurementPatch", "unit"),
         ("MemoryPatch", "source_ref"),
+        ("LabIn", "analyte_code"),
+        ("LabPatch", "analyte_code"),
     }
 )
 

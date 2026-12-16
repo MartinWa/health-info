@@ -322,12 +322,15 @@ def collection(
     end=None,
     date_field=None,
     date_kind="datetime",
+    narrow=None,
 ):
     """The owner's current rows, narrowed to the days the request asks for when it names a field.
 
     A corrected row leaves the collection: it is history, and `GET /{id}` still answers for it.
     """
     queryset = M.current_rows(model._default_manager.filter(user=user_of(request)))
+    if narrow is not None:
+        queryset = queryset.filter(**narrow)
     if date_field is not None:
         first, last = validate_window(start, end)
         queryset = filtered(request, queryset, date_field, first, last, date_kind)

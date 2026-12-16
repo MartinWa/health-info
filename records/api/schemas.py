@@ -259,6 +259,8 @@ class VaccinationOut(RecordOut):
 class LabOut(RecordOut):
     panel: str
     analyte: str
+    analyte_code: str
+    qualifier: str
     value: Number | None = None
     value_text: str | None = None
     unit: str
@@ -1124,6 +1126,7 @@ class VaccinationPatch(Strict):
 class LabIn(Strict):
     panel: str = Field(max_length=100)
     analyte: str = Field(max_length=100)
+    qualifier: str = Field(default="", max_length=1)
     value: Decimal | None = None
     value_text: str | None = Field(default=None, max_length=100)
     unit: str = Field(default="", max_length=32)
@@ -1137,6 +1140,7 @@ class LabIn(Strict):
 class LabPatch(Strict):
     panel: str | None = Field(default=None, max_length=100)
     analyte: str | None = Field(default=None, max_length=100)
+    qualifier: str | None = Field(default=None, max_length=1)
     value: Decimal | None = None
     value_text: str | None = Field(default=None, max_length=100)
     unit: str | None = Field(default=None, max_length=32)

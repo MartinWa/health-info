@@ -709,6 +709,7 @@ class LabAnalyteForm(SafeErrors, forms.ModelForm):
             field.widget.attrs.setdefault("class", "input")
             if isinstance(field, forms.DecimalField):
                 field.widget.attrs.setdefault("inputmode", "decimal")
+        self.fields["analyte"].widget.attrs["list"] = "known-analytes"
 
 
 # The two numbers of a panel are typed into fields named after the component's metric.

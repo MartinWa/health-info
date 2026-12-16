@@ -515,6 +515,8 @@ class Lab(OwnedRecord):
 
     panel = models.CharField(max_length=100)
     analyte = models.CharField(max_length=100)
+    analyte_code = models.CharField(max_length=100, blank=True)
+    qualifier = models.CharField(max_length=1, blank=True)
     value = models.DecimalField(max_digits=9, decimal_places=4, null=True, blank=True)
     value_text = models.CharField(max_length=100, null=True, blank=True)
     unit = models.CharField(max_length=32, blank=True)
@@ -527,7 +529,10 @@ class Lab(OwnedRecord):
     class Meta(OwnedRecord.Meta):
         verbose_name_plural = "labs"
         ordering = ["-collected_at"]
-        indexes = [models.Index(fields=["user", "-collected_at"])]
+        indexes = [
+            models.Index(fields=["user", "-collected_at"]),
+            models.Index(fields=["user", "analyte_code", "-collected_at"]),
+        ]
         constraints = [
             idempotent_key_constraint(),
             models.CheckConstraint(
@@ -541,6 +546,11 @@ class Lab(OwnedRecord):
         if (self.value is None) == (self.value_text is None):
             raise ValidationError("A result needs a number or a text value, not both.")
         self.unit = R.canonical_lab_unit(self.unit)
+
+    def save(self, *args, **kwargs):
+        """Every write carries the folded code, so no importer can leave the analyte pages empty."""
+        self.analyte_code = R.canonical_analyte(self.analyte)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.panel} {self.analyte}"

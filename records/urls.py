@@ -47,6 +47,7 @@ urlpatterns = [
     path("audit", V.audit_log, name="audit"),
     path("labs", V.labs_list, name="labs_list"),
     path("labs/new", V.labs_new, name="labs_new"),
+    path("labs/analytes/<path:code>", V.labs_analyte, name="labs_analyte"),
     path("labs/<int:pk>", V.labs_detail, name="labs_detail"),
     path("labs/<int:pk>/edit", V.LabEdit, name="labs_edit"),
     path("labs/<int:pk>/delete", V.LabDelete, name="labs_delete"),

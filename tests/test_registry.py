@@ -145,6 +145,10 @@ def test_every_lab_unit_folds_once_and_keeps_what_it_does_not_know():
     assert R.canonical_lab_unit("") == ""
 
 
+def test_the_analyte_fold_is_not_published_as_a_vocabulary():
+    assert "SPECIMEN_STRIP" not in R.published_enums()
+
+
 def test_unknown_metric_unit_area_pattern_route_reject():
     with pytest.raises(ValidationError):
         R.resolve_metric("resting_hr")

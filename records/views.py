@@ -883,12 +883,27 @@ def _lab_group(user, row):
 
 
 def _reference(lab):
+    """The bounds this row's own report printed, for a template to format."""
     low, high = lab.ref_low, lab.ref_high
     if low is not None and high is not None:
-        return f"{display(lab, 'ref_low')}–{display(lab, 'ref_high')}"
+        return {"low": low, "high": high}
     if high is not None:
-        return f"<{display(lab, 'ref_high')}"
-    return f">{display(lab, 'ref_low')}" if low is not None else ""
+        return {"mark": "<", "high": high}
+    return {"mark": ">", "low": low} if low is not None else None
+
+
+def _analyte_code(lab):
+    """The folded code of a row, through the column or through the table when it is empty."""
+    return lab.analyte_code or R.canonical_analyte(lab.analyte)
+
+
+def _family(lab):
+    return R.analyte_family(_analyte_code(lab))
+
+
+def _analyte_value(lab):
+    """The number and its censor mark when it has one, so `>90` does not print as `90`."""
+    return {"qualifier": lab.qualifier, "value": lab.value, "value_text": lab.value_text}
 
 
 def _when(value):
@@ -939,23 +954,83 @@ def labs_list(request):
                 }
                 for row in page.object_list
             ],
+            "groups": _analyte_groups(request.user),
             "state": M.domain_state(request.user, "labs"),
-            "stats": _panel_stats(summary.latest_analytes(request.user)),
         },
     )
 
 
-def _panel_stats(latest):
-    """One card per analyte: its newest value anywhere, linking to the panel it came from."""
-    return [
+def _analyte_groups(user):
+    """One row per analyte family under its clinical group, newest value first."""
+    counts, newest = {}, {}
+    for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at"):
+        family = _family(lab)
+        counts[family] = counts.get(family, 0) + 1
+        newest.setdefault(family, lab)
+    rows = [
         {
-            "label": lab.analyte,
-            "value": f"{display(lab, 'value')} {lab.unit}".strip(),
-            "sub": formats.date_format(timezone.localtime(lab.collected_at), "j M Y"),
-            "url": reverse("records:labs_detail", args=[lab.pk]),
+            "label": family,
+            "unit": lab.unit,
+            "reference": _reference(lab),
+            "collected_at": lab.collected_at,
+            "count": counts[family],
+            "url": reverse("records:labs_analyte", args=[family]),
+            **_analyte_value(lab),
         }
-        for lab in latest
+        for family, lab in newest.items()
     ]
+    grouped = {family for members in R.LAB_GROUPS.values() for family in members}
+    groups = []
+    for name, members in R.LAB_GROUPS.items():
+        drawn = [row for row in rows if row["label"] in members]
+        if drawn:
+            groups.append({"label": name, "rows": drawn, "count": len(drawn)})
+    other = sorted((row for row in rows if row["label"] not in grouped), key=lambda r: r["label"])
+    if other:
+        groups.append({"label": "", "rows": other, "count": len(other)})
+    return groups
+
+
+@login_required
+def labs_analyte(request, code):
+    """One test's whole history, whatever spelling and specimen each report printed."""
+    stored = (
+        M.Lab._default_manager.filter(user=request.user)
+        .values_list("analyte_code", flat=True)
+        .distinct()
+    )
+    labs = list(
+        M.Lab._default_manager.filter(
+            user=request.user, analyte_code__in=R.family_codes(code, stored)
+        ).order_by("-collected_at")
+    )
+    if not labs:
+        raise Http404("Unknown analyte")
+    family = _family(labs[0])
+    rows = [
+        {
+            "collected_at": lab.collected_at,
+            "unit": lab.unit,
+            "reference": _reference(lab),
+            "outside": _outside_reference(lab),
+            "edit_url": reverse("records:labs_edit", args=[lab.pk]),
+            "delete_url": reverse("records:labs_delete", args=[lab.pk]),
+            **_analyte_value(lab),
+        }
+        for lab in labs
+    ]
+    return render(
+        request,
+        "records/labs_analyte.html",
+        {
+            "title": family,
+            "rows": rows,
+            "any_outside": any(row["outside"] for row in rows),
+            "reference": _reference(labs[0]),
+            "units": sorted({lab.unit for lab in labs if lab.unit}),
+            "charts": summary.analyte_charts(labs, family),
+        },
+    )
 
 
 @login_required
@@ -973,17 +1048,17 @@ def labs_detail(request, pk):
             "rows": [
                 {
                     "analyte": lab.analyte,
-                    "value": display(lab, "value") if lab.value is not None else lab.value_text,
                     "unit": lab.unit,
                     "reference": _reference(lab),
                     "outside": _outside_reference(lab),
+                    "analyte_url": reverse("records:labs_analyte", args=[_family(lab)]),
                     "edit_url": reverse("records:labs_edit", args=[lab.pk]),
                     "delete_url": reverse("records:labs_delete", args=[lab.pk]),
+                    **_analyte_value(lab),
                 }
                 for lab in group
             ],
             "stats": _panel_detail_stats(row, group),
-            "chart": summary.analyte_chart(request.user, {lab.analyte for lab in group}),
         },
     )
 
@@ -1078,6 +1153,7 @@ def labs_new(request):
             .values_list("panel", flat=True)
             .distinct()
             .order_by("panel"),
+            "known_analytes": sorted(R.LAB_ANALYTES),
             "cancel_url": reverse("records:labs_list"),
         },
     )
