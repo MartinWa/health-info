@@ -44,12 +44,14 @@ Every response, errors included, carries `contract_version`, `generated_at` and
   `utc_now_iso()` with seconds precision and a `Z` suffix, for example
   `2026-11-26T16:25:21Z`. It is never a local time and never `+00:00`.
 - `registry_version` is the version of the metric, unit and vocabulary registry the payload
-  was rendered against. It is a 16-character hex digest of everything `GET /api/v1/vocabulary`
-  publishes — the enums, the units, the metric contexts and the check-in anchors — computed at
-  startup, so it cannot go stale when a list changes, and it is the same string for every
-  response in a deploy. Treat it as opaque: compare it with the last one you saw and expect it
-  to change whenever a member is added to or removed from a published list or a block appears.
-  A label or display change does not change it: the codes are what a client validates against.
+  was rendered against. It is an integer digest — the first twelve hex digits of a SHA-256 over
+  everything `GET /api/v1/vocabulary` publishes (the enums, the units, the metric contexts and
+  the check-in anchors), read as a 48-bit number, which stays under 2^53 so a JavaScript
+  `JSON.parse` keeps it exact — computed when the registry module loads, so it cannot go stale
+  when a list changes, and the same for every response in a deploy. Treat it as opaque: compare
+  it with the last one you saw and expect it to change whenever a member is added to or removed
+  from a published list or a block appears. A label or display change does not change it: the
+  codes are what a client validates against.
 
 Timestamps inside a payload are stored in UTC and rendered in UTC: `at`, `onset_at`,
 `observed_at` and their kin come back as `2026-11-02T07:00:00Z`. Dates are `YYYY-MM-DD`. The
@@ -70,7 +72,7 @@ parameter, so paging never loses a filter or a sort:
   "has_more": true,
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": "a1b2c3d4e5f60718"
+  "registry_version": 37054918153018
 }
 ```
 
@@ -117,7 +119,7 @@ path is its own name, so `{"at": 5}` is `details: ["at"]`.
 {
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": "a1b2c3d4e5f60718",
+  "registry_version": 37054918153018,
   "error": {
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
@@ -287,8 +289,9 @@ value with them. Four things follow from that, and a reader should not have to i
 `panel` and `analyte` are the report's own strings, stored as printed, and `analyte_code` is
 that name folded onto one code per test: `B-Hb`, `B-Hemoglobin(Hb)` and `B—Hemoglobin (Hb)` all
 arrive as `B-Hemoglobin`, and a name the table does not know is its own code, so an import never
-fails on one. The fold ignores case, so `alat` and `P-ALAT` are the same test here as in the
-`analyte` filter. It is the fold of the printed name *as the table reads it now*, never the code the
+fails on one. Case is not folded into the stored code — `alat` and `P-ALAT` stay two codes until
+the table learns the lowercase spelling — but the `analyte` filter compares families without
+case, so one question still answers both series. It is the fold of the printed name *as the table reads it now*, never the code the
 row happened to store when it was written, so two rows of one test cannot come back under two
 codes. The code keeps its specimen prefix; the family the lab pages group on drops it, so
 `P-ALAT` and `S-ALAT` are one series while `U-Albumin` and `S-Albumin` are two, and
@@ -437,11 +440,16 @@ is copied by hand:
 - `anchors` carries the two labels that describe each check-in scale, low end then high.
 - `write_fields` maps `"<route>.<field>"` to the `enums` name a write body checks that field
   against: `"appointments.status": "APPOINTMENT_STATUS"`, and the two sides are not the same
-  list, `"measurements.side": "SIDE"` while `"injuries.side": "BODY_SIDE"`. The binding is
-  derived from the same `choices` the write itself is checked against, so it cannot disagree
-  with the router; response-only lists never appear in it. `labs.qualifier` is the one closed
-  write field it does not name: that one is a pattern, and the generated document publishes the
-  pattern beside it.
+  list, `"measurements.side": "SIDE"` while `"injuries.side": "BODY_SIDE"`. A nested field is
+  published at the path the body carries it — the measurement create nests its context, so
+  `"measurements.context.side"` answers beside the flat `"measurements.side"` the patch
+  takes — and a `[]` marks a list item, as the error paths do. The binding is derived from the
+  same `choices` the write itself is checked against, so it cannot disagree with the router;
+  response-only lists never appear in it. Four closed fields no model `choices` can express are
+  listed beside the derivation: `medications.schedule.type` and `medications.schedule.with_food`,
+  which the schedule shapes enforce, and `injuries.limits[].kind` and `injuries.limits[].pattern`,
+  which the injury router checks. `labs.qualifier` is the one closed write field none of this
+  names: that one is a pattern, and the generated document publishes the pattern beside it.
 
 Posting a code from a list is accepted. Posting one outside it is a `422` naming the field,
 with `error.message` of `Unknown value.` and the refused value left out: the answer points at

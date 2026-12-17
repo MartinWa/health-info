@@ -890,7 +890,7 @@ def test_api_has_no_bare_default_manager_calls():
 def test_the_registry_version_is_the_envelope_value(api):
     _, payload = get(api, "/api/v1/goals")
     assert payload["registry_version"] == R.REGISTRY_VERSION
-    assert isinstance(payload["registry_version"], str)
+    assert isinstance(payload["registry_version"], int)
 
 
 def test_a_measurement_at_defaults_to_now(api):

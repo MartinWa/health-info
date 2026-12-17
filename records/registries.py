@@ -869,12 +869,6 @@ def _registry_digest(blocks):
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
-# Derived from the published blocks, so a forgotten hand-bump is impossible: any change to a
-# published list, unit, context or anchor changes the digest. It is an opaque string; the only
-# promise is that it changes when the vocabulary does.
-REGISTRY_VERSION = _registry_digest(published_blocks())
-
-
 def resolve_metric(value):
     """Return the canonical Metric for an input code or alias."""
     code = METRIC_ALIASES.get((value or "").strip().lower(), (value or "").strip().lower())
@@ -990,3 +984,11 @@ def area_label(area, side):
     if side in ("left", "right"):
         return f"{side} {label}"
     return label
+
+
+# Last in the module on purpose: published_enums() reads globals() at call time, so the digest
+# sees every list this module defines, and a list appended below this line moves it — which
+# tests/test_registry.py catches by recomputing. Twelve hex digits are 48 bits, under 2**53, so
+# the integer survives a JavaScript JSON.parse exactly. Derived, never hand-bumped: any change
+# to a published list, unit, context or anchor changes it.
+REGISTRY_VERSION = int(_registry_digest(published_blocks())[:12], 16)
