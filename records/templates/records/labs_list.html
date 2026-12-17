@@ -59,7 +59,7 @@
       <div class="table-wrap">
         <table class="data-table">
           <thead>
-            <tr><th scope="col">{% translate "Panel" %}</th><th scope="col">{% translate "Collected" %}</th><th scope="col">{% translate "Results" %}</th><th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th></tr>
+            <tr>{% for header in panel_columns %}{% include "records/_sort_th.html" %}{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th></tr>
           </thead>
           <tbody>
             {% for row in panels %}

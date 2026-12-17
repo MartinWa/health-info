@@ -152,6 +152,46 @@ def release_status(request):
 # --- Generic owner-scoped views --------------------------------------------------------
 
 
+def _sort_url(request, value):
+    query = request.GET.copy()
+    query.pop("page", None)
+    query["sort"] = value
+    return f"{request.path}?{query.urlencode()}"
+
+
+def sort_rows(request, queryset, columns, default, ties=("-pk",)):
+    """Order a list by the column a click names, and give each header its own link.
+
+    A click sorts descending first, because the rows people look for are the recent ones;
+    clicking the column already in order turns it around. An unknown key is the default, and
+    only a displayed column is a key at all: a sort field outside them joins the GROUP BY of a
+    grouped list, which splits a panel into one row per result. The tie-break names follow the
+    sort field and may only be fields the list already groups by, for the same reason.
+    """
+    fields = {field.name for field in queryset.model._meta.concrete_fields}
+    fields |= set(queryset.query.annotations)
+    keys = {name for _, name in columns if name in fields}
+    asked = request.GET.get("sort", "")
+    descending = asked.startswith("-")
+    key = asked[1:] if descending else asked
+    if key not in keys:
+        key, descending = default.lstrip("-"), default.startswith("-")
+    order = [f"-{key}" if descending else key]
+    order += [name for name in ties if name.lstrip("-") != key]
+    ordered = queryset.order_by(*order)
+    headers = [
+        {
+            "label": label,
+            "url": _sort_url(request, name if name == key and descending else f"-{name}")
+            if name in keys
+            else "",
+            "state": ("descending" if descending else "ascending") if name == key else "",
+        }
+        for label, name in columns
+    ]
+    return ordered, headers, f"-{key}" if descending else key
+
+
 class OwnedMixin:
     model = None
     queryset_filter = {}
@@ -185,6 +225,10 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
         asked = self.request.GET.get("corrected") == "hide"
         return "hide" if asked and self.can_be_corrected else ""
 
+    @property
+    def default_sort(self):
+        return (self.ordering or self.model._meta.ordering)[0]
+
     def get_queryset(self):
         queryset = super().get_queryset()
         if self.source_filter:
@@ -193,13 +237,18 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
             queryset = M.current_rows(queryset)
         if self.prefetch:
             queryset = queryset.prefetch_related(*self.prefetch)
+        queryset, self.headers, self.sort = sort_rows(
+            self.request, queryset, self.columns, self.default_sort
+        )
         return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.update(
             title=self.title,
-            column_labels=[label for label, _ in self.columns],
+            columns=self.headers,
+            column_labels=[header["label"] for header in self.headers],
+            sort=self.sort,
             rows=[
                 {
                     "cells": [display(obj, name) for _, name in self.columns],
@@ -915,11 +964,18 @@ def _previous_lab_panel(user, panel):
 
 @login_required
 def labs_list(request):
-    panels = (
+    panels, headers, _ = sort_rows(
+        request,
         M.Lab._default_manager.filter(user=request.user)
         .values("panel", "collected_at")
-        .annotate(count=Count("id"), first=Min("id"))
-        .order_by("-collected_at", "panel")
+        .annotate(count=Count("id"), first=Min("id")),
+        [
+            (gettext_lazy("Panel"), "panel"),
+            (gettext_lazy("Collected"), "collected_at"),
+            (gettext_lazy("Results"), "count"),
+        ],
+        "-collected_at",
+        ties=("panel", "collected_at"),
     )
     page = Paginator(list(panels), 50).get_page(request.GET.get("page"))
     return render(
@@ -928,7 +984,8 @@ def labs_list(request):
         {
             "title": gettext_lazy("Labs"),
             "page_obj": page,
-            "panels_open": "page" in request.GET,
+            "panels_open": "page" in request.GET or "sort" in request.GET,
+            "panel_columns": headers,
             "panels": [
                 {
                     "panel": row["panel"],
@@ -1551,21 +1608,37 @@ def quick_dose(request):
 
 @login_required
 def regimen(request):
-    courses = M.Medication._default_manager.filter(
-        user=request.user,
-        valid_until__isnull=True,
-        verification_status__in=R.TAKEN_AS_TRUE,
-    ).order_by("stopped", "-started")
+    courses, headers, _ = sort_rows(
+        request,
+        M.Medication._default_manager.filter(
+            user=request.user,
+            valid_until__isnull=True,
+            verification_status__in=R.TAKEN_AS_TRUE,
+        ).annotate(dose_count=Count("doses", filter=Q(doses__valid_until__isnull=True))),
+        [
+            (gettext_lazy("Substance"), "substance"),
+            (gettext_lazy("Schedule"), None),
+            (gettext_lazy("Started"), "started"),
+            (gettext_lazy("Stopped"), "stopped"),
+            (gettext_lazy("Doses"), "dose_count"),
+        ],
+        "stopped",
+        ties=("-started",),
+    )
     rows = [
         {
             "course": course,
             "schedule": S.describe_schedule(course.schedule),
-            "doses": course.doses.filter(valid_until__isnull=True).count(),
+            "doses": course.dose_count,
             "detail_url": reverse("records:medications_detail", args=[course.pk]),
         }
         for course in courses
     ]
-    return render(request, "records/regimen.html", {"title": "Regimen", "rows": rows})
+    return render(
+        request,
+        "records/regimen.html",
+        {"title": "Regimen", "rows": rows, "columns": headers},
+    )
 
 
 @login_required
@@ -2158,13 +2231,27 @@ def tokens(request):
             new_token_name = form.cleaned_data["name"]
             form = F.TokenForm(user=user)
             messages.success(request, gettext("Token issued. Copy it now."))
+    rows, headers, _ = sort_rows(
+        request,
+        M.ApiToken._default_manager.filter(user=user),
+        [
+            (gettext_lazy("Name"), "name"),
+            (gettext_lazy("Prefix"), "prefix"),
+            (gettext_lazy("Issued"), "created_at"),
+            (gettext_lazy("Last used"), "last_used_at"),
+            (gettext_lazy("Expires"), "expires_at"),
+            (gettext_lazy("State"), "state"),
+        ],
+        "-created_at",
+    )
     return render(
         request,
         "records/tokens.html",
         {
             "title": gettext_lazy("Tokens"),
             "form": form,
-            "rows": M.ApiToken._default_manager.filter(user=user),
+            "rows": rows,
+            "columns": headers,
             "new_token": new_token,
             "new_token_name": new_token_name,
             # A delete waits for the row's own confirmation link, which names it here.
@@ -2254,12 +2341,18 @@ def domain_setting(request, domain):
 
 @login_required
 def audit_log(request):
-    context = _paged(
+    queryset, headers, _ = sort_rows(
         request,
         M.AuditEntry._default_manager.filter(user=request.user),
-        per_page=100,
-        title=gettext("Audit"),
+        [
+            (gettext_lazy("When"), "created_at"),
+            (gettext_lazy("Action"), "action"),
+            (gettext_lazy("Record"), "object_kind"),
+            (gettext_lazy("Detail"), "detail"),
+        ],
+        "-created_at",
     )
+    context = _paged(request, queryset, per_page=100, title=gettext("Audit"), columns=headers)
     return render(request, "records/audit.html", context)
 
 

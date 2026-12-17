@@ -35,13 +35,14 @@
       <button class="btn btn-sm" type="submit">{% translate "Filter" %}</button>
       <a class="btn btn-ghost btn-sm" href="{{ request.path }}">{% translate "Clear" %}</a>
     </div>
+    <input type="hidden" name="sort" value="{{ sort }}">
   </form>
 
   {% if rows %}
     <div class="table-wrap">
       <table class="data-table">
         <thead>
-          <tr>{% for label in column_labels %}<th scope="col">{{ label }}</th>{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Record" %}</span></th></tr>
+          <tr>{% for header in columns %}{% include "records/_sort_th.html" %}{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Record" %}</span></th></tr>
         </thead>
         <tbody>
           {% for row in rows %}

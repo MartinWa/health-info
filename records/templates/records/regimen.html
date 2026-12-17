@@ -13,7 +13,7 @@
   {% if rows %}
     <div class="table-wrap">
       <table class="data-table">
-        <thead><tr><th scope="col">{% translate "Substance" %}</th><th scope="col">{% translate "Schedule" %}</th><th scope="col">{% translate "Started" %}</th><th scope="col">{% translate "Stopped" %}</th><th scope="col">{% translate "Doses" %}</th></tr></thead>
+        <thead><tr>{% for header in columns %}{% include "records/_sort_th.html" %}{% endfor %}</tr></thead>
         <tbody>
           {% for row in rows %}
             <tr>
