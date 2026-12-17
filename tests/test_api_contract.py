@@ -524,6 +524,14 @@ def test_a_read_only_collection_refuses_a_delete(collection, api):
     assert error_of(response)["code"] == "method_not_allowed"
 
 
+def test_a_lab_row_publishes_the_family_a_client_groups_on():
+    """A client buckets one test's rows by this key, so it stays on the wire."""
+    published = SCHEMA["components"]["schemas"]["LabOut"]["properties"]["analyte_family"]
+
+    assert published["type"] == "string"
+    assert "default" not in published
+
+
 WRITE_BODIES = {
     "GoalIn": M.Goal,
     "GoalPatch": M.Goal,

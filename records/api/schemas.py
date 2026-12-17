@@ -16,6 +16,7 @@ from pydantic import (
     PlainSerializer,
     StrictInt,
     TypeAdapter,
+    computed_field,
     create_model,
     field_validator,
     model_serializer,
@@ -276,6 +277,12 @@ class LabOut(RecordOut):
         """Whatever the row stored, the published code is the one the table reads today."""
         self.analyte_code = R.canonical_analyte(self.analyte)
         return self
+
+    @computed_field
+    @property
+    def analyte_family(self) -> str:
+        """The graph key the lab pages group on, read off the published code so the two agree."""
+        return R.analyte_family(self.analyte_code)
 
 
 class ComponentOut(Schema):

@@ -278,7 +278,11 @@ arrive as `B-Hemoglobin`, and a name the table does not know is its own code, so
 fails on one. It is the fold of the printed name *as the table reads it now*, never the code the
 row happened to store when it was written, so two rows of one test cannot come back under two
 codes. The code keeps its specimen prefix; the family the lab pages group on drops it, so
-`P-ALAT` and `S-ALAT` are one series while `U-Albumin` and `S-Albumin` are two. `unit` folds onto
+`P-ALAT` and `S-ALAT` are one series while `U-Albumin` and `S-Albumin` are two, and
+`analyte_family` publishes that family on the row, computed from `analyte_code` the same way, so
+a client needs no copy of the table and one test cannot arrive under two keys. It is derived,
+never a column, so a row keeps answering today's family; a row whose `analyte` is blank answers
+with a blank family. The field is additive, so `contract_version` stays `1.0`. `unit` folds onto
 one spelling of itself, so a litre spelled out arrives as `L` and an `E` notation as `10^12/L`,
 and a unit the registry does not know is kept as sent; a bound the report did not print is
 `null`, so `<40` arrives as a `ref_high` with no `ref_low`; a censored print such as `>120`
@@ -305,9 +309,11 @@ rather than a bare substance. `labs` and `practitioners` have no `verification_s
 Some fields exist only in a response, because they are derived: `person.age_years`,
 `environment.state` (the same `unknown`, `none` or `present` the dashboard shows),
 `summary.missing` (the domains that accept an answer and are still marked `unknown`, so a
-domain explicitly set to `none` is not in it), and `measurement.components`, which is
-re-ordered into registry order rather than the order it was written in. `health.counts` has
-one key per domain plus `doses`, which is a row about a course rather than a domain.
+domain explicitly set to `none` is not in it), `measurement.components`, which is
+re-ordered into registry order rather than the order it was written in, and
+`lab.analyte_family`, which is read off the published `analyte_code` and is never a column.
+`health.counts` has one key per domain plus `doses`, which is a row about a course rather
+than a domain.
 
 A domain's state has three values. `present` means it has at least one row the owner has not
 dismissed: a row whose `verification_status` is `refuted` is not on file, so a domain that was
@@ -456,7 +462,7 @@ discover there that `/api/v1/openapi.json` does not describe better.
 | `start` | 29 days before `end` | `YYYY-MM-DD`, inclusive |
 | `end` | today, in the account's zone | `YYYY-MM-DD`, inclusive |
 | `medication_id` | none | one course; another owner's id is a `404` |
-| `analyte` | none | an analyte name or code; the whole family answers, so `P-ALAT`, `S-ALAT` and `P—ALAT` are one question |
+| `analyte` | none | an analyte name or code; the whole family answers, so `P-ALAT`, `S-ALAT` and `P—ALAT` are one question, and `analyte_family` is the key it answers on |
 
 The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/vocabulary`,
 `/person`, `/environment`, `/summary`, and every `/{id}` route) reject **any** query parameter

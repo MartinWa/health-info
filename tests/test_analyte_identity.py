@@ -405,6 +405,20 @@ def test_the_api_publishes_todays_fold_whatever_the_row_stored(user, api):
 
     assert payload["analyte"] == "U-Glukos"
     assert payload["analyte_code"] == "U-Glukos (remsa)"
+    assert payload["analyte_family"] == "U-Glukos (remsa)"
+
+
+@pytest.mark.parametrize(
+    ("printed", "family"),
+    [("P—ALAT", "ALAT"), ("S-Ny analys", "Ny analys"), ("U-Albumin", "U-Albumin")],
+)
+def test_the_api_publishes_the_family_beside_the_code(user, api, printed, family):
+    row = lab(user, printed, "1.0")
+
+    payload = api.get(f"/api/v1/labs/{row.pk}").json()
+
+    assert payload["analyte_family"] == family
+    assert payload["analyte_family"] == R.analyte_family(payload["analyte_code"])
 
 
 def test_the_chart_caption_and_its_label_repeat_the_mark(user, logged_in):
