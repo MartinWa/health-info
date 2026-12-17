@@ -15,6 +15,7 @@ from pydantic import TypeAdapter
 from records import api as A
 from records import models as M
 from records import registries as R
+from records.api import schemas as S
 from records.api.contract import invalid
 from records.api.schemas import ScheduleIn
 from records.middleware import ApiGuardMiddleware
@@ -346,12 +347,72 @@ def test_the_vocabulary_needs_a_token_and_carries_the_envelope(api):
         "units",
         "context",
         "anchors",
+        "write_fields",
         "contract_version",
         "generated_at",
         "registry_version",
     }
     assert payload["registry_version"] == R.REGISTRY_VERSION
     assert "sentinel" not in response.content.decode()
+
+
+def test_the_vocabulary_binds_each_write_field_to_its_published_list(api):
+    payload = body(api.get("/api/v1/vocabulary"))
+    write_fields = payload["write_fields"]
+    assert write_fields["appointments.status"] == "APPOINTMENT_STATUS"
+    assert write_fields["conditions.status"] == "CONDITION_STATUS"
+    assert write_fields["measurements.side"] == "SIDE"
+    assert write_fields["measurements.context.side"] == "SIDE"
+    assert write_fields["measurements.context.posture"] == "POSTURE"
+    assert write_fields["injuries.side"] == "BODY_SIDE"
+    assert write_fields["medications.route"] == "ROUTES"
+    assert write_fields["medications.schedule.type"] == "SCHEDULE_TYPE"
+    assert write_fields["medications.schedule.with_food"] == "WITH_FOOD"
+    assert write_fields["injuries.limits[].kind"] == "LIMIT_KIND"
+    assert write_fields["injuries.limits[].pattern"] == "MOVEMENT_PATTERNS"
+    assert write_fields["doses.status"] == "DOSE_STATUS"
+    assert write_fields["environment.tobacco"] == "TOBACCO"
+    assert all(name in payload["enums"] for name in write_fields.values())
+    assert not any(key.endswith(".source") for key in write_fields)
+    assert not any("verification_status" in key for key in write_fields)
+
+
+def test_every_write_route_resolves_its_schema_classes():
+    """write_fields names schemas by convention; a misnamed future schema fails here loudly."""
+    overrides = {"memory": ("MemoryIn", "MemoryPatch")}
+    for route, model in M.COLLECTION_MODELS.items():
+        for name in overrides.get(route, (f"{model.__name__}In", f"{model.__name__}Patch")):
+            schema = getattr(S, name, None)
+            assert isinstance(schema, type) and issubclass(schema, S.Strict), (route, name)
+    assert issubclass(S.EnvironmentPatch, S.Strict)
+
+
+def test_every_collection_list_operation_carries_x_collection_and_nothing_else_does():
+    marked = {}
+    for path, item in SCHEMA["paths"].items():
+        operation = item.get("get")
+        if operation is not None:
+            mark = operation.get("x-collection")
+            if mark is not None:
+                marked[path] = mark
+    assert marked["/api/v1/labs"] == {"name": "labs", "writable": True}
+    assert marked["/api/v1/proposals"] == {"name": "proposals", "writable": True}
+    assert marked["/api/v1/practitioners"] == {"name": "practitioners", "writable": False}
+    assert marked["/api/v1/expected-doses"] == {"name": "expected-doses", "writable": False}
+    assert {path.rsplit("/", 1)[-1] for path in marked} == {
+        mark["name"] for mark in marked.values()
+    }
+    unmarked = (
+        "/api/v1/labs/{id}",
+        "/api/v1/doses/validate",
+        "/api/v1/health",
+        "/api/v1/vocabulary",
+    )
+    for path in unmarked:
+        assert "x-collection" not in SCHEMA["paths"][path].get("get", {}), path
+    assert {mark["name"] for mark in marked.values()} == (
+        set(M.COLLECTION_MODELS) | {"practitioners", "expected-doses", "proposals"}
+    )
 
 
 def test_the_vocabulary_publishes_every_closed_list_and_no_open_one(api):

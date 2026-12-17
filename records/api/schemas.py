@@ -2,8 +2,9 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, Literal, Union, get_args
 
+from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from ninja import Schema
@@ -645,6 +646,67 @@ class VocabularyOut(Schema):
     units: dict[str, dict[str, str]]
     context: dict[str, list[str]]
     anchors: dict[str, list[str]]
+    write_fields: dict[str, str]
+
+
+# Closed write fields no model `choices` can express: a schema Literal or a router check
+# enforces them, so the derivation below never sees them. A `[]` marks a list item, as the
+# error paths do.
+_CODE_ENFORCED_FIELDS = {
+    "medications.schedule.type": "SCHEDULE_TYPE",
+    "medications.schedule.with_food": "WITH_FOOD",
+    "injuries.limits[].kind": "LIMIT_KIND",
+    "injuries.limits[].pattern": "MOVEMENT_PATTERNS",
+}
+
+
+def _nested_schema(annotation):
+    """The write schema a field nests, through an `Optional` wrapper, or None."""
+    for candidate in (annotation, *get_args(annotation)):
+        if isinstance(candidate, type) and issubclass(candidate, Strict):
+            return candidate
+    return None
+
+
+def _bind_schema(fields, names, model, route, schema, prefix=""):
+    for name, field in schema.model_fields.items():
+        nested = _nested_schema(field.annotation)
+        if nested is not None:
+            _bind_schema(fields, names, model, route, nested, f"{prefix}{name}.")
+            continue
+        try:
+            column = model._meta.get_field(name)
+        except FieldDoesNotExist:
+            continue
+        if not column.choices:
+            continue
+        list_name = names.get(tuple(code for code, _label in column.choices))
+        if list_name is not None:
+            fields[f"{route}.{prefix}{name}"] = list_name
+
+
+def write_fields():
+    """`<route>.<field>` → the published list a write body checks that field against.
+
+    Derived from the model fields' own `choices` — the check `full_clean` runs — matched back
+    to the list name each one came from, and walked through the write schemas for that route,
+    so response-only lists (`SOURCE`, `VERIFICATION_STATUS`) stay out, a nested field is
+    published at the path the body carries it (`measurements.context.side`), and a field
+    re-pointed at another list is published with the list it now takes. Where the create
+    nests a field the patch carries flat, both paths appear. The fields a schema Literal or a
+    router check enforces, which no `choices` can express, are listed beside the derivation.
+    """
+    names = {tuple(values): name for name, values in R.published_enums().items()}
+    schema_names = {"memory": ("MemoryIn", "MemoryPatch")}
+    routes = [*M.COLLECTION_MODELS.items(), ("environment", M.Environment)]
+    fields = {}
+    for route, model in routes:
+        for name in schema_names.get(route, (f"{model.__name__}In", f"{model.__name__}Patch")):
+            schema = globals().get(name)
+            if schema is not None:
+                _bind_schema(fields, names, model, route, schema)
+    fields.update(_CODE_ENFORCED_FIELDS)
+    return dict(sorted(fields.items()))
 
 
 def enveloped(schema):
