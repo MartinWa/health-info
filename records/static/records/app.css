@@ -754,18 +754,21 @@ table.data-table td a { font-weight: 500; }
     border: 0;
     padding: 6px 16px;
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: baseline;
     gap: 12px;
   }
   table.data-table tr td:first-child { display: block; padding-top: 14px; font-weight: 600; color: var(--text); }
   table.data-table tr td:last-child { padding-bottom: 14px; }
-  table.data-table td::before {
+  table.data-table td.row-actions { display: block; white-space: normal; }
+  table.data-table td[data-label]::before {
     content: attr(data-label) ": ";
     color: var(--muted);
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
+    flex-shrink: 0;
+    margin-right: auto;
   }
   table.data-table tr td:first-child::before { content: none; }
   .row-actions { text-align: left; }
@@ -1152,6 +1155,8 @@ code.token {
   .container { padding-left: 16px; padding-right: 16px; }
   main { padding-top: 24px; padding-bottom: 72px; }
   .card { padding: 20px; }
+  .lab-group { padding: 10px 20px; }
+  .lab-group[open] { padding: 20px; }
   .bento { gap: 16px; }
   .stack { gap: 16px; }
   /* The menu becomes a bottom sheet: always on screen, scrolls inside itself. */

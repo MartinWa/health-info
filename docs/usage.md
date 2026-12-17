@@ -48,9 +48,9 @@ a current row the owner has not dismissed is recorded. The two answers are the o
 they outlive rows older than the answer, so "no current injuries" survives a 2023 injury that
 stays readable; a row saved afterwards takes the domain back to `present`. While the domain
 answers itself the "not asked yet" answer is not offered, because the rows already answer it;
-after you answer `none` it is, so that you can take the answer back. `/labs` is the one page
-without that control: a result is either there or it is not, so the page shows the results and
-the buttons that add one, and `PUT /api/v1/state/labs` is how a client says otherwise.
+after you answer `none` it is, so that you can take the answer back. `/labs` does not carry
+that control: a result is either there or it is not, so the page shows the results and the
+buttons that add one, and `PUT /api/v1/state/labs` is how a client says otherwise.
 
 ## Logging something
 

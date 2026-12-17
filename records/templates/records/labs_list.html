@@ -51,7 +51,7 @@
   {% endfor %}
 
   {% if panels %}
-    <details class="card lab-group lab-group-raw" data-print-open{% if page_obj.number > 1 %} open{% endif %}>
+    <details class="card lab-group lab-group-raw" data-print-open{% if panels_open %} open{% endif %}>
       <summary class="card-head">
         <h2>{% translate "All panels" %}</h2>
         <span class="stat-sub">{{ page_obj.paginator.count|num }}</span>

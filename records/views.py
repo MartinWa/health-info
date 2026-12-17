@@ -944,8 +944,8 @@ def labs_list(request):
         "records/labs_list.html",
         {
             "title": gettext_lazy("Labs"),
-            "domain": "labs",
             "page_obj": page,
+            "panels_open": "page" in request.GET,
             "panels": [
                 {
                     "panel": row["panel"],

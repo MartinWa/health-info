@@ -163,13 +163,18 @@ def test_the_raw_panel_list_is_the_one_block_drawn_as_secondary(user, logged_in)
     assert body.count("lab-group-raw") == 1
 
 
-def test_a_second_page_of_panels_arrives_open_so_paging_shows_something(user, logged_in):
+def test_a_paged_panel_list_arrives_open_so_paging_always_shows_something(user, logged_in):
     for index in range(51):
         lab(user, panel=f"Panel {index}")
 
-    body = logged_in.get(reverse("records:labs_list"), {"page": 2}).content.decode()
+    second = logged_in.get(reverse("records:labs_list"), {"page": 2}).content.decode()
+    back = logged_in.get(reverse("records:labs_list"), {"page": 1}).content.decode()
+    plain = logged_in.get(reverse("records:labs_list")).content.decode()
 
-    assert "data-print-open open>" in body
+    assert second.count("data-print-open open>") == 1
+    assert back.count("data-print-open open>") == 1
+    assert plain.count("data-print-open open>") == 0
+    assert plain.count("data-print-open>") == 2
 
 
 def test_panel_detail_shows_only_its_own_collection(user, logged_in):
