@@ -44,10 +44,12 @@ Every response, errors included, carries `contract_version`, `generated_at` and
   `utc_now_iso()` with seconds precision and a `Z` suffix, for example
   `2026-11-26T16:25:21Z`. It is never a local time and never `+00:00`.
 - `registry_version` is the version of the metric, unit and vocabulary registry the payload
-  was rendered against. It is bumped by hand when, since the release a client last saw, a
-  member was added to or removed from any list `GET /api/v1/vocabulary` publishes, or a new
-  block appeared beside them, and it is the same number for every response in a deploy. A label
-  or display change does not bump it: the codes are what a client validates against.
+  was rendered against. It is a 16-character hex digest of everything `GET /api/v1/vocabulary`
+  publishes — the enums, the units, the metric contexts and the check-in anchors — computed at
+  startup, so it cannot go stale when a list changes, and it is the same string for every
+  response in a deploy. Treat it as opaque: compare it with the last one you saw and expect it
+  to change whenever a member is added to or removed from a published list or a block appears.
+  A label or display change does not change it: the codes are what a client validates against.
 
 Timestamps inside a payload are stored in UTC and rendered in UTC: `at`, `onset_at`,
 `observed_at` and their kin come back as `2026-11-02T07:00:00Z`. Dates are `YYYY-MM-DD`. The
@@ -68,7 +70,7 @@ parameter, so paging never loses a filter or a sort:
   "has_more": true,
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": 2
+  "registry_version": "a1b2c3d4e5f60718"
 }
 ```
 
@@ -115,7 +117,7 @@ path is its own name, so `{"at": 5}` is `details: ["at"]`.
 {
   "contract_version": "1.0",
   "generated_at": "2026-11-26T16:25:21Z",
-  "registry_version": 2,
+  "registry_version": "a1b2c3d4e5f60718",
   "error": {
     "code": "validation_error",
     "message": "Unknown query parameter: foo",
@@ -163,7 +165,8 @@ message every invalid body gets, `Some fields are invalid.`, with `details` nami
 Every such cap is in the generated document as `maxLength`, which is what lets a client reject
 an over-long field without a round trip: the note body at 5000, a memory statement at 280, and
 each field of a write body at its own column's size. A closed vocabulary is not published as a
-length — `/vocabulary` lists its members — and a bad member answers with the router's own
+length — `/vocabulary` lists its members under `enums` and names the list each field of a write
+body takes under `write_fields` — and a bad member answers with the router's own
 message, such as `Unknown value.` The refused sort key is the other value that comes back, in
 `Unsupported sort key: <key>.` Nothing else in an error body is taken from the request or from
 a row.
@@ -180,7 +183,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/healthz` | none | `status: "ok"`; anonymous liveness, queries the database and answers `503` when it cannot |
 | `GET /api/v1/health` | none | the app version, the account's local `today` and the row count of every domain |
 | `GET /api/v1/metrics` | none | the metric vocabulary; not a paged collection |
-| `GET /api/v1/vocabulary` | none | every enum, unit, metric context and check-in anchor a write body accepts; not a paged collection |
+| `GET /api/v1/vocabulary` | none | every enum, unit, metric context and check-in anchor a write body accepts, plus `write_fields` binding each write field to its list; not a paged collection |
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
 | `PUT /api/v1/state/{domain}` | body: `state` | the owner's answer that a domain was never asked (`unknown`) or has none (`none`); `present` is derived and cannot be written |
@@ -194,6 +197,14 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 Thirteen further collections share one shape — `GET` the page, `POST` a row, and
 `GET`/`PATCH`/`DELETE` on `/{id}`: `goals`, `programs`, `events`, `conditions`, `injuries`,
 `doses`, `measurements`, `symptoms`, `checkins`, `notes`, `appointments`, `memory`, `labs`.
+
+In `GET /api/v1/openapi.json`, the list operation of every paged collection carries an
+`x-collection` extension — `paths./api/v1/labs.get["x-collection"]` is
+`{"name": "labs", "writable": true}` — so a client does not have to infer a collection from the
+path shape. `writable` is whether a `POST` on the same path writes the collection
+(`practitioners` and `expected-doses` answer `false`). The `/{id}` routes, the `/validate`
+probes and the singletons (`/person`, `/environment`, `/summary`, `/health`, …) carry no
+extension.
 
 `proposals` is a collection you can write to and cannot retract through. A row names one row of
 one of the sixteen writable collections and the reason in the client's own words, which a `422`
@@ -276,7 +287,8 @@ value with them. Four things follow from that, and a reader should not have to i
 `panel` and `analyte` are the report's own strings, stored as printed, and `analyte_code` is
 that name folded onto one code per test: `B-Hb`, `B-Hemoglobin(Hb)` and `B—Hemoglobin (Hb)` all
 arrive as `B-Hemoglobin`, and a name the table does not know is its own code, so an import never
-fails on one. It is the fold of the printed name *as the table reads it now*, never the code the
+fails on one. The fold ignores case, so `alat` and `P-ALAT` are the same test here as in the
+`analyte` filter. It is the fold of the printed name *as the table reads it now*, never the code the
 row happened to store when it was written, so two rows of one test cannot come back under two
 codes. The code keeps its specimen prefix; the family the lab pages group on drops it, so
 `P-ALAT` and `S-ALAT` are one series while `U-Albumin` and `S-Albumin` are two, and
@@ -407,8 +419,9 @@ the object the row holds, so the read is permissive even where the write is not.
 ### The enum vocabulary
 
 `GET /api/v1/vocabulary` publishes every code a write body accepts, so a client can check a
-value before it posts one. It is one payload in four blocks, and every one of them is read
-straight out of `records/registries.py`, so nothing is copied by hand:
+value before it posts one. It is one payload in five blocks, and every one of them is read
+straight out of `records/registries.py` or derived from the models' own field choices, so nothing
+is copied by hand:
 
 - `enums` maps a list name to its codes: `CONDITION_STATUS`, `MEMORY_KIND`, `ROUTES`,
   `EQUIPMENT`, `STRENGTH_UNITS` and the rest. A body field of that kind takes one of the listed
@@ -422,6 +435,13 @@ straight out of `records/registries.py`, so nothing is copied by hand:
   boolean in a write body but a string here, so a client validating one payload does a string
   comparison on `"true"` and `"false"`.
 - `anchors` carries the two labels that describe each check-in scale, low end then high.
+- `write_fields` maps `"<route>.<field>"` to the `enums` name a write body checks that field
+  against: `"appointments.status": "APPOINTMENT_STATUS"`, and the two sides are not the same
+  list, `"measurements.side": "SIDE"` while `"injuries.side": "BODY_SIDE"`. The binding is
+  derived from the same `choices` the write itself is checked against, so it cannot disagree
+  with the router; response-only lists never appear in it. `labs.qualifier` is the one closed
+  write field it does not name: that one is a pattern, and the generated document publishes the
+  pattern beside it.
 
 Posting a code from a list is accepted. Posting one outside it is a `422` naming the field,
 with `error.message` of `Unknown value.` and the refused value left out: the answer points at
@@ -473,7 +493,7 @@ discover there that `/api/v1/openapi.json` does not describe better.
 | `start` | 29 days before `end` | `YYYY-MM-DD`, inclusive |
 | `end` | today, in the account's zone | `YYYY-MM-DD`, inclusive |
 | `medication_id` | none | one course; another owner's id is a `404` |
-| `analyte` | none | an analyte name or code; the whole family answers, so `P-ALAT`, `S-ALAT` and `P—ALAT` are one question, and `analyte_family` is the key it answers on |
+| `analyte` | none | an analyte name or code, matched without case; the whole family answers, so `alat`, `P-ALAT`, `S-ALAT` and `P—ALAT` are one question, and `analyte_family` is the key it answers on |
 
 The routes with no parameters listed above (`/healthz`, `/health`, `/metrics`, `/vocabulary`,
 `/person`, `/environment`, `/summary`, and every `/{id}` route) reject **any** query parameter

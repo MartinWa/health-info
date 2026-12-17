@@ -92,7 +92,7 @@ MetricCode = Annotated[
 class Envelope(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
 
 
 class ErrorBody(Schema):
@@ -130,7 +130,7 @@ class Page[T](Schema):
     has_more: bool
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
 
 
 class LimitOut(Schema):
@@ -416,7 +416,7 @@ class PersonOut(Schema):
 class PersonEnvelope(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     person: PersonOut
 
 
@@ -440,7 +440,7 @@ class EnvironmentOut(Schema):
 class EnvironmentEnvelope(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     environment: EnvironmentOut
 
 
@@ -452,7 +452,7 @@ class StateOut(Schema):
 class StateEnvelope(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     state: StateOut
 
 
@@ -482,7 +482,7 @@ class AdherenceOut(Schema):
     days: list[DayAdherence]
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
 
 
 class SummaryAllergy(Schema):
@@ -603,7 +603,7 @@ class SummaryOut(Schema):
 class SummaryEnvelope(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     summary: SummaryOut
 
 
@@ -612,7 +612,7 @@ class HealthOut(Schema):
     version: str
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     today: date
     counts: dict[str, int]
 
@@ -632,7 +632,7 @@ class MetricOut(Schema):
 class MetricsOut(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     count: int
     metrics: list[MetricOut]
 
@@ -640,11 +640,39 @@ class MetricsOut(Schema):
 class VocabularyOut(Schema):
     contract_version: str
     generated_at: str
-    registry_version: int
+    registry_version: str
     enums: dict[str, list[str]]
     units: dict[str, dict[str, str]]
     context: dict[str, list[str]]
     anchors: dict[str, list[str]]
+    write_fields: dict[str, str]
+
+
+def write_fields():
+    """`<route>.<field>` → the published list a write body checks that field against.
+
+    Derived from the model fields' own `choices` — the check `full_clean` runs — matched back
+    to the list name each one came from, and limited to fields a write schema for that route
+    declares, so response-only lists (`SOURCE`, `VERIFICATION_STATUS`) stay out and a field
+    re-pointed at another list is published with the list it now takes.
+    """
+    names = {tuple(values): name for name, values in R.published_enums().items()}
+    schema_names = {"memory": ("MemoryIn", "MemoryPatch")}
+    routes = [*M.COLLECTION_MODELS.items(), ("environment", M.Environment)]
+    fields = {}
+    for route, model in routes:
+        writable = set()
+        for name in schema_names.get(route, (f"{model.__name__}In", f"{model.__name__}Patch")):
+            schema = globals().get(name)
+            if schema is not None:
+                writable.update(schema.model_fields)
+        for field in model._meta.concrete_fields:
+            if field.name not in writable or not field.choices:
+                continue
+            name = names.get(tuple(code for code, _label in field.choices))
+            if name is not None:
+                fields[f"{route}.{field.name}"] = name
+    return dict(sorted(fields.items()))
 
 
 def enveloped(schema):

@@ -5,6 +5,8 @@ Codes are append-only. A stored code that no longer resolves is a bug, and
 is free text with a length cap, never an enum.
 """
 
+import hashlib
+import json
 import math
 import re
 from dataclasses import dataclass
@@ -12,8 +14,6 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy
-
-REGISTRY_VERSION = 2
 
 COURSE_OVERLAP = gettext_lazy(
     "Another course of this substance overlaps; close the current course the day before the new "
@@ -689,11 +689,17 @@ def canonical_analyte(value):
 
 
 def analyte_family(code):
-    """The graph key: plasma and serum of one analyte are one series, urine is not."""
-    if code in LAB_FAMILIES:
-        return LAB_FAMILIES[code]
+    """The graph key: plasma and serum of one analyte are one series, urine is not.
+
+    Case does not distinguish keys, so `alat`, `p-alat` and `P-ALAT` are one family; the
+    returned key keeps the spelling the code carried.
+    """
+    folded = (code or "").casefold()
+    for printed, family in LAB_FAMILIES.items():
+        if printed.casefold() == folded:
+            return family
     for prefix in SPECIMEN_STRIP:
-        if code.startswith(prefix) and len(code) > len(prefix):
+        if folded.startswith(prefix.casefold()) and len(folded) > len(prefix):
             return code[len(prefix) :]
     return code
 
@@ -703,10 +709,15 @@ def family_codes(value, stored=()):
 
     `stored` is what the account actually wrote, because a printed name the table does not know
     still folds into a family (`S-Triglycerider` is `Triglycerider`) and its rows must answer too.
+    The comparison ignores case, so `alat` answers the same rows as `P-ALAT`; the codes returned
+    keep their printed spelling.
     """
     family = analyte_family(canonical_analyte(value))
     known = (*LAB_ANALYTES.values(), *stored, value)
-    covered = {code for code in known if analyte_family(canonical_analyte(code)) == family}
+    folded = family.casefold()
+    covered = {
+        code for code in known if analyte_family(canonical_analyte(code)).casefold() == folded
+    }
     return sorted(covered | {family})
 
 
@@ -838,6 +849,30 @@ METRIC_CONTEXT_VALUES = {
     "side": SIDE,
     "fasted": (True, False),
 }
+
+
+def published_blocks():
+    """The blocks `GET /api/v1/vocabulary` answers with, read straight out of this module."""
+    return {
+        "enums": published_enums(),
+        "units": {"display": dict(UNIT_DISPLAY), "aliases": dict(UNIT_ALIASES)},
+        "context": {
+            name: [str(value).lower() for value in values]
+            for name, values in METRIC_CONTEXT_VALUES.items()
+        },
+        "anchors": {name: list(labels) for name, labels in CHECKIN_ANCHORS.items()},
+    }
+
+
+def _registry_digest(blocks):
+    raw = json.dumps(blocks, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+# Derived from the published blocks, so a forgotten hand-bump is impossible: any change to a
+# published list, unit, context or anchor changes the digest. It is an opaque string; the only
+# promise is that it changes when the vocabulary does.
+REGISTRY_VERSION = _registry_digest(published_blocks())
 
 
 def resolve_metric(value):

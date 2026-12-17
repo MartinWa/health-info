@@ -60,8 +60,8 @@ LAB_KEYS = ("analyte", "collected_at", "created_at", "id", "panel")
 ANALYTE_QUERY = StrictQuery(
     None,
     description=(
-        "An analyte name or code. Its whole family answers, so `P-ALAT`, `S-ALAT` and "
-        "`P—ALAT` all return the same rows."
+        "An analyte name or code, matched without case. Its whole family answers, so `alat`, "
+        "`P-ALAT`, `S-ALAT` and `P—ALAT` all return the same rows."
     ),
 )
 VACCINATION_KEYS = ("at", "created_at", "id", "vaccine")

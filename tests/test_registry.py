@@ -149,6 +149,24 @@ def test_the_analyte_fold_is_not_published_as_a_vocabulary():
     assert "SPECIMEN_STRIP" not in R.published_enums()
 
 
+def test_the_registry_version_is_a_digest_of_the_published_blocks():
+    import re
+
+    assert re.fullmatch(r"[0-9a-f]{16}", R.REGISTRY_VERSION)
+    blocks = R.published_blocks()
+    assert R.REGISTRY_VERSION == R._registry_digest(blocks)
+    enums = {**blocks["enums"], "CONDITION_STATUS": [*blocks["enums"]["CONDITION_STATUS"], "new"]}
+    assert R._registry_digest({**blocks, "enums": enums}) != R.REGISTRY_VERSION
+
+
+def test_family_codes_match_without_case_and_keep_the_printed_spelling():
+    assert set(R.family_codes("alat")) >= {"P-ALAT", "S-ALAT"}
+    assert "P(fPt)-LDL-kolesterol" in R.family_codes("ldl-kolesterol")
+    known = set(R.LAB_ANALYTES.values())
+    folded = {code for code in R.family_codes("p-alat") if code in known}
+    assert folded == {code for code in R.family_codes("P-ALAT") if code in known}
+
+
 def test_unknown_metric_unit_area_pattern_route_reject():
     with pytest.raises(ValidationError):
         R.resolve_metric("resting_hr")

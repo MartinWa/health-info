@@ -450,7 +450,10 @@ def test_the_analyte_filter_answers_a_whole_family(user, api):
 
     assert ids("ALAT") == {alat.pk, serum.pk}
     assert ids("P—ALAT") == {alat.pk, serum.pk}
+    assert ids("alat") == {alat.pk, serum.pk}
+    assert ids("p-alat") == {alat.pk, serum.pk}
     assert ids("U-Albumin") == {urine.pk}
+    assert ids("u-albumin") == {urine.pk}
     assert ids("Nothing-here") == set()
 
 

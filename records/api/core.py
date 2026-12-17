@@ -72,6 +72,31 @@ def _tell(error):
     return kind
 
 
+def _mark_collections(schema):
+    """Every paged collection's list operation carries `x-collection`, so no client infers it.
+
+    A path whose GET answers a `Page_` schema is a collection list; `writable` says whether a
+    POST on the same path writes it. The extension rides on the GET operation, so the path
+    item's keys stay verbs only. Item routes and `/validate` probes carry nothing.
+    """
+    for path, item in schema["paths"].items():
+        operation = item.get("get")
+        if operation is None or "{" in path:
+            continue
+        response = operation.get("responses", {}).get(200, {})
+        ref = (
+            response.get("content", {})
+            .get("application/json", {})
+            .get("schema", {})
+            .get("$ref", "")
+        )
+        if ref.rsplit("/", 1)[-1].startswith("Page_"):
+            operation["x-collection"] = {
+                "name": path.rstrip("/").rsplit("/", 1)[-1],
+                "writable": "post" in item,
+            }
+
+
 def _document_error_responses(schema):
     """Every operation answers the error shape, except a 401 where there is no token to send."""
     refs, definitions = models_json_schema(
@@ -125,6 +150,7 @@ class HealthInfoAPI(NinjaAPI):
         if key not in self._schemas:
             schema = super().get_openapi_schema(path_prefix=key)
             _document_error_responses(schema)
+            _mark_collections(schema)
             self._schemas[key] = schema
         return self._schemas[key]
 
