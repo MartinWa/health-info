@@ -105,7 +105,6 @@ def create_appointment(
         M.Appointment,
         request,
         data,
-        status="planned",
         practitioner=practitioner,
         key=idempotency_key,
     )
