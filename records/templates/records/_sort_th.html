@@ -1,0 +1,1 @@
+{% if header.url %}<th scope="col"{% if header.state %} aria-sort="{{ header.state }}"{% endif %}><a class="sort-link" href="{{ header.url }}">{{ header.label }}<svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></a></th>{% else %}<th scope="col">{{ header.label }}</th>{% endif %}

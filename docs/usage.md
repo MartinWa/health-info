@@ -77,7 +77,7 @@ outside the hard range is refused. The same rule holds in the API.
 
 Each kind of row has the same three pages, so learning one of them is learning all of them:
 
-- **The list** — 50 rows a page, newest first (appointments soonest first), with a source
+- **The list** — 50 rows a page, newest first, with a source
   badge on each row and a filter for where it came from, plus a filter that can hide the rows
   a correction replaced. "Nothing yet" and "no match for these filters" are different pages,
   and the pager elides instead of printing a hundred numbers.
@@ -87,6 +87,12 @@ Each kind of row has the same three pages, so learning one of them is learning a
 The record pages are: conditions, injuries, allergies, medications, vaccinations,
 practitioners, appointments, events, measurements, symptoms, check-ins and notes, plus goals
 and programmes.
+
+Every column header in a list is a link. One click sorts by that column, largest, newest or
+latest first, a second click turns the order around; the header in force carries the arrow,
+`aria-sort` says which way, and `?sort=` in the address keeps the order through a filter, a
+page or a bookmark. The bearer token list, the audit trail and the `All panels` table sort the
+same way. A sort key the list does not hold is ignored and the default order stands.
 
 Two rules show up on all of them. A row that belongs to another account is a `404`, never a
 `403`, because the lookup is scoped to you before it is a lookup. And a delete that would

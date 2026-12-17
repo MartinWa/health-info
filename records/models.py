@@ -929,7 +929,7 @@ class Appointment(Correctable):
     outcome_note = models.TextField(blank=True)
 
     class Meta(OwnedRecord.Meta):
-        ordering = ["at"]
+        ordering = ["-at"]
         indexes = [models.Index(fields=["user", "at"])]
 
     def clean(self):

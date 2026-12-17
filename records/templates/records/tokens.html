@@ -34,7 +34,7 @@
     <div class="table-wrap u-mt-24">
       <table class="data-table">
         <thead>
-          <tr><th scope="col">{% translate "Name" %}</th><th scope="col">{% translate "Prefix" %}</th><th scope="col">{% translate "Issued" %}</th><th scope="col">{% translate "Last used" %}</th><th scope="col">{% translate "Expires" %}</th><th scope="col">{% translate "State" %}</th><th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr>
+          <tr>{% for header in columns %}{% include "records/_sort_th.html" %}{% endfor %}<th scope="col"><span class="visually-hidden">{% translate "Actions" %}</span></th></tr>
         </thead>
         <tbody>
           {% for token in rows %}
