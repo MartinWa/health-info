@@ -147,6 +147,31 @@ def test_labs_list_groups_rows_into_panels(user, logged_in):
     assert [panel["count"] for panel in response.context["panels"]] == [2]
 
 
+def test_every_lab_block_starts_shut_so_the_page_reads_as_a_list_of_tests(user, logged_in):
+    lab(user)
+    lab(user, analyte="HbA1c")
+    body = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert body.count("data-print-open>") == 2
+    assert "data-print-open open>" not in body
+
+
+def test_the_raw_panel_list_is_the_one_block_drawn_as_secondary(user, logged_in):
+    lab(user)
+
+    body = logged_in.get(reverse("records:labs_list")).content.decode()
+
+    assert body.count("lab-group-raw") == 1
+
+
+def test_a_second_page_of_panels_arrives_open_so_paging_shows_something(user, logged_in):
+    for index in range(51):
+        lab(user, panel=f"Panel {index}")
+
+    body = logged_in.get(reverse("records:labs_list"), {"page": 2}).content.decode()
+
+    assert "data-print-open open>" in body
+
+
 def test_panel_detail_shows_only_its_own_collection(user, logged_in):
     first = lab(user)
     lab(user, analyte="HbA1c")

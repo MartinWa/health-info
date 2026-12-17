@@ -12,22 +12,13 @@
     </div>
   </div>
 
-  <form method="post" action="{% url 'records:state' domain %}" class="segmented" aria-label="{% translate "Is this recorded?" %}">
-    {% csrf_token %}
-    {% if state != "present" %}<button class="tap" name="state" value="unknown"{% if state == "unknown" %} aria-pressed="true"{% endif %}>{% translate "Not asked yet" %}</button>{% endif %}
-    <button class="tap" name="state" value="none"{% if state == "none" %} aria-pressed="true"{% endif %}>{% translate "None" %}</button>
-    <a class="tap" href="{% url 'records:labs_new' %}"{% if state == "present" %} aria-current="true"{% endif %}>{% translate "Yes…" %}</a>
-  </form>
-
   <div class="stack">
   {% for group in groups %}
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2>{% if group.label %}{{ group.label }}{% else %}{% translate "Other" %}{% endif %}</h2>
-        </div>
+    <details class="card lab-group" data-print-open>
+      <summary class="card-head">
+        <h2>{% if group.label %}{{ group.label }}{% else %}{% translate "Other" %}{% endif %}</h2>
         <span class="stat-sub">{% translate "Tests" %}: {{ group.count|num }}</span>
-      </div>
+      </summary>
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -56,28 +47,34 @@
           </tbody>
         </table>
       </div>
-    </section>
+    </details>
   {% endfor %}
 
   {% if panels %}
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr><th scope="col">{% translate "Panel" %}</th><th scope="col">{% translate "Collected" %}</th><th scope="col">{% translate "Results" %}</th><th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th></tr>
-        </thead>
-        <tbody>
-          {% for row in panels %}
-            <tr>
-              <td data-label="{% translate "Panel" %}">{{ row.panel }}</td>
-              <td data-label="{% translate "Collected" %}">{{ row.collected_at }}</td>
-              <td data-label="{% translate "Results" %}">{{ row.count|num }}</td>
-              <td class="row-actions"><a href="{{ row.url }}">{% translate "Open" %}</a></td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% include "records/pager.html" %}
+    <details class="card lab-group lab-group-raw" data-print-open{% if page_obj.number > 1 %} open{% endif %}>
+      <summary class="card-head">
+        <h2>{% translate "All panels" %}</h2>
+        <span class="stat-sub">{{ page_obj.paginator.count|num }}</span>
+      </summary>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th scope="col">{% translate "Panel" %}</th><th scope="col">{% translate "Collected" %}</th><th scope="col">{% translate "Results" %}</th><th scope="col"><span class="visually-hidden">{% translate "Open" %}</span></th></tr>
+          </thead>
+          <tbody>
+            {% for row in panels %}
+              <tr>
+                <td data-label="{% translate "Panel" %}">{{ row.panel }}</td>
+                <td data-label="{% translate "Collected" %}">{{ row.collected_at }}</td>
+                <td data-label="{% translate "Results" %}">{{ row.count|num }}</td>
+                <td class="row-actions"><a href="{{ row.url }}">{% translate "Open" %}</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "records/pager.html" %}
+    </details>
   {% else %}
     <div class="empty">
       <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6.5L6.2 17a3 3 0 0 0 2.7 4.4h6.2A3 3 0 0 0 17.8 17L14 9.5V3"/><path d="M7.6 15h8.8"/></svg>

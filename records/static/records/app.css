@@ -669,6 +669,36 @@ main {
 .more-domains summary::after { content: " +"; }
 .more-domains[open] summary::after { content: " −"; }
 
+.lab-group { padding: 10px 24px; }
+.lab-group[open] { padding: 24px; }
+.lab-group > summary {
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  min-height: 44px;
+  justify-content: flex-start;
+  margin-bottom: 0;
+}
+.lab-group > summary::-webkit-details-marker { display: none; }
+.lab-group > summary .stat-sub { margin-left: auto; }
+.lab-group > summary::after { content: " +"; color: var(--muted); }
+.lab-group[open] > summary { margin-bottom: 16px; }
+.lab-group[open] > summary::after { content: " −"; }
+
+.lab-group-raw {
+  background: var(--surface-2);
+  border-style: dashed;
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+.lab-group-raw > summary h2 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 /* --- Messages and alerts ------------------------------------------------------------- */
 
 .messages { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -720,8 +750,15 @@ table.data-table td a { font-weight: 500; }
   table.data-table { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
   table.data-table thead { display: none; }
   table.data-table tr + tr { border-top: 1px solid var(--border); }
-  table.data-table td { border: 0; padding: 6px 16px; }
-  table.data-table tr td:first-child { padding-top: 14px; font-weight: 600; color: var(--text); }
+  table.data-table td {
+    border: 0;
+    padding: 6px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  table.data-table tr td:first-child { display: block; padding-top: 14px; font-weight: 600; color: var(--text); }
   table.data-table tr td:last-child { padding-bottom: 14px; }
   table.data-table td::before {
     content: attr(data-label) ": ";
@@ -1384,5 +1421,16 @@ a.stat:hover { border-color: var(--border-strong); }
 
   details > summary {
     list-style: none;
+  }
+  .lab-group,
+  .lab-group[open] {
+    padding: 0;
+  }
+  .lab-group > summary::after,
+  .lab-group[open] > summary::after {
+    content: none;
+  }
+  .lab-group-raw {
+    background: none;
   }
 }

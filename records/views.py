@@ -956,7 +956,6 @@ def labs_list(request):
                 for row in page.object_list
             ],
             "groups": _analyte_groups(request.user),
-            "state": M.domain_state(request.user, "labs"),
         },
     )
 

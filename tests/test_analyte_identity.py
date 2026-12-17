@@ -131,6 +131,21 @@ def test_the_labs_page_groups_one_family_from_two_panels_and_drops_empty_groups(
     assert all(group["rows"] for group in groups)
 
 
+def test_the_check_up_measurements_have_groups_of_their_own(user, logged_in):
+    lab(user, "FEV1", "5.1", unit="L")
+    lab(user, "PTA 3000-4000-6000 left", "31", unit="dB HL")
+    lab(user, "PTA 3000-4000-6000 right", "25", unit="dB HL", at="2026-12-02T13:20:16")
+
+    groups = logged_in.get(reverse("records:labs_list")).context["groups"]
+
+    assert [group["label"] for group in groups] == ["Hörsel", "Lungfunktion"]
+    assert {row["label"] for row in groups[0]["rows"]} == {
+        "PTA 3000-4000-6000 left",
+        "PTA 3000-4000-6000 right",
+    }
+    assert [row["label"] for row in groups[1]["rows"]] == ["FEV1"]
+
+
 def test_an_unlisted_printed_name_keeps_a_page_of_its_own(user, logged_in):
     lab(user, "Fritt hemoglobin", "0.2")
 
