@@ -239,7 +239,6 @@ p:last-child { margin-bottom: 0; }
 :root[data-theme="dark"] .theme-icon-sun { display: none; }
 :root[data-theme="dark"] .theme-icon-moon { display: inline-flex; }
 
-.nav-more { position: relative; }
 .nav-more-toggle {
   display: inline-flex;
   align-items: center;
@@ -266,7 +265,25 @@ p:last-child { margin-bottom: 0; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.nav-more-panel { left: 0; top: calc(100% + 8px); width: min(46rem, calc(100vw - 2rem)); }
+.nav-more-toggle.is-current { color: var(--accent); font-weight: 600; }
+.nav-more-toggle.is-current span::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  vertical-align: middle;
+}
+.menu-panel.nav-more-panel {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: auto;
+  min-width: 14rem;
+  max-width: min(22rem, calc(100vw - 2rem));
+  grid-template-columns: minmax(0, 1fr);
+}
 .user-menu-panel {
   /* Four account rows do not need the room the navigation panel does: shrink to content,
      with a floor so the name and the shortest link line up, and a ceiling for a narrow phone. */
@@ -277,9 +294,6 @@ p:last-child { margin-bottom: 0; }
 }
 @media print {
   .nav-more { display: none; }
-}
-@supports selector(:popover-open) {
-  .nav-more-panel { position: fixed; inset: 4.5rem auto auto 1.25rem; }
 }
 .account { position: relative; }
 .account-toggle {
@@ -522,7 +536,7 @@ main {
 
 /* --- Pills, badges, states ---------------------------------------------------------- */
 
-.badge, .state {
+.badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -539,9 +553,6 @@ main {
 .badge-success { background: var(--success-soft); color: var(--success); }
 .badge-warning { background: var(--warning-soft); color: var(--warning); }
 .badge-danger { background: var(--danger-soft); color: var(--danger); }
-.state { background: var(--surface-2); color: var(--muted); font-weight: 500; }
-.state-present { background: var(--success-soft); color: var(--success); }
-.state-unknown { background: transparent; border-color: var(--border); color: var(--muted); }
 
 /* --- Today: medications ------------------------------------------------------------- */
 
@@ -640,7 +651,7 @@ main {
 .domain-list { list-style: none; margin: 0; padding: 0; }
 .domain-link {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 12px;
   padding: 11px 0;
@@ -650,8 +661,7 @@ main {
 .domain-list li + li .domain-link { border-top: 1px solid var(--border); }
 .domain-name { font-weight: 500; font-size: 14px; }
 .domain-summary { grid-column: 1; grid-row: 2; font-size: 12px; color: var(--muted); }
-.domain-action { grid-column: 3; grid-row: 1 / span 2; font-size: 13px; font-weight: 500; color: var(--accent); }
-.domain-link .state { grid-column: 2; grid-row: 1 / span 2; }
+.domain-action { grid-column: 2; grid-row: 1 / span 2; font-size: 13px; font-weight: 500; color: var(--accent); }
 .domain-link:hover .domain-name { color: var(--accent); }
 .more-domains { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
 .more-domains summary {
@@ -995,33 +1005,6 @@ textarea { min-height: 108px; resize: vertical; }
 }
 
 
-.segmented {
-  display: inline-flex;
-  gap: 2px;
-  margin: 0 0 20px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-}
-.segmented button, .segmented a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-}
-.segmented button:hover, .segmented a:hover { color: var(--text); }
-.segmented button[aria-pressed="true"], .segmented a[aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-
 @media (prefers-reduced-motion: reduce) {
   .btn, .take-btn { transition: none; }
 }
@@ -1111,6 +1094,7 @@ textarea { min-height: 108px; resize: vertical; }
 .plain li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .plain li:last-child { border-bottom: 0; }
 .plain li a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-weight: 500; text-decoration: none; }
+.plain-actions li form { margin-left: auto; }
 .plain.stacked li { display: block; }
 
 .panel-row { border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; min-width: 0; }
@@ -1367,7 +1351,6 @@ a.stat:hover { border-color: var(--border-strong); }
   .site-footer,
   .actions,
   .filters,
-  .segmented,
   .pager,
   .messages,
   .skip-link,

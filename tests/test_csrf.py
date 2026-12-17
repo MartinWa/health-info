@@ -53,7 +53,7 @@ def test_the_route_list_covers_the_state_changing_views():
         "records:quick_note",
         "records:purge",
         "records:export",
-        "records:state",
+        "records:domain_setting",
         "records:measurements_delete",
     } <= names
 

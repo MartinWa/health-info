@@ -305,12 +305,6 @@ msgstr "%(count)s områden totalt"
 msgid "Not recorded"
 msgstr "Ej registrerat"
 
-msgid "None"
-msgstr "Inget"
-
-msgid "On file"
-msgstr "Finns"
-
 msgid "Coming up"
 msgstr "På gång"
 
@@ -584,9 +578,6 @@ msgstr "Dölj rättade"
 msgid "Import"
 msgstr "Import"
 
-msgid "Is this recorded?"
-msgstr "Är detta registrerat?"
-
 msgid "Issue token"
 msgstr "Skapa nyckel"
 
@@ -638,9 +629,6 @@ msgstr "Inga poster matchar de här filtren."
 msgid "No tokens yet. Issue one to read this record over the API."
 msgstr "Inga nycklar än. Skapa en för att läsa journalen via API:et."
 
-msgid "Not asked yet"
-msgstr "Inte frågat än"
-
 msgid "Open"
 msgstr "Öppna"
 
@@ -676,6 +664,9 @@ msgstr "Föregående"
 
 msgid "Previous matches"
 msgstr "Tidigare träffar"
+
+msgid "Programme"
+msgstr "Program"
 
 msgid "Programmes"
 msgstr "Program"
@@ -800,11 +791,20 @@ msgstr "Verifierad"
 msgid "Version"
 msgstr "Version"
 
+msgid "Domains"
+msgstr "Domäner"
+
+msgid "A domain that is off keeps its rows: the app stops showing it and an assistant stops asking about it. Turning it back on brings everything back."
+msgstr "En domän som är av behåller sina poster: appen slutar visa den och en assistent slutar fråga om den. Slår du på den igen kommer allt tillbaka."
+
+msgid "Turn off"
+msgstr "Stäng av"
+
+msgid "Turn on"
+msgstr "Slå på"
+
 msgid "When"
 msgstr "När"
-
-msgid "Yes…"
-msgstr "Ja…"
 
 msgid "active"
 msgstr "aktiv"
@@ -851,20 +851,23 @@ msgstr "Lägg till den första posten"
 msgid "More"
 msgstr "Mer"
 
-msgid "Log"
-msgstr "Logga"
-
 msgid "Log something"
 msgstr "Logga något"
 
-msgid "Health context"
-msgstr "Hälsouppgifter"
-
-msgid "Planning"
-msgstr "Planering"
-
 msgid "Find and manage"
 msgstr "Hitta och hantera"
+
+msgid "Health"
+msgstr "Hälsa"
+
+msgid "Plans"
+msgstr "Planering"
+
+msgid "Manage"
+msgstr "Hantera"
+
+msgid "Log a dose"
+msgstr "Logga en dos"
 
 msgid "%(importance)s of 5"
 msgstr "%(importance)s av 5"

@@ -36,26 +36,27 @@ last weight, the next dose due, and how many follow-ups are due. Under them:
 - **The next appointments**, the three planned ones that are closest
 - **The weight trend**, one line over the recent measurements
 - **Recent activity**, the newest few rows across every kind
-- **Where the record stands**: one line per domain, labelled `present`, `none` or `unknown`,
-  so a gap is visible instead of being mistaken for "nothing wrong"
+- **Where the record stands**: one line per domain, with what it holds and a link to it, so an
+  empty domain reads as empty instead of being mistaken for "nothing wrong"
 
 A strip at the top appears when a client has written rows that still need a look; it links
 to [reviewing client writes](#reviewing-client-writes).
 
-A domain's own page carries a small control with two answers: `unknown` (nobody has said) and
-`none` (it was checked, there is nothing). `present` is derived, never stored: a domain holding
-a current row the owner has not dismissed is recorded. The two answers are the owner's own, and
-they outlive rows older than the answer, so "no current injuries" survives a 2023 injury that
-stays readable; a row saved afterwards takes the domain back to `present`. While the domain
-answers itself the "not asked yet" answer is not offered, because the rows already answer it;
-after you answer `none` it is, so that you can take the answer back. `/labs` does not carry
-that control: a result is either there or it is not, so the page shows the results and the
-buttons that add one, and `PUT /api/v1/state/labs` is how a client says otherwise.
+No page asks whether a domain was checked, and no page prints a state word: a list shows the
+rows it holds, and an empty one says so. A domain that is not part of the record is turned off
+on [settings](#settings-export-and-purge), which keeps every row it holds and takes it out of
+the app; recording that a domain is `unknown` or `none` is the API's job, with
+`PUT /api/v1/state/{domain}`.
 
 ## Logging something
 
-`Log something` in the header opens `/quick`: six tiles for a blood-pressure reading, a
-dose, a symptom, a check-in, a note and an event. Logging from the kitchen counter is one
+The header is `Today` plus four groups — Entries, Health, Plans and Manage — so a page outside
+Today is two taps away, and the group holding the page you are on is marked. Your own name and
+the environment are singletons: they live on `/settings`.
+
+`Log something` in the Entries group opens `/quick`: six tiles for a blood-pressure reading, a
+dose, a symptom, a check-in, a note and an event, less the tiles of any domain that is turned
+off. Logging from the kitchen counter is one
 screen and one tap: five of the six return to the dashboard, and the blood-pressure one opens
 the reading it just wrote.
 
@@ -293,7 +294,16 @@ exposes for its account.
 
 `/settings` is the summary of the account — name, timezone, units, how many tokens are active,
 the app version — and links to everything else: the person, the environment, the password,
-tokens, the review queue, the audit trail, search, export and purge. It edits nothing itself.
+tokens, the review queue, the audit trail, search, export and purge.
+
+It is also the one page that writes: **Domains** turns each of the thirteen answerable domains
+on or off, one tap per domain, with no save button. A domain that is off keeps every row it
+holds. The app stops offering it — its row in the header group, its tile on `/quick`, its line
+and its cards on the dashboard, so no dose count, weight chart or appointment for it is left
+behind — and a client reading `GET /api/v1/summary` sees `enabled: false` for it and no longer
+finds it in `missing`. The collection still lists and accepts rows, so a write that
+arrives while a domain is off is kept and comes back when the domain does. Deleting all health
+data resets every switch to on.
 
 `/export` streams a zip with one `healthinfo-export.json` written from a single snapshot of
 the database. It leaves out API tokens and the audit trail, so the copy a delete keeps of a row

@@ -1,4 +1,4 @@
-"""UI smoke: the survival surfaces, the segmented state control, no echoed values."""
+"""UI smoke: the survival surfaces, no echoed values."""
 
 import json
 import logging
@@ -78,13 +78,14 @@ def test_favicon_ico_redirects_to_the_icon(client):
     assert icon.read_bytes()[:4] == b"\x00\x00\x01\x00"
 
 
-def test_dashboard_starts_every_domain_unknown(logged_in):
+def test_dashboard_starts_every_domain_unknown(user, logged_in):
     response = logged_in.get(reverse("records:dashboard"))
     assert response.status_code == 200
-    states = {line["domain"]: line["state"] for line in response.context["lines"]}
-    assert states["conditions"] == "unknown"
-    assert states["measurements"] == "unknown"
-    assert "Not asked yet" not in "".join(states.values())
+    lines = {line["domain"] for line in response.context["lines"]}
+    assert {"conditions", "measurements"} <= lines
+    assert M.domain_state(user, "conditions") == "unknown"
+    assert M.domain_state(user, "measurements") == "unknown"
+    assert "Not asked yet" not in response.content.decode()
 
 
 def test_blood_pressure_creates_a_panel_and_two_component_rows(user, logged_in):
@@ -134,14 +135,6 @@ def test_checkin_stores_six_ratings(user, logged_in):
         getattr(checkin, field)
         for field in ("energy", "mood", "hunger", "soreness", "sleep_quality", "stress")
     ] == [3] * 6
-
-
-def test_domain_state_control_distinguishes_unknown_from_none(user, logged_in):
-    response = logged_in.post(reverse("records:state", args=["conditions"]), {"state": "none"})
-    assert response.status_code == 303
-    assert M.domain_state(user, "conditions") == "none"
-    M.Condition._default_manager.create(user=user, name="Asthma")
-    assert M.domain_state(user, "conditions") == "present"
 
 
 def test_form_errors_never_echo_the_submitted_value(user, logged_in):
@@ -449,21 +442,13 @@ def test_a_missing_measurement_time_is_a_field_error(user, logged_in):
     assert not M.Measurement._default_manager.filter(user=user).exists()
 
 
-def test_a_list_with_no_rows_offers_all_three_states(user, logged_in):
-    body = logged_in.get(reverse("records:conditions_list")).content.decode()
-    assert "Not asked yet" in body
-    assert 'value="none"' in body
-    assert "Yes…" in body
-    # Yes… is the new-record form for this domain, not a fourth state to post.
-    assert re.search(
-        rf'<a class="tap" href="{re.escape(reverse("records:conditions_new"))}"', body
-    ), body
-
-
-def test_present_is_not_a_state_a_form_can_post(user, logged_in):
-    response = logged_in.post(reverse("records:state", args=["conditions"]), {"state": "present"})
-    assert response.status_code == 404
-    assert M.domain_state(user, "conditions") == "unknown"
+def test_no_page_offers_a_state_control(logged_in):
+    for name in ("records:conditions_list", "records:allergies_list", "records:labs_list"):
+        body = logged_in.get(reverse(name)).content.decode()
+        assert "Is this recorded?" not in body, name
+        assert "Not asked yet" not in body, name
+        assert 'value="none"' not in body, name
+        assert 'class="tap"' not in body, name
 
 
 def test_the_quick_page_links_to_the_blood_pressure_panel(logged_in):
@@ -658,20 +643,13 @@ def test_the_medication_form_carries_the_whole_schedule_builder(user, logged_in)
     }
 
 
-def test_a_present_domain_offers_none_and_keeps_yes(user, logged_in):
+def test_the_source_filter_empties_the_table_while_the_domain_stays_present(user, logged_in):
     M.Allergy._default_manager.create(user=user, substance="Pollen", source="owner")
 
     response = logged_in.get(reverse("records:allergies_list") + "?source=client")
 
-    body = response.content.decode()
     assert M.domain_state(user, "allergies") == "present"
-    assert response.context["rows"] == []  # the filter empties the table
-    assert "Not asked yet" not in body  # the rows already answer the question
-    assert 'value="none"' in body
-    assert re.search(
-        rf'<a class="tap" href="{re.escape(reverse("records:allergies_new"))}" aria-current="true"',
-        body,
-    ), body
+    assert response.context["rows"] == []
 
 
 def record_form(body):
@@ -711,49 +689,10 @@ def test_the_plain_measurement_form_keeps_its_own_order(logged_in):
     assert form.count('type="submit"') == 1
 
 
-@pytest.mark.parametrize("state", ["unknown", "none"])
-def test_the_owner_answer_is_stored_even_beside_a_row_and_a_later_row_takes_it_back(
-    state, user, logged_in
-):
-    url = reverse("records:state", args=["allergies"])
-    page = logged_in.get(reverse("records:allergies_list"))
-    assert "Not asked yet" in page.content.decode()  # the page said the domain was unasked
-    M.Allergy._default_manager.create(user=user, substance="Pollen")
+def test_the_list_page_still_offers_the_new_record_form(logged_in):
+    body = logged_in.get(reverse("records:labs_list")).content.decode()
 
-    response = logged_in.post(url, {"state": state})
-
-    assert response.status_code == 303
-    assert M.DomainState._default_manager.get(user=user, domain="allergies").state == state
-    assert M.domain_state(user, "allergies") == ("none" if state == "none" else "present")
-    assert M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
-
-    M.Allergy._default_manager.create(user=user, substance="Birch")
-
-    assert M.domain_state(user, "allergies") == "present"
-
-
-@pytest.mark.parametrize("state", ["unknown", "none"])
-def test_an_unasked_domain_still_stores_the_state_it_was_given(state, user, logged_in):
-    response = logged_in.post(reverse("records:state", args=["allergies"]), {"state": state})
-
-    assert response.status_code == 303
-    assert M.domain_state(user, "allergies") == state
-    assert M.DomainState._default_manager.get(user=user, domain="allergies").state == state
-    assert M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
-
-
-def test_the_labs_page_does_not_ask_a_domain_question_its_rows_already_answer(user, logged_in):
-    empty = logged_in.get(reverse("records:labs_list")).content.decode()
-    assert "Is this recorded?" not in empty
-    assert 'value="none"' not in empty
-    assert reverse("records:labs_new") in empty
-
-    M.Lab._default_manager.create(
-        user=user, panel="Lipids", analyte="LDL", value=2.5, collected_at=timezone.now()
-    )
-    filled = logged_in.get(reverse("records:labs_list")).content.decode()
-    assert "Is this recorded?" not in filled
-    assert 'value="none"' not in filled
+    assert reverse("records:labs_new") in body
 
 
 def test_a_refused_time_keeps_the_weekly_schedule_and_lands_on_the_times_field(
@@ -996,26 +935,15 @@ def test_a_filter_value_the_list_ignores_does_not_claim_to_have_hidden_anything(
         assert "Nothing recorded yet." in rendered
 
 
-def test_a_domain_answered_none_prints_the_answer_not_a_count(user, logged_in):
+def test_a_domain_answered_none_prints_its_count_on_the_dashboard(user, logged_in):
     M.Allergy._default_manager.create(user=user, substance="Pollen")
     M.DomainState._default_manager.create(user=user, domain="allergies", state="none")
 
     response = logged_in.get(reverse("records:dashboard"))
 
     row = next(r for r in response.context["lines"] if r["domain"] == "allergies")
-    assert row["state"] == "none"
-    assert row["summary"] == "None"
-
-
-def test_a_domain_with_rows_does_not_offer_to_be_called_unasked(user, logged_in):
-    url = reverse("records:allergies_list")
-    empty = logged_in.get(url).content.decode()
-    M.Allergy._default_manager.create(user=user, substance="Pollen")
-
-    filled = logged_in.get(url).content.decode()
-
-    assert "Not asked yet" in empty
-    assert "Not asked yet" not in filled
+    assert row["summary"] == "1 recorded"
+    assert M.domain_state(user, "allergies") == "none"
 
 
 def test_an_edit_url_asks_a_stranger_to_sign_in(user):

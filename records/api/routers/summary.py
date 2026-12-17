@@ -65,6 +65,7 @@ def build_summary(request):
     last_lab = M.Lab._default_manager.filter(user=user).order_by("-collected_at").first()
     zone = S.account_timezone(user)
     answered = {row.domain: row for row in M.DomainState._default_manager.filter(user=user)}
+    disabled = M.disabled_domains(user)
 
     def answered_at(domain):
         """When the answer that set this state landed; a row that took it back leaves none."""
@@ -138,6 +139,7 @@ def build_summary(request):
             {
                 "domain": domain,
                 "state": state_of(domain),
+                "enabled": domain not in disabled,
                 "updated_at": answered_at(domain),
             }
             for domain in R.DOMAINS
@@ -146,7 +148,9 @@ def build_summary(request):
         "missing": [
             domain
             for domain in R.DOMAINS
-            if domain in R.NONE_ELIGIBLE and state_of(domain) == "unknown"
+            if domain in R.NONE_ELIGIBLE
+            and domain not in disabled
+            and state_of(domain) == "unknown"
         ],
         "memory": {
             "pinned": M.MemoryEntry._default_manager.filter(

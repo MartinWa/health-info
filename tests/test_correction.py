@@ -1606,13 +1606,17 @@ def _delete_token_form(user, logged_in):
     return reverse("records:token_delete", args=[token.pk]), {}, M.ApiToken
 
 
-def _state_form(user, logged_in):
-    return reverse("records:state", args=["goals"]), {"state": "none"}, M.DomainState
+def _domain_setting_form(user, logged_in):
+    return (
+        reverse("records:domain_setting", args=["goals"]),
+        {"enabled": "off"},
+        M.DomainSetting,
+    )
 
 
 UI_WRITES = {
     "dose": _dose_form,
-    "domain state": _state_form,
+    "domain setting": _domain_setting_form,
     "correction": _correction_form,
     "token revoke": _revoke_form,
     "token delete": _delete_token_form,

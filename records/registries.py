@@ -126,6 +126,54 @@ DOMAINS = (
 # carries no state control, so none of the three can be answered with "none".
 NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment", "program"}
 
+SWITCHABLE = frozenset(NONE_ELIGIBLE)
+
+NAV_GROUPS = (
+    (
+        "Entries",
+        (
+            ("Log something", "records:quick", None),
+            ("Log a dose", "records:quick_dose", "medications"),
+            ("Timeline", "records:timeline", None),
+            ("Symptoms", "records:symptoms_list", "symptoms"),
+            ("Check-ins", "records:checkins_list", "checkins"),
+            ("Notes", "records:notes_list", "notes"),
+            ("Events", "records:events_list", None),
+            ("Measurements", "records:measurements_list", "measurements"),
+            ("Labs", "records:labs_list", "labs"),
+        ),
+    ),
+    (
+        "Health",
+        (
+            ("Conditions", "records:conditions_list", "conditions"),
+            ("Injuries", "records:injuries_list", "injuries"),
+            ("Allergies", "records:allergies_list", "allergies"),
+            ("Vaccinations", "records:vaccinations_list", "vaccinations"),
+            ("Medication courses", "records:medications_list", "medications"),
+            ("Regimen", "records:regimen", "medications"),
+            ("Appointments", "records:appointments_list", "appointments"),
+            ("Practitioners", "records:practitioners_list", None),
+        ),
+    ),
+    (
+        "Plans",
+        (
+            ("Goals", "records:goals_list", "goals"),
+            ("Programmes", "records:programs_list", None),
+        ),
+    ),
+    (
+        "Manage",
+        (
+            ("Search", "records:search", None),
+            ("Memory", "records:memory_list", "memory"),
+            ("Proposals", "records:proposals", None),
+            ("Audit", "records:audit", None),
+        ),
+    ),
+)
+
 ROUTES = (
     "oral",
     "sublingual",

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from django.urls import reverse
 from django.utils import formats, timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_lazy
 
 from records import models as M
 from records import registries as R
@@ -12,22 +12,22 @@ from records import schedule as S
 from records.templatetags.formatting import num as number
 
 DOMAIN_LABELS = {
-    "identity": "Person",
-    "environment": "Environment",
-    "goals": "Goals",
-    "program": "Programme",
-    "conditions": "Conditions",
-    "injuries": "Injuries",
-    "allergies": "Allergies",
-    "medications": "Medications",
-    "measurements": "Measurements",
-    "symptoms": "Symptoms",
-    "checkins": "Check-ins",
-    "labs": "Labs",
-    "vaccinations": "Vaccinations",
-    "appointments": "Appointments",
-    "notes": "Notes",
-    "memory": "Memory",
+    "identity": gettext_lazy("Person"),
+    "environment": gettext_lazy("Environment"),
+    "goals": gettext_lazy("Goals"),
+    "program": gettext_lazy("Programme"),
+    "conditions": gettext_lazy("Conditions"),
+    "injuries": gettext_lazy("Injuries"),
+    "allergies": gettext_lazy("Allergies"),
+    "medications": gettext_lazy("Medications"),
+    "measurements": gettext_lazy("Measurements"),
+    "symptoms": gettext_lazy("Symptoms"),
+    "checkins": gettext_lazy("Check-ins"),
+    "labs": gettext_lazy("Labs"),
+    "vaccinations": gettext_lazy("Vaccinations"),
+    "appointments": gettext_lazy("Appointments"),
+    "notes": gettext_lazy("Notes"),
+    "memory": gettext_lazy("Memory"),
 }
 
 
@@ -279,15 +279,16 @@ def domain_lines(user):
             "Open",
         ),
     ]
+    disabled = M.disabled_domains(user)
     rows = []
     for domain, summary, url_name, action in lines:
-        state = M.domain_state(user, domain)
+        if domain in disabled:
+            continue
         rows.append(
             {
                 "domain": domain,
                 "label": DOMAIN_LABELS.get(domain, domain.capitalize()),
-                "state": state,
-                "summary": gettext("None") if state == "none" else summary,
+                "summary": summary,
                 "url": reverse(url_name),
                 "action": action,
             }

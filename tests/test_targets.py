@@ -25,9 +25,9 @@ HEIGHT_ONLY = (
     r"button\.tap",
     r"\.pager a",
     r"\.filters a",
-    r"\.segmented (button|a)",
     r"\.skip-btn",
     r"\.menu-panel (a|button)",
+    r"\.nav-more-toggle",
 )
 # Form fields take the width of the form, so they must say so.
 FIELD = (r'input\[type="text"\]', r'input\[type="number"\]', r"^select$", r"^textarea$")

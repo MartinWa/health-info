@@ -24,6 +24,7 @@ from django.forms import formset_factory
 from django.http import (
     Http404,
     HttpResponse,
+    HttpResponseBadRequest,
     HttpResponseNotAllowed,
     HttpResponsePermanentRedirect,
     HttpResponseRedirect,
@@ -163,7 +164,6 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
     template_name = "records/list.html"
     paginate_by = 50
     title = ""
-    domain = None
     columns = ()
     detail_url_name = None
     new_url_name = None
@@ -199,7 +199,6 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
         context = super().get_context_data(**kwargs)
         context.update(
             title=self.title,
-            domain=self.domain,
             column_labels=[label for label, _ in self.columns],
             rows=[
                 {
@@ -215,7 +214,6 @@ class RecordList(LoginRequiredMixin, OwnedMixin, ListView):
             ],
             new_url=reverse(self.new_url_name) if self.new_url_name else None,
             empty_text=self.empty_text,
-            state=M.domain_state(self.request.user, self.domain) if self.domain else None,
             source_filter=self.source_filter,
             can_be_corrected=self.can_be_corrected,
             corrected_filter=self.corrected_filter,
@@ -450,7 +448,6 @@ RESOURCES = {
         "model": M.Goal,
         "form": F.GoalForm,
         "title": gettext_lazy("Goals"),
-        "domain": "goals",
         "columns": [
             (gettext_lazy("Metric"), "metric"),
             (gettext_lazy("Direction"), "direction"),
@@ -477,7 +474,6 @@ RESOURCES = {
         "model": M.Program,
         "form": F.ProgramForm,
         "title": gettext_lazy("Programmes"),
-        "domain": None,
         "columns": [
             (gettext_lazy("Name"), "name"),
             (gettext_lazy("Phase"), "phase"),
@@ -500,7 +496,6 @@ RESOURCES = {
         "model": M.Condition,
         "form": F.ConditionForm,
         "title": gettext_lazy("Conditions"),
-        "domain": "conditions",
         "columns": [
             (gettext_lazy("Name"), "name"),
             (gettext_lazy("Since"), "since"),
@@ -526,7 +521,6 @@ RESOURCES = {
         "model": M.Injury,
         "form": F.InjuryForm,
         "title": gettext_lazy("Injuries"),
-        "domain": "injuries",
         "columns": [
             (gettext_lazy("Area"), "area"),
             (gettext_lazy("Side"), "side"),
@@ -551,7 +545,6 @@ RESOURCES = {
         "model": M.Allergy,
         "form": F.AllergyForm,
         "title": gettext_lazy("Allergies"),
-        "domain": "allergies",
         "columns": [
             (gettext_lazy("Substance"), "substance"),
             (gettext_lazy("Type"), "type"),
@@ -574,7 +567,6 @@ RESOURCES = {
         "model": M.Medication,
         "form": F.MedicationForm,
         "title": gettext_lazy("Medications"),
-        "domain": "medications",
         "columns": [
             (gettext_lazy("Substance"), "substance"),
             (gettext_lazy("Strength"), "strength"),
@@ -606,7 +598,6 @@ RESOURCES = {
         "model": M.Vaccination,
         "form": F.VaccinationForm,
         "title": gettext_lazy("Vaccinations"),
-        "domain": "vaccinations",
         "columns": [
             (gettext_lazy("Vaccine"), "vaccine"),
             (gettext_lazy("Status"), "status"),
@@ -630,7 +621,6 @@ RESOURCES = {
         "model": M.Practitioner,
         "form": F.PractitionerForm,
         "title": gettext_lazy("Practitioners"),
-        "domain": None,
         "columns": [
             (gettext_lazy("Name"), "name"),
             (gettext_lazy("Specialty"), "specialty"),
@@ -642,7 +632,6 @@ RESOURCES = {
         "model": M.Appointment,
         "form": F.AppointmentForm,
         "title": gettext_lazy("Appointments"),
-        "domain": "appointments",
         "columns": [
             (gettext_lazy("At"), "at"),
             (gettext_lazy("Practitioner"), "practitioner_name"),
@@ -665,7 +654,6 @@ RESOURCES = {
         "model": M.Event,
         "form": F.EventForm,
         "title": gettext_lazy("Events"),
-        "domain": None,
         "columns": [
             (gettext_lazy("Kind"), "kind"),
             (gettext_lazy("Start"), "start"),
@@ -679,7 +667,6 @@ RESOURCES = {
         "user_filter": {"parent__isnull": True},
         "prefetch": ("components",),
         "title": gettext_lazy("Measurements"),
-        "domain": "measurements",
         "columns": [
             (gettext_lazy("At"), "at"),
             (gettext_lazy("Metric"), "metric"),
@@ -702,7 +689,6 @@ RESOURCES = {
         "model": M.Symptom,
         "form": F.SymptomForm,
         "title": gettext_lazy("Symptoms"),
-        "domain": "symptoms",
         "columns": [
             (gettext_lazy("Name"), "name"),
             (gettext_lazy("Onset"), "onset_at"),
@@ -728,7 +714,6 @@ RESOURCES = {
         "model": M.Checkin,
         "form": F.CheckinForm,
         "title": gettext_lazy("Check-ins"),
-        "domain": "checkins",
         "columns": [
             (gettext_lazy("At"), "at"),
             (gettext_lazy("Energy"), "energy"),
@@ -741,7 +726,6 @@ RESOURCES = {
         "model": M.Note,
         "form": F.NoteForm,
         "title": gettext_lazy("Notes"),
-        "domain": "notes",
         "columns": [(gettext_lazy("At"), "at"), (gettext_lazy("Note"), "body")],
         "detail_fields": ["at", "body", "tags", "source", "reported_by"],
     },
@@ -776,7 +760,6 @@ def resource_views(slug, config):
         {
             "model": config["model"],
             "title": config["title"],
-            "domain": config["domain"],
             "columns": config["columns"],
             "queryset_filter": config.get("user_filter", {}),
             "new_url_name": f"{names}_new",
@@ -1151,7 +1134,6 @@ def labs_import(request):
         "records/labs_import.html",
         {
             "title": gettext_lazy("Import lab results"),
-            "domain": "labs",
             "form": form,
             "errors": errors,
             "preview": preview,
@@ -1289,6 +1271,7 @@ def dashboard(request):
     )
     follow_ups = follow_up_query.order_by("due_at")[:5]
     profile = {"identity", "environment", "conditions", "allergies", "medications"}
+    off = M.disabled_domains(user)
     context = {
         "title": gettext_lazy("Today"),
         "lines": lines,
@@ -1302,20 +1285,31 @@ def dashboard(request):
             }
             for obj, kind, note in review
         ],
-        "appointments": M.upcoming_appointments(user).order_by("at")[:3],
+        "appointments": []
+        if "appointments" in off
+        else M.upcoming_appointments(user).order_by("at")[:3],
         "slots": slots,
         "dose_groups": groups,
-        "stats": _dashboard_stats(
-            summary.dose_progress(groups), weight, summary.next_dose(slots), follow_up_query.count()
-        ),
-        "chart": weight,
-        "heatmap": summary.adherence_weeks(user),
-        "all_taken": bool(slots) and all(slot["status"] == "taken" for slot in slots),
+        "stats": [
+            stat
+            for stat in _dashboard_stats(
+                summary.dose_progress(groups),
+                weight,
+                summary.next_dose(slots),
+                follow_up_query.count(),
+            )
+            if stat["domain"] not in off
+        ],
+        "chart": None if "measurements" in off else weight,
+        "heatmap": {} if "medications" in off else summary.adherence_weeks(user),
+        "all_taken": "medications" not in off
+        and bool(slots)
+        and all(slot["status"] == "taken" for slot in slots),
         "recent": summary.recent_activity(user),
         "today": today,
         "greeting": _greeting(),
         "review_url": reverse("records:memory_review"),
-        "follow_ups": follow_ups,
+        "follow_ups": [] if "memory" in off else follow_ups,
     }
     return render(request, "records/dashboard.html", context)
 
@@ -1325,18 +1319,21 @@ def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
     if progress["total"]:
         doses = {
             "label": gettext("Doses today"),
+            "domain": "medications",
             "value": f"{progress['taken']} / {progress['total']}",
             "sub": gettext("%(percent)s%% logged") % {"percent": progress["percent"]},
         }
     else:
         doses = {
             "label": gettext("Doses today"),
+            "domain": "medications",
             "value": "—",
             "sub": gettext("Nothing scheduled"),
         }
     if weight:
         last_weight = {
             "label": gettext("Last weight"),
+            "domain": "measurements",
             "value": f"{weight['last']['text']} {weight['unit']}".strip(),
             "sub": formats.date_format(timezone.localtime(weight["last"]["when"]), "j M Y"),
             "url": reverse("records:measurements_list"),
@@ -1344,6 +1341,7 @@ def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
     else:
         last_weight = {
             "label": gettext("Last weight"),
+            "domain": "measurements",
             "value": "—",
             "sub": gettext("Not recorded"),
             "url": reverse("records:measurements_list"),
@@ -1351,17 +1349,24 @@ def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
     if upcoming:
         next_dose = {
             "label": gettext("Next dose"),
+            "domain": "medications",
             "value": formats.date_format(timezone.localtime(upcoming["scheduled_for"]), "H:i"),
             "sub": upcoming["substance"],
         }
     else:
-        next_dose = {"label": gettext("Next dose"), "value": gettext("None left"), "sub": ""}
+        next_dose = {
+            "label": gettext("Next dose"),
+            "domain": "medications",
+            "value": gettext("None left"),
+            "sub": "",
+        }
     return [
         doses,
         last_weight,
         next_dose,
         {
             "label": gettext("Follow-ups due"),
+            "domain": "memory",
             "value": str(due_follow_ups),
             "sub": gettext("open"),
             "url": reverse("records:memory_list"),
@@ -1434,41 +1439,6 @@ def program_page_moved(request):
             reverse("records:programs_detail", args=[int(program_id)])
         )
     return HttpResponsePermanentRedirect(reverse("records:programs_list"))
-
-
-@login_required
-def set_domain_state(request, domain):
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
-    url_name = DOMAIN_URLS.get(domain)
-    if url_name is None:
-        raise Http404
-    state = request.POST.get("state")
-    if state not in ("unknown", "none"):
-        raise Http404
-    with transaction.atomic():
-        M.DomainState._default_manager.update_or_create(
-            user=request.user, domain=domain, defaults={"state": state}
-        )
-        audit(request.user, "domain_state", "records.DomainState", domain, {"state": state})
-    return see_other(reverse(url_name))
-
-
-DOMAIN_URLS = {
-    "goals": "records:goals_list",
-    "conditions": "records:conditions_list",
-    "injuries": "records:injuries_list",
-    "allergies": "records:allergies_list",
-    "medications": "records:medications_list",
-    "vaccinations": "records:vaccinations_list",
-    "appointments": "records:appointments_list",
-    "measurements": "records:measurements_list",
-    "symptoms": "records:symptoms_list",
-    "checkins": "records:checkins_list",
-    "notes": "records:notes_list",
-    "labs": "records:labs_list",
-    "memory": "records:memory_list",
-}
 
 
 # --- Quick add -------------------------------------------------------------------------
@@ -2240,6 +2210,7 @@ def token_delete(request, pk):
 def settings_page(request):
     user = request.user
     person = M.Person._default_manager.filter(user=user).first()
+    off = M.disabled_domains(user)
     return render(
         request,
         "records/settings.html",
@@ -2250,8 +2221,35 @@ def settings_page(request):
             .exclude(expires_at__lte=timezone.now())
             .count(),
             "version": settings.APP_VERSION,
+            "domains": [
+                {
+                    "domain": domain,
+                    "label": summary.DOMAIN_LABELS[domain],
+                    "enabled": domain not in off,
+                }
+                for domain in R.DOMAINS
+                if domain in R.SWITCHABLE
+            ],
         },
     )
+
+
+@login_required
+def domain_setting(request, domain):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if domain not in R.SWITCHABLE:
+        raise Http404
+    value = request.POST.get("enabled")
+    if value not in {"on", "off"}:
+        return HttpResponseBadRequest()
+    enabled = value == "on"
+    with transaction.atomic():
+        M.DomainSetting._default_manager.update_or_create(
+            user=request.user, domain=domain, defaults={"enabled": enabled}
+        )
+        audit(request.user, "domain_setting", "records.DomainSetting", domain, {"enabled": enabled})
+    return see_other(reverse("records:settings"))
 
 
 @login_required

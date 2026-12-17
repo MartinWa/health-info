@@ -29,7 +29,8 @@
 
   document.addEventListener("submit", function (event) {
     if (!event.target) return;
-    if (!samePage(new URL(event.target.action, window.location.href))) return;
+    const keeps = event.target.hasAttribute("data-keep-scroll");
+    if (!keeps && !samePage(new URL(event.target.action, window.location.href))) return;
     remember();
   });
 

@@ -452,4 +452,4 @@ def test_the_dashboard_lab_line_links_to_labs(user, logged_in):
     response = logged_in.get(reverse("records:dashboard"))
     labs = next(line for line in response.context["lines"] if line["domain"] == "labs")
     assert labs["url"] == reverse("records:labs_list")
-    assert labs["state"] == "present"
+    assert M.domain_state(user, "labs") == "present"
