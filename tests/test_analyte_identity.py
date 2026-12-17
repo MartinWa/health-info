@@ -126,7 +126,7 @@ def test_the_labs_page_groups_one_family_from_two_panels_and_drops_empty_groups(
     response = logged_in.get(reverse("records:labs_list"))
 
     groups = response.context["groups"]
-    liver = next(group for group in groups if group["label"] == "Leverstatus")
+    liver = next(group for group in groups if group["label"] == "Liver function tests")
     assert [(row["label"], row["count"]) for row in liver["rows"]] == [("ALAT", 2)]
     assert all(group["rows"] for group in groups)
 
@@ -137,7 +137,7 @@ def test_the_labs_page_groups_a_case_variant_with_its_family(user, logged_in):
 
     groups = logged_in.get(reverse("records:labs_list")).context["groups"]
 
-    liver = next(group for group in groups if group["label"] == "Leverstatus")
+    liver = next(group for group in groups if group["label"] == "Liver function tests")
     assert [(row["label"], row["count"]) for row in liver["rows"]] == [("ALAT", 2)]
     row = liver["rows"][0]
     page = logged_in.get(row["url"])
@@ -152,7 +152,7 @@ def test_the_check_up_measurements_have_groups_of_their_own(user, logged_in):
 
     groups = logged_in.get(reverse("records:labs_list")).context["groups"]
 
-    assert [group["label"] for group in groups] == ["Hörsel", "Lungfunktion"]
+    assert [group["label"] for group in groups] == ["Audiometry", "Spirometry"]
     assert {row["label"] for row in groups[0]["rows"]} == {
         "PTA 3000-4000-6000 left",
         "PTA 3000-4000-6000 right",
@@ -340,7 +340,7 @@ def test_mcv_is_one_test_however_the_report_spelled_it(user, logged_in):
     lab(user, "Erc(B)-MCV", "93", unit="fL", at="2026-03-12T08:47")
 
     groups = logged_in.get(reverse("records:labs_list")).context["groups"]
-    blood = next(group for group in groups if group["label"] == "Blodstatus")
+    blood = next(group for group in groups if group["label"] == "Full blood count")
 
     assert [row["label"] for row in blood["rows"]] == ["Erc(B)-MCV"]
     assert blood["rows"][0]["count"] == 2

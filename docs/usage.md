@@ -190,8 +190,8 @@ its name or its unit another way, because the folded names and units are what ge
 
 `/labs` is tests, not dates: one block per clinical group, one row per test, showing its newest
 value, the reference interval that came with that value, when it was collected and how many
-values exist. The check-up measurements have groups of their own — `Hörsel` for the audiogram's
-pure-tone averages and `Lungfunktion` for the spirometry — and a test the groups do not name
+values exist. The check-up measurements have groups of their own — `Audiometry` for the audiogram's
+pure-tone averages and `Spirometry` for the spirometry — and a test the groups do not name
 lands under `Other` rather than vanishing. Below the groups, `All panels` is the raw list, one
 row per collection time, drawn quieter than the groups — a tinted, dashed card with a small
 muted label — so it reads as the paperwork behind the series rather than one more test. Every

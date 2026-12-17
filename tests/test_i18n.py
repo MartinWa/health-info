@@ -1,9 +1,12 @@
 """The UI language: cookie only, English everywhere else, and a complete catalogue."""
 
+from decimal import Decimal
+
 from django.urls import reverse
 from django.utils import timezone
 
 from records import models as M
+from records import registries as R
 from tools.compile_translations import catalogue_paths, catalogue_problems, parse
 
 
@@ -58,6 +61,9 @@ def test_the_catalogue_is_complete_and_has_no_placeholders_of_its_own():
     assert sources, "the Swedish catalogue is the point of the language switcher"
     assert {problem for source in sources for problem in catalogue_problems(source)} == set()
 
+    msgids = {entry.msgid for source in sources for entry in parse(source)[0]}
+    assert set(R.LAB_GROUPS) <= msgids
+
 
 def test_the_audit_snapshot_count_speaks_the_page_language(user, logged_in):
     entry = M.MemoryEntry._default_manager.create(
@@ -76,6 +82,28 @@ def test_the_audit_snapshot_count_speaks_the_page_language(user, logged_in):
     assert " fields" in english
     assert "fält" in swedish
     assert " fields" not in swedish
+
+
+def test_the_labs_page_translates_the_group_names(user, logged_in):
+    M.Lab._default_manager.create(
+        user=user,
+        panel="Metabolic",
+        analyte="ALAT",
+        value=Decimal("0.45"),
+        unit="µkat/L",
+        collected_at=timezone.now(),
+    )
+
+    english = logged_in.get(reverse("records:labs_list")).content.decode()
+    logged_in.post(
+        reverse("set_language"), {"language": "sv", "next": reverse("records:labs_list")}
+    )
+    swedish = logged_in.get(reverse("records:labs_list")).content.decode()
+
+    assert "Liver function tests" in english
+    assert "Leverstatus" not in english
+    assert "Leverstatus" in swedish
+    assert "Liver function tests" not in swedish
 
 
 def test_an_entry_missing_its_blank_line_does_not_swallow_the_next_one(tmp_path):

@@ -16,7 +16,7 @@
   {% for group in groups %}
     <details class="card lab-group" data-print-open>
       <summary class="card-head">
-        <h2>{% if group.label %}{{ group.label }}{% else %}{% translate "Other" %}{% endif %}</h2>
+        <h2>{% if group.label %}{% translate group.label %}{% else %}{% translate "Other" %}{% endif %}</h2>
         <span class="stat-sub">{% translate "Tests" %}: {{ group.count|num }}</span>
       </summary>
       <div class="table-wrap">

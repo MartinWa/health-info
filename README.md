@@ -45,7 +45,7 @@ The dashboard is the today view: four cards of numbers, today's doses as a check
 weeks of adherence, the weight trend, and one line per domain so a gap is visible instead of
 being mistaken for "nothing wrong" — [the dashboard](docs/usage.md#the-dashboard).
 
-![The dashboard: a greeting, four cards for doses taken, the last weight, the next dose and due follow-ups, the dose checklist, the adherence heatmap and the weight trend](docs/images/dashboard.png)
+![The dashboard: a greeting, four cards for doses taken, the last weight, the next dose and due follow-ups, the dose checklist, the weight trend and the adherence heatmap, recent activity, one line per domain of the record, and the coming appointments](docs/images/dashboard.png)
 
 A course carries a schedule, never a list of doses: `/regimen` says each one in words and
 counts the doses it has, and the checklist, the heatmap and `/api/v1/expected-doses` all come
@@ -64,7 +64,7 @@ What was learned is kept apart from what was measured: an entry is a claim with 
 observation date and a status, and a correction forks a new claim instead of editing the old
 one — [memory](docs/usage.md#memory).
 
-![The memory page: the claims with kind, subject, status and follow-up date, the pinned one on top](docs/images/memory.png)
+![The memory page: the claims newest first, each a statement with its kind, subject and observation date, and the pinned one marked](docs/images/memory.png)
 
 Tokens are named and revocable, and the secret is shown once — [the tokens page](docs/usage.md#api-tokens).
 
