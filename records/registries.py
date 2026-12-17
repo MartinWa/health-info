@@ -601,7 +601,7 @@ LAB_FAMILIES = {
 SPECIMEN_STRIP = ["fS-", "P-", "S-"]
 
 LAB_GROUPS = {
-    "Blodgas": (
+    "Blood gases": (
         "B-AnjGap ABL/PNA",
         "B-BE(St) ABL/PNA",
         "B-Bilirubin ABL/PNA",
@@ -617,8 +617,8 @@ LAB_GROUPS = {
         "B-pO2 ABL/PNA",
         "B-sO2 ABL/PNA",
     ),
-    "Blodsocker": ("B-HbA1c (IFCC)", "Glukos"),
-    "Blodstatus": (
+    "Blood sugar": ("B-HbA1c (IFCC)", "Glukos"),
+    "Full blood count": (
         "B-Basofila",
         "B-EVF",
         "B-Eosinofila",
@@ -633,15 +633,15 @@ LAB_GROUPS = {
         "Erc(B)-MCHC",
         "Erc(B)-MCV",
     ),
-    "Elektrolyter": ("Calcium", "Kalium", "Natrium"),
-    "Hörsel": (
+    "Electrolytes": ("Calcium", "Kalium", "Natrium"),
+    "Audiometry": (
         "PTA 3000-4000-6000 left",
         "PTA 3000-4000-6000 right",
         "PTA 500-1000-2000 left",
         "PTA 500-1000-2000 right",
     ),
     "Inflammation": ("B-SR", "CRP"),
-    "Lipider": (
+    "Lipids": (
         "HDL-kolesterol",
         "Kolesterol",
         "LDL-kolesterol",
@@ -649,12 +649,12 @@ LAB_GROUPS = {
         "Triglycerider",
         "non-HDL-kolesterol",
     ),
-    "Leverstatus": ("ALAT", "ALP", "ASAT", "Albumin", "gamma-GT"),
-    "Lungfunktion": ("FEV1", "FEV1/FEV6 ratio", "FEV6"),
-    "Njurstatus": ("Kreatinin", "Pt-eGFR(Krea)relativ", "Urat"),
-    "Proteiner": ("CCP-ak (IgG)", "F-Hb", "Ferritin", "PSA", "Pankreasamylas"),
-    "Sköldkörtel": ("TSH",),
-    "Urinprov": (
+    "Liver function tests": ("ALAT", "ALP", "ASAT", "Albumin", "gamma-GT"),
+    "Spirometry": ("FEV1", "FEV1/FEV6 ratio", "FEV6"),
+    "Kidney function tests": ("Kreatinin", "Pt-eGFR(Krea)relativ", "Urat"),
+    "Proteins": ("CCP-ak (IgG)", "F-Hb", "Ferritin", "PSA", "Pankreasamylas"),
+    "Thyroid function tests": ("TSH",),
+    "Urinalysis": (
         "U-Acetoacetat (PNA)",
         "U-Acetoacetat (remsa)",
         "U-Albumin",

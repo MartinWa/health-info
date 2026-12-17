@@ -1118,6 +1118,45 @@ msgstr "Tester"
 msgid "Other"
 msgstr "Övrigt"
 
+msgid "Blood gases"
+msgstr "Blodgas"
+
+msgid "Blood sugar"
+msgstr "Blodsocker"
+
+msgid "Full blood count"
+msgstr "Blodstatus"
+
+msgid "Electrolytes"
+msgstr "Elektrolyter"
+
+msgid "Audiometry"
+msgstr "Hörsel"
+
+msgid "Inflammation"
+msgstr "Inflammation"
+
+msgid "Lipids"
+msgstr "Lipider"
+
+msgid "Liver function tests"
+msgstr "Leverstatus"
+
+msgid "Spirometry"
+msgstr "Lungfunktion"
+
+msgid "Kidney function tests"
+msgstr "Njurstatus"
+
+msgid "Proteins"
+msgstr "Proteiner"
+
+msgid "Thyroid function tests"
+msgstr "Sköldkörtel"
+
+msgid "Urinalysis"
+msgstr "Urinprov"
+
 msgid "* lies outside the reference interval stored with the value."
 msgstr "* ligger utanför det referensintervall som sparades med värdet."
 
