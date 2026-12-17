@@ -504,11 +504,49 @@ def test_client_conditions_land_unconfirmed_and_verification_is_rejected(api):
     assert response.status_code == 422
 
 
-def test_client_appointments_are_planned_and_status_is_read_only(api):
+def test_an_appointment_keeps_the_status_its_body_names(api):
     created = post(api, "/api/v1/appointments", {"at": "2026-12-01T10:00:00+01:00"}).json()
     assert created["status"] == "planned"
-    response = patch(api, f"/api/v1/appointments/{created['id']}", {"status": "attended"})
-    assert response.status_code == 422
+
+    attended = post(
+        api, "/api/v1/appointments", {"at": "2019-04-02T09:00:00+02:00", "status": "attended"}
+    )
+    assert attended.status_code == 201, body(attended)
+    assert body(attended)["status"] == "attended"
+
+    moved = patch(api, f"/api/v1/appointments/{created['id']}", {"status": "missed"})
+    assert moved.status_code == 200, body(moved)
+    assert body(moved)["status"] == "missed"
+
+    refused = post(api, "/api/v1/appointments", {"at": "2026-12-02T10:00:00Z", "status": "nope"})
+    assert refused.status_code == 422
+    refusal = body(refused)["error"]
+    assert refusal["details"] == ["status"]
+    assert refusal["allowed"] == list(R.APPOINTMENT_STATUS)
+
+
+def test_a_correcting_appointment_keeps_the_status_its_body_names(api):
+    attended = post(
+        api, "/api/v1/appointments", {"at": "2019-04-02T09:00:00+02:00", "status": "attended"}
+    ).json()
+
+    fixed = post(
+        api,
+        "/api/v1/appointments",
+        {"at": "2019-04-03T09:00:00+02:00", "corrects_id": attended["id"], "status": "missed"},
+    )
+
+    assert fixed.status_code == 201, body(fixed)
+    assert body(fixed)["status"] == "missed"
+
+    inherited = post(
+        api,
+        "/api/v1/appointments",
+        {"at": "2019-04-04T09:00:00+02:00", "corrects_id": body(fixed)["id"]},
+    )
+
+    assert inherited.status_code == 201, body(inherited)
+    assert body(inherited)["status"] == "missed"
 
 
 def test_an_appointment_takes_a_day_when_the_time_is_unknown(api, user):

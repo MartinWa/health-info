@@ -245,9 +245,10 @@ naming the field. A body that creates a memory row does need a `kind`, and one t
 `422` naming it.
 
 An appointment is corrected like the rest: the replacement states its own `at` or `on`, never
-both, and keeps the `status` the row it replaces had, because the status is the practitioner's
-answer and a `POST` never sets it. A correction re-states the whole row rather than patching it,
-so a client reads the row it replaces, changes what is wrong and posts the whole thing back.
+both, and keeps the `status` of the row it replaces unless its body names one, so a correction
+that posts the whole row back can also fix a status that was wrong. A correction re-states the
+whole row rather than patching it, so a client reads the row it replaces, changes what is wrong
+and posts the whole thing back.
 `GET /appointments` lists the replacement only, and the dashboard's upcoming list follows it.
 
 Every row of a collection that corrects carries `corrects_id` and `valid_until`, `null` on a
@@ -580,8 +581,12 @@ A write is the resource plus the envelope, so a `201` — or a `200` for a repea
 - `conditions`, `injuries`, `allergies`, `medications` and `vaccinations` land with
   `verification_status: "unconfirmed"`. Verification is a UI act, so sending the field is an
   unknown field, and a `422`.
-- `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
-  and every other field are yours to write, while a body that sends `status` is a `422`.
+- `appointments` land with `status: "planned"`. A body may name any member of the status
+  vocabulary `GET /api/v1/vocabulary` publishes instead, so an import can record a visit that
+  already happened without the owner editing it in the UI; a member the vocabulary does not hold
+  is a `422` naming the field. `outcome_note` and every other field are yours to write too. An
+  import of past visits draws the same-day warning on each pair that shares a day, because only a
+  `cancelled` appointment leaves its day free.
 - `vaccinations` carries `note`, free text capped at 2000, so what an owner knows about a
   course of doses — "all doses taken, refill 2028" — has somewhere to go that is not the batch
   number in `lot`. `at` takes a day, as it always has, or an instant: an aware datetime is read

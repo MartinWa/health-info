@@ -1,4 +1,4 @@
-"""Appointments: client rows are planned, and the status is the practitioner's to set."""
+"""Appointments: a client row is planned unless its body names a status."""
 
 from django.utils import timezone
 from ninja import Router
@@ -100,12 +100,17 @@ def create_appointment(
 ):
     data = payload.model_dump()
     appointment_start(data)
+    if data["status"] is None:
+        data["status"] = (
+            "planned"
+            if data["corrects_id"] is None
+            else fetch(M.Appointment, request, data["corrects_id"], path="corrects_id").status
+        )
     practitioner = practitioner_for(request, data.pop("practitioner_id"))
     obj = create_and_audit(
         M.Appointment,
         request,
         data,
-        status="planned",
         practitioner=practitioner,
         key=idempotency_key,
     )
