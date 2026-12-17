@@ -520,6 +520,33 @@ def test_an_appointment_keeps_the_status_its_body_names(api):
 
     refused = post(api, "/api/v1/appointments", {"at": "2026-12-02T10:00:00Z", "status": "nope"})
     assert refused.status_code == 422
+    refusal = body(refused)["error"]
+    assert refusal["details"] == ["status"]
+    assert refusal["allowed"] == list(R.APPOINTMENT_STATUS)
+
+
+def test_a_correcting_appointment_keeps_the_status_its_body_names(api):
+    attended = post(
+        api, "/api/v1/appointments", {"at": "2019-04-02T09:00:00+02:00", "status": "attended"}
+    ).json()
+
+    fixed = post(
+        api,
+        "/api/v1/appointments",
+        {"at": "2019-04-03T09:00:00+02:00", "corrects_id": attended["id"], "status": "missed"},
+    )
+
+    assert fixed.status_code == 201, body(fixed)
+    assert body(fixed)["status"] == "missed"
+
+    inherited = post(
+        api,
+        "/api/v1/appointments",
+        {"at": "2019-04-04T09:00:00+02:00", "corrects_id": body(fixed)["id"]},
+    )
+
+    assert inherited.status_code == 201, body(inherited)
+    assert body(inherited)["status"] == "missed"
 
 
 def test_an_appointment_takes_a_day_when_the_time_is_unknown(api, user):

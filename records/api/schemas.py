@@ -1017,7 +1017,7 @@ class AppointmentIn(Strict):
     specialty: str = Field(default="", max_length=100)
     place: str = Field(default="", max_length=200)
     reason: str = Field(default="", max_length=200)
-    status: str = "planned"
+    status: str | None = None
     outcome_note: str = ""
 
 

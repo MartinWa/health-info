@@ -865,8 +865,6 @@ def apply_correction(old, correction):
             old.valid_until = correction.observed_at
             old.save(update_fields=["status", "valid_until", "updated_at"])
             return correction
-        if isinstance(old, Appointment):
-            correction.status = old.status
         old.valid_until = timezone.now()
         old.save(update_fields=["valid_until", "updated_at"])
         correction.full_clean()
