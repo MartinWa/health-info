@@ -159,21 +159,25 @@ def _sort_url(request, value):
     return f"{request.path}?{query.urlencode()}"
 
 
-def sort_rows(request, queryset, columns, default, ties=True):
+def sort_rows(request, queryset, columns, default, ties=("-pk",)):
     """Order a list by the column a click names, and give each header its own link.
 
     A click sorts descending first, because the rows people look for are the recent ones;
-    clicking the column already in order turns it around. An unknown key is the default.
-    A grouped queryset groups by its tie-break too, so it asks for none.
+    clicking the column already in order turns it around. An unknown key is the default, and
+    only a displayed column is a key at all: a sort field outside them joins the GROUP BY of a
+    grouped list, which splits a panel into one row per result. The tie-break names follow the
+    sort field and may only be fields the list already groups by, for the same reason.
     """
-    keys = {field.name for field in queryset.model._meta.concrete_fields}
-    keys |= set(queryset.query.annotations)
+    fields = {field.name for field in queryset.model._meta.concrete_fields}
+    fields |= set(queryset.query.annotations)
+    keys = {name for _, name in columns if name in fields}
     asked = request.GET.get("sort", "")
     descending = asked.startswith("-")
     key = asked[1:] if descending else asked
     if key not in keys:
         key, descending = default.lstrip("-"), default.startswith("-")
-    order = [f"-{key}" if descending else key, *(["-pk"] if ties else [])]
+    order = [f"-{key}" if descending else key]
+    order += [name for name in ties if name.lstrip("-") != key]
     ordered = queryset.order_by(*order)
     headers = [
         {
@@ -971,7 +975,7 @@ def labs_list(request):
             (gettext_lazy("Results"), "count"),
         ],
         "-collected_at",
-        ties=False,
+        ties=("panel", "collected_at"),
     )
     page = Paginator(list(panels), 50).get_page(request.GET.get("page"))
     return render(
@@ -980,7 +984,7 @@ def labs_list(request):
         {
             "title": gettext_lazy("Labs"),
             "page_obj": page,
-            "panels_open": "page" in request.GET,
+            "panels_open": "page" in request.GET or "sort" in request.GET,
             "panel_columns": headers,
             "panels": [
                 {
@@ -1619,6 +1623,7 @@ def regimen(request):
             (gettext_lazy("Doses"), "dose_count"),
         ],
         "stopped",
+        ties=("-started",),
     )
     rows = [
         {

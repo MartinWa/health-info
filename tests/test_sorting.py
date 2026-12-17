@@ -117,3 +117,58 @@ def test_the_regimen_table_sorts_by_the_course_it_names(user, logged_in, course)
         "Ramipril",
         "Amlodipine",
     ]
+
+
+def test_the_regimen_keeps_its_newest_course_on_top_of_one_substance(user, logged_in, course):
+    for started in ("2026-11-02", "2026-10-01"):
+        course(substance="Candesartan", started=started).save()
+
+    response = logged_in.get(reverse("records:regimen"))
+
+    assert [str(row["course"].started) for row in response.context["rows"]] == [
+        "2026-11-02",
+        "2026-10-01",
+    ]
+
+
+def test_a_column_that_is_not_a_field_offers_no_link(user, logged_in, course):
+    course().save()
+
+    response = logged_in.get(reverse("records:regimen"))
+
+    schedule = response.context["columns"][1]
+    assert schedule["url"] == ""
+    assert schedule["state"] == ""
+
+
+def test_the_token_list_opens_with_the_newest_token_first(user, logged_in, api_token):
+    M.ApiToken.issue(user, "younger")
+
+    response = logged_in.get(reverse("records:tokens"))
+
+    assert [token.name for token in response.context["rows"]] == ["younger", "health-mcp"]
+
+
+def test_a_sort_key_outside_the_panel_columns_does_not_split_a_panel(user, logged_in):
+    collected = timezone.make_aware(datetime(2026, 11, 20, 8, 0))
+    for analyte in ("Glucose", "Sodium"):
+        M.Lab._default_manager.create(
+            user=user,
+            panel="Metabolic",
+            analyte=analyte,
+            value="5.2",
+            unit="mmol/L",
+            collected_at=collected,
+        )
+
+    response = logged_in.get(reverse("records:labs_list"), {"sort": "analyte"})
+
+    panels = response.context["panels"]
+    assert [row["panel"] for row in panels] == ["Metabolic"]
+    assert panels[0]["count"] == 2
+
+
+def test_the_panel_table_stays_open_when_a_click_reorders_it(user, logged_in):
+    response = logged_in.get(reverse("records:labs_list"), {"sort": "panel"})
+
+    assert response.context["panels_open"] is True
