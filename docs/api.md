@@ -580,8 +580,10 @@ A write is the resource plus the envelope, so a `201` — or a `200` for a repea
 - `conditions`, `injuries`, `allergies`, `medications` and `vaccinations` land with
   `verification_status: "unconfirmed"`. Verification is a UI act, so sending the field is an
   unknown field, and a `422`.
-- `appointments` land with `status: "planned"`, and only the status is the UI's: an `outcome_note`
-  and every other field are yours to write, while a body that sends `status` is a `422`.
+- `appointments` land with `status: "planned"`. A body may name `planned`, `attended`, `missed` or
+  `cancelled` instead, so an import can record a visit that already happened without the owner
+  editing it in the UI; any other value is a `422`. `outcome_note` and every other field are yours
+  to write too.
 - `vaccinations` carries `note`, free text capped at 2000, so what an owner knows about a
   course of doses — "all doses taken, refill 2028" — has somewhere to go that is not the batch
   number in `lot`. `at` takes a day, as it always has, or an instant: an aware datetime is read
