@@ -742,19 +742,18 @@ def test_an_unasked_domain_still_stores_the_state_it_was_given(state, user, logg
     assert M.AuditEntry._default_manager.filter(user=user, action="domain_state").exists()
 
 
-def test_the_labs_list_states_its_own_domain_and_points_at_the_new_panel(user, logged_in):
-    unknown = logged_in.get(reverse("records:labs_list")).content.decode()
-    assert "Not asked yet" in unknown
-    assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', unknown), (
-        unknown
-    )
+def test_the_labs_page_does_not_ask_a_domain_question_its_rows_already_answer(user, logged_in):
+    empty = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert "Is this recorded?" not in empty
+    assert 'value="none"' not in empty
+    assert reverse("records:labs_new") in empty
 
     M.Lab._default_manager.create(
         user=user, panel="Lipids", analyte="LDL", value=2.5, collected_at=timezone.now()
     )
-    present = logged_in.get(reverse("records:labs_list")).content.decode()
-    assert "Not asked yet" not in present
-    assert re.search(rf'<a class="tap" href="{re.escape(reverse("records:labs_new"))}"', present)
+    filled = logged_in.get(reverse("records:labs_list")).content.decode()
+    assert "Is this recorded?" not in filled
+    assert 'value="none"' not in filled
 
 
 def test_a_refused_time_keeps_the_weekly_schedule_and_lands_on_the_times_field(

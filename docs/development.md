@@ -125,7 +125,7 @@ light theme, and capture at 1280 CSS pixels wide:
 | --- | --- |
 | `dashboard.png` | `/`, the whole page |
 | `regimen.png` | `/regimen`, the whole page |
-| `labs.png` | `/labs`, the whole page |
+| `labs.png` | `/labs`, the whole page, the clinical blocks opened (they load shut) |
 | `memory.png` | `/memory`, the whole page |
 | `tokens.png` | `/tokens`, the whole page |
 | `api-docs.png` | `/api/v1/docs`, the first screen only — the expanded schema is fifteen thousand pixels tall |

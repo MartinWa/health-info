@@ -944,8 +944,8 @@ def labs_list(request):
         "records/labs_list.html",
         {
             "title": gettext_lazy("Labs"),
-            "domain": "labs",
             "page_obj": page,
+            "panels_open": "page" in request.GET,
             "panels": [
                 {
                     "panel": row["panel"],
@@ -956,7 +956,6 @@ def labs_list(request):
                 for row in page.object_list
             ],
             "groups": _analyte_groups(request.user),
-            "state": M.domain_state(request.user, "labs"),
         },
     )
 

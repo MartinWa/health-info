@@ -42,13 +42,15 @@ last weight, the next dose due, and how many follow-ups are due. Under them:
 A strip at the top appears when a client has written rows that still need a look; it links
 to [reviewing client writes](#reviewing-client-writes).
 
-Each domain line carries a small control with two answers: `unknown` (nobody has said) and
+A domain's own page carries a small control with two answers: `unknown` (nobody has said) and
 `none` (it was checked, there is nothing). `present` is derived, never stored: a domain holding
 a current row the owner has not dismissed is recorded. The two answers are the owner's own, and
 they outlive rows older than the answer, so "no current injuries" survives a 2023 injury that
 stays readable; a row saved afterwards takes the domain back to `present`. While the domain
 answers itself the "not asked yet" answer is not offered, because the rows already answer it;
-after you answer `none` it is, so that you can take the answer back.
+after you answer `none` it is, so that you can take the answer back. `/labs` does not carry
+that control: a result is either there or it is not, so the page shows the results and the
+buttons that add one, and `PUT /api/v1/state/labs` is how a client says otherwise.
 
 ## Logging something
 
@@ -179,8 +181,13 @@ its name or its unit another way, because the folded names and units are what ge
 
 `/labs` is tests, not dates: one block per clinical group, one row per test, showing its newest
 value, the reference interval that came with that value, when it was collected and how many
-values exist. Below it, unchanged, the panels: one row per collection time. A test the groups do
-not name lands under `Other` rather than vanishing.
+values exist. The check-up measurements have groups of their own — `Hörsel` for the audiogram's
+pure-tone averages and `Lungfunktion` for the spirometry — and a test the groups do not name
+lands under `Other` rather than vanishing. Below the groups, `All panels` is the raw list, one
+row per collection time, drawn quieter than the groups — a tinted, dashed card with a small
+muted label — so it reads as the paperwork behind the series rather than one more test. Every
+block is a disclosure that starts shut, and a printed page expands them all so nothing folded
+goes unread on paper.
 
 `/labs/analytes/<code>` is one test's whole history, newest first, with a trend per unit the
 test was reported in — two charts where a lab changed unit, never one line that jumps. This is

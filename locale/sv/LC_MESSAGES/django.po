@@ -467,6 +467,9 @@ msgstr "Lägg till det första svaret"
 msgid "All health records deleted."
 msgstr "Alla hälsodata raderade."
 
+msgid "All panels"
+msgstr "Alla svar"
+
 msgid "All sources"
 msgstr "Alla källor"
 
