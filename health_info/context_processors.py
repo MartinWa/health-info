@@ -47,7 +47,12 @@ def navigation(request):
                 ],
             }
         )
-    here = [row for group in groups for row in group["rows"] if request.path.startswith(row["url"])]
+    here = [
+        row
+        for group in groups
+        for row in group["rows"]
+        if request.path == row["url"] or request.path.startswith(row["url"].rstrip("/") + "/")
+    ]
     if here:
         current = max(here, key=lambda row: len(row["url"]))
         current["current"] = True

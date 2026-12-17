@@ -15,8 +15,16 @@
   function place(pair) {
     const box = pair.toggle.getBoundingClientRect();
     const room = window.innerWidth - pair.panel.offsetWidth - 8;
+    const top = box.bottom + 8;
     pair.panel.style.left = Math.max(8, Math.min(box.left, room)) + "px";
-    pair.panel.style.top = box.bottom + 8 + "px";
+    pair.panel.style.top = top + "px";
+    pair.panel.style.maxHeight = Math.max(120, window.innerHeight - top - 12) + "px";
+  }
+
+  function replaceOpen() {
+    pairs.forEach(function (pair) {
+      if (isOpen(pair)) place(pair);
+    });
   }
 
   function setExpanded(pair, open) {
@@ -70,6 +78,9 @@
       });
     });
   }
+
+  window.addEventListener("scroll", replaceOpen, { passive: true });
+  window.addEventListener("resize", replaceOpen);
 
   document.addEventListener(
     "keydown",
