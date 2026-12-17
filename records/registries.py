@@ -866,7 +866,7 @@ def published_blocks():
 
 def _registry_digest(blocks):
     raw = json.dumps(blocks, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+    return hashlib.sha256(raw.encode()).hexdigest()[:12]
 
 
 def resolve_metric(value):
@@ -991,4 +991,4 @@ def area_label(area, side):
 # tests/test_registry.py catches by recomputing. Twelve hex digits are 48 bits, under 2**53, so
 # the integer survives a JavaScript JSON.parse exactly. Derived, never hand-bumped: any change
 # to a published list, unit, context or anchor changes it.
-REGISTRY_VERSION = int(_registry_digest(published_blocks())[:12], 16)
+REGISTRY_VERSION = int(_registry_digest(published_blocks()), 16)

@@ -131,6 +131,20 @@ def test_the_labs_page_groups_one_family_from_two_panels_and_drops_empty_groups(
     assert all(group["rows"] for group in groups)
 
 
+def test_the_labs_page_groups_a_case_variant_with_its_family(user, logged_in):
+    lab(user, "alat", "0.50", at="2026-03-12T08:47")
+    lab(user, "P-ALAT", "0.45")
+
+    groups = logged_in.get(reverse("records:labs_list")).context["groups"]
+
+    liver = next(group for group in groups if group["label"] == "Leverstatus")
+    assert [(row["label"], row["count"]) for row in liver["rows"]] == [("ALAT", 2)]
+    row = liver["rows"][0]
+    page = logged_in.get(row["url"])
+    assert page.status_code == 200
+    assert [item["value"] for item in page.context["rows"]] == [Decimal("0.45"), Decimal("0.50")]
+
+
 def test_the_check_up_measurements_have_groups_of_their_own(user, logged_in):
     lab(user, "FEV1", "5.1", unit="L")
     lab(user, "PTA 3000-4000-6000 left", "31", unit="dB HL")

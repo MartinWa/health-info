@@ -1001,31 +1001,38 @@ def labs_list(request):
 
 
 def _analyte_groups(user):
-    """One row per analyte family under its clinical group, newest value first."""
+    """One row per analyte family under its clinical group, newest value first.
+
+    The key ignores case, so a lowercase import groups with the table's spelling; the label
+    and the link keep the newest row's spelling, which the analyte page reads the same way.
+    """
     counts, newest = {}, {}
     for lab in M.Lab._default_manager.filter(user=user).order_by("-collected_at", "-id"):
-        family = _family(lab)
-        counts[family] = counts.get(family, 0) + 1
-        newest.setdefault(family, lab)
+        key = _family(lab).casefold()
+        counts[key] = counts.get(key, 0) + 1
+        newest.setdefault(key, lab)
     rows = [
         {
-            "label": family,
+            "label": _family(lab),
             "unit": lab.unit,
             "reference": _reference(lab),
             "collected_at": lab.collected_at,
-            "count": counts[family],
-            "url": reverse("records:labs_analyte", args=[family]),
+            "count": counts[key],
+            "url": reverse("records:labs_analyte", args=[_family(lab)]),
             **_analyte_value(lab),
         }
-        for family, lab in newest.items()
+        for key, lab in newest.items()
     ]
-    grouped = {family for members in R.LAB_GROUPS.values() for family in members}
+    grouped = {family.casefold() for members in R.LAB_GROUPS.values() for family in members}
     groups = []
     for name, members in R.LAB_GROUPS.items():
-        drawn = [row for row in rows if row["label"] in members]
+        folded = {member.casefold() for member in members}
+        drawn = [row for row in rows if row["label"].casefold() in folded]
         if drawn:
             groups.append({"label": name, "rows": drawn, "count": len(drawn)})
-    other = sorted((row for row in rows if row["label"] not in grouped), key=lambda r: r["label"])
+    other = sorted(
+        (row for row in rows if row["label"].casefold() not in grouped), key=lambda r: r["label"]
+    )
     if other:
         groups.append({"label": "", "rows": other, "count": len(other)})
     return groups

@@ -154,9 +154,9 @@ def test_the_registry_version_is_a_digest_of_the_published_blocks():
     blocks = R.published_blocks()
     assert isinstance(R.REGISTRY_VERSION, int)
     assert 0 <= R.REGISTRY_VERSION < 2**53
-    assert R.REGISTRY_VERSION == int(R._registry_digest(blocks)[:12], 16)
+    assert R.REGISTRY_VERSION == int(R._registry_digest(blocks), 16)
     enums = {**blocks["enums"], "CONDITION_STATUS": [*blocks["enums"]["CONDITION_STATUS"], "new"]}
-    assert int(R._registry_digest({**blocks, "enums": enums})[:12], 16) != R.REGISTRY_VERSION
+    assert int(R._registry_digest({**blocks, "enums": enums}), 16) != R.REGISTRY_VERSION
 
 
 def test_family_codes_match_without_case_and_keep_the_printed_spelling():

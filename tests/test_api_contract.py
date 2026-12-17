@@ -15,6 +15,7 @@ from pydantic import TypeAdapter
 from records import api as A
 from records import models as M
 from records import registries as R
+from records.api import schemas as S
 from records.api.contract import invalid
 from records.api.schemas import ScheduleIn
 from records.middleware import ApiGuardMiddleware
@@ -374,6 +375,16 @@ def test_the_vocabulary_binds_each_write_field_to_its_published_list(api):
     assert all(name in payload["enums"] for name in write_fields.values())
     assert not any(key.endswith(".source") for key in write_fields)
     assert not any("verification_status" in key for key in write_fields)
+
+
+def test_every_write_route_resolves_its_schema_classes():
+    """write_fields names schemas by convention; a misnamed future schema fails here loudly."""
+    overrides = {"memory": ("MemoryIn", "MemoryPatch")}
+    for route, model in M.COLLECTION_MODELS.items():
+        for name in overrides.get(route, (f"{model.__name__}In", f"{model.__name__}Patch")):
+            schema = getattr(S, name, None)
+            assert isinstance(schema, type) and issubclass(schema, S.Strict), (route, name)
+    assert issubclass(S.EnvironmentPatch, S.Strict)
 
 
 def test_every_collection_list_operation_carries_x_collection_and_nothing_else_does():
