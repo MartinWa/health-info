@@ -43,45 +43,47 @@
   {% endif %}
 
   <div class="bento">
-    <section class="card span-12" aria-labelledby="meds-heading">
-      <div class="card-head">
-        <div>
-          <span class="card-eyebrow">{% translate "Today" %}</span>
-          <h2 id="meds-heading">{% translate "Medication" %}</h2>
-        </div>
-        <a class="card-link" href="{% url 'records:regimen' %}">{% translate "Regimen" %}</a>
-      </div>
-
-      {% if dose_groups %}
-        {% for group in dose_groups %}
-          <div class="dose-group">
-            <div class="dose-group-head">
-              <h3>{{ group.label }}</h3>
-              <span class="dose-count">{% blocktranslate with taken=group.taken|num total=group.total|num %}{{ taken }} of {{ total }} taken{% endblocktranslate %}</span>
-            </div>
-            <ul class="dose-list">
-              {% for slot in group.rows %}{% include "records/_dose_row.html" %}{% endfor %}
-            </ul>
+    {% if "medications" not in domains_off %}
+      <section class="card span-12" aria-labelledby="meds-heading">
+        <div class="card-head">
+          <div>
+            <span class="card-eyebrow">{% translate "Today" %}</span>
+            <h2 id="meds-heading">{% translate "Medication" %}</h2>
           </div>
-        {% endfor %}
-        {% if all_taken %}
-          <p class="all-done">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>
-            {% translate "All doses logged. Nothing else to do today." %}
-          </p>
-        {% endif %}
-      {% else %}
-        <div class="empty">
-          <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/></svg>
-          <p>{% translate "Nothing scheduled today." %}</p>
-          <a class="btn" href="{% url 'records:regimen' %}">{% translate "Add a course in the regimen" %}</a>
+          <a class="card-link" href="{% url 'records:regimen' %}">{% translate "Regimen" %}</a>
         </div>
-      {% endif %}
 
-      <div class="actions">
-        <a class="btn btn-ghost btn-sm" href="{% url 'records:quick_dose' %}">{% translate "Log another dose" %}</a>
-      </div>
-    </section>
+        {% if dose_groups %}
+          {% for group in dose_groups %}
+            <div class="dose-group">
+              <div class="dose-group-head">
+                <h3>{{ group.label }}</h3>
+                <span class="dose-count">{% blocktranslate with taken=group.taken|num total=group.total|num %}{{ taken }} of {{ total }} taken{% endblocktranslate %}</span>
+              </div>
+              <ul class="dose-list">
+                {% for slot in group.rows %}{% include "records/_dose_row.html" %}{% endfor %}
+              </ul>
+            </div>
+          {% endfor %}
+          {% if all_taken %}
+            <p class="all-done">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>
+              {% translate "All doses logged. Nothing else to do today." %}
+            </p>
+          {% endif %}
+        {% else %}
+          <div class="empty">
+            <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/></svg>
+            <p>{% translate "Nothing scheduled today." %}</p>
+            <a class="btn" href="{% url 'records:regimen' %}">{% translate "Add a course in the regimen" %}</a>
+          </div>
+        {% endif %}
+
+        <div class="actions">
+          <a class="btn btn-ghost btn-sm" href="{% url 'records:quick_dose' %}">{% translate "Log another dose" %}</a>
+        </div>
+      </section>
+    {% endif %}
 
     {% if chart %}
       <section class="card span-7" aria-labelledby="weight-heading">
@@ -146,9 +148,6 @@
           <li>
             <a class="domain-link" href="{{ line.url }}">
               <span class="domain-name">{{ line.label }}</span>
-              <span class="state state-{{ line.state }}">
-                {% if line.state == "unknown" %}{% translate "Not recorded" %}{% elif line.state == "none" %}{% translate "None" %}{% else %}{% translate "On file" %}{% endif %}
-              </span>
               <span class="domain-summary">{{ line.summary }}</span>
               <span class="domain-action">{{ line.action }}</span>
             </a>
@@ -163,9 +162,6 @@
             <li>
               <a class="domain-link" href="{{ line.url }}">
                 <span class="domain-name">{{ line.label }}</span>
-                <span class="state state-{{ line.state }}">
-                  {% if line.state == "unknown" %}{% translate "Not recorded" %}{% elif line.state == "none" %}{% translate "None" %}{% else %}{% translate "On file" %}{% endif %}
-                </span>
                 <span class="domain-summary">{{ line.summary }}</span>
                 <span class="domain-action">{{ line.action }}</span>
               </a>

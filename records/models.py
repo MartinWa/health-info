@@ -148,6 +148,29 @@ class DomainState(models.Model):
         return f"{self.domain}: {self.state}"
 
 
+class DomainSetting(models.Model):
+    """Whether a domain is part of this record: off hides it, it never deletes a row."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    domain = models.CharField(max_length=16, choices=R.choices(R.DOMAINS))
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["domain"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "domain"], name="uniq_domain_setting"),
+        ]
+
+    def __str__(self):
+        return f"{self.domain}: {'on' if self.enabled else 'off'}"
+
+
+def disabled_domains(user):
+    return set(
+        DomainSetting.objects.filter(user=user, enabled=False).values_list("domain", flat=True)
+    )
+
+
 class ApiToken(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     name = models.CharField(max_length=100)

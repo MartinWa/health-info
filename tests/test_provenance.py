@@ -255,8 +255,8 @@ def test_a_refuted_row_leaves_its_domain_count_and_state(slug, body, user, api, 
     assert review.status_code == 303
 
     line = next(row for row in SUM.domain_lines(user) if row["domain"] == slug)
-    assert line["state"] == "unknown"
     assert line["summary"].startswith("0 ")
+    assert M.domain_state(user, slug) == "unknown"
 
 
 def test_a_refuted_allergy_is_still_listed_with_its_flag(user, api, logged_in):

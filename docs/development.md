@@ -171,7 +171,7 @@ meant to).
 | Auth and sessions | `test_auth`, `test_tokens`, `test_csrf`, `test_headers`, `test_request_log` |
 | Data rules | `test_schedule` (expected doses and adherence, hand-counted cases first), `test_registry`, `test_memory`, `test_labs_and_polish`, `test_analyte_identity`, `test_lab_import` (a pasted table written once, refused whole), `test_summary_surface`, `test_doses_ui`, `test_proposals` (a client asks, the owner answers) |
 | Storage and images | `test_backup`, `test_restore`, `test_server`, `test_settings`, `test_secrets` |
-| Chrome | `test_ui`, `test_navigation`, `test_i18n`, `test_targets` (44×44 px, read from the stylesheet), `test_admin`, `test_hygiene`, `test_migrations` |
+| Chrome | `test_ui`, `test_navigation`, `test_domain_settings` (a domain off leaves the app, keeps its rows), `test_i18n`, `test_targets` (44×44 px, read from the stylesheet), `test_admin`, `test_hygiene`, `test_migrations` |
 
 `tests/test_restore.py` is also run on its own, deliberately. Its `live` fixture builds the
 session database itself when a run collected no database test, and a whole-suite run never

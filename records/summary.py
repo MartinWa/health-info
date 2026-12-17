@@ -279,15 +279,16 @@ def domain_lines(user):
             "Open",
         ),
     ]
+    disabled = M.disabled_domains(user)
     rows = []
     for domain, summary, url_name, action in lines:
-        state = M.domain_state(user, domain)
+        if domain in disabled:
+            continue
         rows.append(
             {
                 "domain": domain,
                 "label": DOMAIN_LABELS.get(domain, domain.capitalize()),
-                "state": state,
-                "summary": gettext("None") if state == "none" else summary,
+                "summary": summary,
                 "url": reverse(url_name),
                 "action": action,
             }

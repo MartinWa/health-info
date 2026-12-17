@@ -184,7 +184,7 @@ the prefix becomes a `404` in the envelope, because nothing there is somewhere e
 | `GET /api/v1/person` | none | the person this account describes; read-only, the UI edits it |
 | `GET /api/v1/environment`, `PATCH /api/v1/environment` | none | the living and training context, edited in place |
 | `PUT /api/v1/state/{domain}` | body: `state` | the owner's answer that a domain was never asked (`unknown`) or has none (`none`); `present` is derived and cannot be written |
-| `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `domains` (every answerable domain's state, and the stamp of the answer that state comes from), `missing` and memory |
+| `GET /api/v1/summary` | none | the dashboard composite: person, goals, program, environment, constraints, regimen, availability, `domains` (every answerable domain's state, whether it is `enabled`, and the stamp of the answer that state comes from), `missing` and memory |
 | `GET /api/v1/expected-doses` | `start`, `end`, `sort`, `limit`, `offset` | the dose slots the courses expect in the window |
 | `GET /api/v1/adherence` | `start`, `end`, `medication_id` | expected, taken, skipped, unlogged and `coverage` for the window, plus the same counts per local day |
 | `GET /api/v1/docs`, `GET /api/v1/openapi.json` | none | the generated reference and its OpenAPI 3.1 schema |
@@ -307,9 +307,11 @@ unconfirmed row of that kind, whether a token created it or rewrote it, and
 rather than a bare substance. `labs` and `practitioners` have no `verification_status` at all.
 
 Some fields exist only in a response, because they are derived: `person.age_years`,
-`environment.state` (the same `unknown`, `none` or `present` the dashboard shows),
+`environment.state` (the same `unknown`, `none` or `present` `summary.domains` publishes),
 `summary.missing` (the domains that accept an answer and are still marked `unknown`, so a
-domain explicitly set to `none` is not in it), `measurement.components`, which is
+domain explicitly set to `none` is not in it, and no disabled domain ever is),
+`summary.domains[].enabled` (false when the owner turned that domain off on `/settings`),
+`measurement.components`, which is
 re-ordered into registry order rather than the order it was written in, and
 `lab.analyte_family`, which is read off the published `analyte_code` and is never a column.
 `health.counts` has one key per domain plus `doses`, which is a row about a course rather
@@ -332,8 +334,14 @@ that 2023 injury is enough to retire the `none`; one recorded after it and then 
 not. A course split at a change date carries the day its history began rather than the day the
 change was written, but the change itself is a later statement, so it answers the none like any
 other. `identity` and `environment` are singletons the UI edits in place, and the programmes
-list carries no state control, so all three are refused with `invalid_state`. The answer is
+list answers no state at all, so all three are refused with `invalid_state`. The answer is
 audited as `domain_state` with the domain and the state, and no value.
+
+`enabled` is a separate answer, and a config one: it says whether the domain is part of the
+record at all, and it is written on `/settings`, not over the API. A disabled domain keeps its
+state and its rows — `GET /{collection}` still lists them and a write is still accepted — but
+it is left out of `summary.missing`, so a client stops asking about it. Nothing but the purge
+turns a domain back on, and the purge turns every one of them on.
 
 ### The metric vocabulary
 

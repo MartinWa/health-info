@@ -583,6 +583,7 @@ class SummaryMemory(Schema):
 class SummaryDomain(Schema):
     domain: str
     state: str
+    enabled: bool
     updated_at: datetime | None = None
 
 
