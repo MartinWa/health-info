@@ -419,6 +419,24 @@ def test_the_api_publishes_the_family_beside_the_code(user, api, printed, family
 
     assert payload["analyte_family"] == family
     assert payload["analyte_family"] == R.analyte_family(payload["analyte_code"])
+    listed = api.get("/api/v1/labs").json()["items"][0]
+    assert listed["analyte_family"] == family
+
+
+def test_the_analyte_filter_answers_a_whole_family(user, api):
+    alat = lab(user, "P—ALAT", "1.0")
+    serum = lab(user, "S-ALAT", "1.0", at="2026-09-18T12:04")
+    urine = lab(user, "U-Albumin", "1.0", at="2026-09-19T12:04")
+
+    def ids(query):
+        response = api.get("/api/v1/labs", {"analyte": query})
+        assert response.status_code == 200, response.content
+        return {item["id"] for item in response.json()["items"]}
+
+    assert ids("ALAT") == {alat.pk, serum.pk}
+    assert ids("P—ALAT") == {alat.pk, serum.pk}
+    assert ids("U-Albumin") == {urine.pk}
+    assert ids("Nothing-here") == set()
 
 
 def test_the_chart_caption_and_its_label_repeat_the_mark(user, logged_in):

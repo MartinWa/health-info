@@ -529,6 +529,7 @@ def test_a_lab_row_publishes_the_family_a_client_groups_on():
     published = SCHEMA["components"]["schemas"]["LabOut"]["properties"]["analyte_family"]
 
     assert published["type"] == "string"
+    assert published["readOnly"] is True
     assert "default" not in published
 
 

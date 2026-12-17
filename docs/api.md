@@ -313,7 +313,9 @@ domain explicitly set to `none` is not in it), `measurement.components`, which i
 re-ordered into registry order rather than the order it was written in, and
 `lab.analyte_family`, which is read off the published `analyte_code` and is never a column.
 `health.counts` has one key per domain plus `doses`, which is a row about a course rather
-than a domain.
+than a domain. A response row is not a write body: echoing back a key the body does not declare,
+`analyte_code` and `analyte_family` among them, is the `422` above naming it, so send the
+writable keys only.
 
 A domain's state has three values. `present` means it has at least one row the owner has not
 dismissed: a row whose `verification_status` is `refuted` is not on file, so a domain that was
