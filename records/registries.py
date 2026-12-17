@@ -128,8 +128,6 @@ NONE_ELIGIBLE = frozenset(DOMAINS) - {"identity", "environment", "program"}
 
 SWITCHABLE = frozenset(NONE_ELIGIBLE)
 
-# The header: Today, then one panel per group. A row no domain owns has None and is never
-# filtered, so no group can empty itself as the switchable membership stands.
 NAV_GROUPS = (
     (
         "Entries",

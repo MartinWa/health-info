@@ -4,6 +4,7 @@ import json
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from records import models as M
 from records import registries as R
@@ -148,3 +149,57 @@ def test_a_row_written_while_a_domain_is_off_is_kept_and_hidden(user, api, logge
     assert reverse("records:symptoms_list") in header_of(
         logged_in.get(reverse("records:dashboard"))
     )
+
+
+def test_one_owners_switch_leaves_the_other_alone(user, stranger, logged_in, other_client):
+    switch(logged_in, "allergies", False)
+
+    assert M.disabled_domains(stranger) == set()
+    assert M.DomainSetting._default_manager.filter(user=stranger).count() == 0
+    assert reverse("records:allergies_list") in header_of(
+        other_client.get(reverse("records:dashboard"))
+    )
+
+
+def test_the_switch_takes_a_post_and_a_value_it_knows(user, logged_in, client):
+    url = reverse("records:domain_setting", args=["allergies"])
+
+    assert logged_in.get(url).status_code == 405
+    assert logged_in.post(url, {"enabled": "true"}).status_code == 400
+    assert not M.DomainSetting._default_manager.filter(user=user).exists()
+
+    anonymous = client.post(url, {"enabled": "off"})
+    assert anonymous.status_code == 302
+    assert reverse("login") in anonymous["Location"]
+
+
+def test_the_dashboard_cards_follow_the_switch(user, logged_in):
+    today = timezone.localdate()
+    M.Appointment._default_manager.create(
+        user=user, at=M.account_midnight(today), on=today, place="checkup"
+    )
+    before = logged_in.get(reverse("records:dashboard"))
+    assert len(before.context["stats"]) == 4
+    assert list(before.context["appointments"])
+    assert "checkup" in before.content.decode()
+
+    for domain in ("medications", "measurements", "memory", "appointments"):
+        switch(logged_in, domain, False)
+
+    after = logged_in.get(reverse("records:dashboard"))
+    assert after.context["stats"] == []
+    assert after.context["chart"] is None
+    assert after.context["heatmap"] == {}
+    assert after.context["appointments"] == []
+    assert after.context["follow_ups"] == []
+    assert after.context["all_taken"] is False
+    assert "checkup" not in after.content.decode()
+
+
+def test_the_domains_card_speaks_the_page_language(user, logged_in):
+    logged_in.cookies["django_language"] = "sv"
+
+    body = logged_in.get(reverse("records:settings")).content.decode()
+
+    assert "Domäner" in body
+    assert "Läkemedel" in body

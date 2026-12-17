@@ -239,7 +239,6 @@ p:last-child { margin-bottom: 0; }
 :root[data-theme="dark"] .theme-icon-sun { display: none; }
 :root[data-theme="dark"] .theme-icon-moon { display: inline-flex; }
 
-.nav-more { position: relative; }
 .nav-more-toggle {
   display: inline-flex;
   align-items: center;
@@ -277,10 +276,9 @@ p:last-child { margin-bottom: 0; }
   background: currentcolor;
   vertical-align: middle;
 }
-/* One group per panel, so the room the old four-column menu took is not needed. */
-.nav-more-panel {
-  left: 0;
-  top: calc(100% + 8px);
+.menu-panel.nav-more-panel {
+  position: fixed;
+  inset: 0 auto auto 0;
   width: auto;
   min-width: 14rem;
   max-width: min(22rem, calc(100vw - 2rem));
@@ -296,9 +294,6 @@ p:last-child { margin-bottom: 0; }
 }
 @media print {
   .nav-more { display: none; }
-}
-@supports selector(:popover-open) {
-  .nav-more-panel { position: fixed; inset: 4.5rem auto auto 1.25rem; }
 }
 .account { position: relative; }
 .account-toggle {
@@ -541,7 +536,7 @@ main {
 
 /* --- Pills, badges, states ---------------------------------------------------------- */
 
-.badge, .state {
+.badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1099,6 +1094,7 @@ textarea { min-height: 108px; resize: vertical; }
 .plain li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .plain li:last-child { border-bottom: 0; }
 .plain li a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-weight: 500; text-decoration: none; }
+.plain li form { margin-left: auto; }
 .plain.stacked li { display: block; }
 
 .panel-row { border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; min-width: 0; }

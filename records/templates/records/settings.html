@@ -32,7 +32,7 @@
         {% for row in domains %}
           <li>
             <span>{{ row.label }}</span>
-            <form method="post" action="{% url 'records:domain_setting' row.domain %}">
+            <form method="post" action="{% url 'records:domain_setting' row.domain %}" data-keep-scroll>
               {% csrf_token %}
               <input type="hidden" name="enabled" value="{% if row.enabled %}off{% else %}on{% endif %}">
               <button class="btn btn-ghost btn-sm" type="submit">{% if row.enabled %}{% translate "Turn off" %}{% else %}{% translate "Turn on" %}{% endif %}</button>

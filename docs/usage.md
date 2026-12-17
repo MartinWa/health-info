@@ -299,8 +299,9 @@ tokens, the review queue, the audit trail, search, export and purge.
 It is also the one page that writes: **Domains** turns each of the thirteen answerable domains
 on or off, one tap per domain, with no save button. A domain that is off keeps every row it
 holds. The app stops offering it — its row in the header group, its tile on `/quick`, its line
-on the dashboard — and a client reading `GET /api/v1/summary` sees `enabled: false` for it and
-no longer finds it in `missing`. The collection still lists and accepts rows, so a write that
+and its cards on the dashboard, so no dose count, weight chart or appointment for it is left
+behind — and a client reading `GET /api/v1/summary` sees `enabled: false` for it and no longer
+finds it in `missing`. The collection still lists and accepts rows, so a write that
 arrives while a domain is off is kept and comes back when the domain does. Deleting all health
 data resets every switch to on.
 

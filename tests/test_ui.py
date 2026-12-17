@@ -1,4 +1,4 @@
-"""UI smoke: the survival surfaces, the segmented state control, no echoed values."""
+"""UI smoke: the survival surfaces, no echoed values."""
 
 import json
 import logging

@@ -11,6 +11,14 @@
 
   const native = typeof HTMLElement.prototype.showPopover === "function";
 
+  // The panel sits under its own button, clamped so a narrow window still shows all of it.
+  function place(pair) {
+    const box = pair.toggle.getBoundingClientRect();
+    const room = window.innerWidth - pair.panel.offsetWidth - 8;
+    pair.panel.style.left = Math.max(8, Math.min(box.left, room)) + "px";
+    pair.panel.style.top = box.bottom + 8 + "px";
+  }
+
   function setExpanded(pair, open) {
     pair.toggle.setAttribute("aria-expanded", open ? "true" : "false");
   }
@@ -39,6 +47,7 @@
     pairs.forEach(function (pair) {
       pair.panel.addEventListener("toggle", function (event) {
         setExpanded(pair, event.newState === "open");
+        if (event.newState === "open") place(pair);
       });
     });
   } else {
@@ -50,6 +59,7 @@
         closeAll();
         pair.panel.hidden = wasOpen;
         setExpanded(pair, !wasOpen);
+        if (!wasOpen) place(pair);
       });
     });
     document.addEventListener("click", function (event) {
@@ -61,11 +71,15 @@
     });
   }
 
-  document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape") return;
-    const closed = closeAll();
-    if (!closed) return;
-    event.preventDefault();
-    closed.toggle.focus();
-  });
+  document.addEventListener(
+    "keydown",
+    function (event) {
+      if (event.key !== "Escape") return;
+      const closed = closeAll();
+      if (!closed) return;
+      event.preventDefault();
+      closed.toggle.focus();
+    },
+    true
+  );
 })();

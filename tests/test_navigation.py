@@ -11,7 +11,6 @@ from records import registries as R
 
 # Settings is an account concern, not navigation: it sits with the tokens and the API reference.
 ACCOUNT = ["records:tokens", "records:settings"]
-# Person and environment are singletons the switch cannot touch, so /settings carries them.
 SETTINGS_LINKS = ["records:person", "records:environment"]
 
 
@@ -55,6 +54,13 @@ def test_the_current_page_marks_its_link_and_its_group(logged_in):
     header = header_of(logged_in.get(reverse("records:conditions_list")))
 
     assert f'href="{reverse("records:conditions_list")}" aria-current="page"' in header
+    assert "nav-more-toggle is-current" in header
+
+
+def test_a_subpage_marks_its_link_and_its_group(logged_in):
+    header = header_of(logged_in.get(reverse("records:memory_review")))
+
+    assert f'href="{reverse("records:memory_list")}" aria-current="page"' in header
     assert "nav-more-toggle is-current" in header
 
 

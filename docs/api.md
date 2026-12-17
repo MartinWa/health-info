@@ -340,8 +340,8 @@ audited as `domain_state` with the domain and the state, and no value.
 `enabled` is a separate answer, and a config one: it says whether the domain is part of the
 record at all, and it is written on `/settings`, not over the API. A disabled domain keeps its
 state and its rows — `GET /{collection}` still lists them and a write is still accepted — but
-it is left out of `summary.missing`, so a client stops asking about it. Nothing but the purge
-turns a domain back on, and the purge turns every one of them on.
+it is left out of `summary.missing`, so a client stops asking about it. No API call turns a
+domain on or off: the only writer is `/settings`, and the purge resets every switch to on.
 
 ### The metric vocabulary
 

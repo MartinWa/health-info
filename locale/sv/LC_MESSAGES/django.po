@@ -48,6 +48,9 @@ msgstr "Kontomeny"
 msgid "Health profile"
 msgstr "Hälsoprofil"
 
+msgid "Person"
+msgstr "Person"
+
 msgid "Environment"
 msgstr "Miljö"
 
@@ -661,6 +664,9 @@ msgstr "Föregående"
 
 msgid "Previous matches"
 msgstr "Tidigare träffar"
+
+msgid "Programme"
+msgstr "Program"
 
 msgid "Programmes"
 msgstr "Program"

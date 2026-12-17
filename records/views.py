@@ -24,6 +24,7 @@ from django.forms import formset_factory
 from django.http import (
     Http404,
     HttpResponse,
+    HttpResponseBadRequest,
     HttpResponseNotAllowed,
     HttpResponsePermanentRedirect,
     HttpResponseRedirect,
@@ -1270,6 +1271,7 @@ def dashboard(request):
     )
     follow_ups = follow_up_query.order_by("due_at")[:5]
     profile = {"identity", "environment", "conditions", "allergies", "medications"}
+    off = M.disabled_domains(user)
     context = {
         "title": gettext_lazy("Today"),
         "lines": lines,
@@ -1283,20 +1285,31 @@ def dashboard(request):
             }
             for obj, kind, note in review
         ],
-        "appointments": M.upcoming_appointments(user).order_by("at")[:3],
+        "appointments": []
+        if "appointments" in off
+        else M.upcoming_appointments(user).order_by("at")[:3],
         "slots": slots,
         "dose_groups": groups,
-        "stats": _dashboard_stats(
-            summary.dose_progress(groups), weight, summary.next_dose(slots), follow_up_query.count()
-        ),
-        "chart": weight,
-        "heatmap": summary.adherence_weeks(user),
-        "all_taken": bool(slots) and all(slot["status"] == "taken" for slot in slots),
+        "stats": [
+            stat
+            for stat in _dashboard_stats(
+                summary.dose_progress(groups),
+                weight,
+                summary.next_dose(slots),
+                follow_up_query.count(),
+            )
+            if stat["domain"] not in off
+        ],
+        "chart": None if "measurements" in off else weight,
+        "heatmap": {} if "medications" in off else summary.adherence_weeks(user),
+        "all_taken": "medications" not in off
+        and bool(slots)
+        and all(slot["status"] == "taken" for slot in slots),
         "recent": summary.recent_activity(user),
         "today": today,
         "greeting": _greeting(),
         "review_url": reverse("records:memory_review"),
-        "follow_ups": follow_ups,
+        "follow_ups": [] if "memory" in off else follow_ups,
     }
     return render(request, "records/dashboard.html", context)
 
@@ -1306,18 +1319,21 @@ def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
     if progress["total"]:
         doses = {
             "label": gettext("Doses today"),
+            "domain": "medications",
             "value": f"{progress['taken']} / {progress['total']}",
             "sub": gettext("%(percent)s%% logged") % {"percent": progress["percent"]},
         }
     else:
         doses = {
             "label": gettext("Doses today"),
+            "domain": "medications",
             "value": "—",
             "sub": gettext("Nothing scheduled"),
         }
     if weight:
         last_weight = {
             "label": gettext("Last weight"),
+            "domain": "measurements",
             "value": f"{weight['last']['text']} {weight['unit']}".strip(),
             "sub": formats.date_format(timezone.localtime(weight["last"]["when"]), "j M Y"),
             "url": reverse("records:measurements_list"),
@@ -1325,6 +1341,7 @@ def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
     else:
         last_weight = {
             "label": gettext("Last weight"),
+            "domain": "measurements",
             "value": "—",
             "sub": gettext("Not recorded"),
             "url": reverse("records:measurements_list"),
@@ -1332,17 +1349,24 @@ def _dashboard_stats(progress, weight, upcoming, due_follow_ups):
     if upcoming:
         next_dose = {
             "label": gettext("Next dose"),
+            "domain": "medications",
             "value": formats.date_format(timezone.localtime(upcoming["scheduled_for"]), "H:i"),
             "sub": upcoming["substance"],
         }
     else:
-        next_dose = {"label": gettext("Next dose"), "value": gettext("None left"), "sub": ""}
+        next_dose = {
+            "label": gettext("Next dose"),
+            "domain": "medications",
+            "value": gettext("None left"),
+            "sub": "",
+        }
     return [
         doses,
         last_weight,
         next_dose,
         {
             "label": gettext("Follow-ups due"),
+            "domain": "memory",
             "value": str(due_follow_ups),
             "sub": gettext("open"),
             "url": reverse("records:memory_list"),
@@ -2216,7 +2240,10 @@ def domain_setting(request, domain):
         return HttpResponseNotAllowed(["POST"])
     if domain not in R.SWITCHABLE:
         raise Http404
-    enabled = request.POST.get("enabled") == "on"
+    value = request.POST.get("enabled")
+    if value not in {"on", "off"}:
+        return HttpResponseBadRequest()
+    enabled = value == "on"
     with transaction.atomic():
         M.DomainSetting._default_manager.update_or_create(
             user=request.user, domain=domain, defaults={"enabled": enabled}

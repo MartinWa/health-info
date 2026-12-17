@@ -21,10 +21,6 @@ def app_info(request):
     }
 
 
-def _page(url_name):
-    return url_name.removeprefix("records:").removesuffix("_list")
-
-
 def navigation(request):
     """The header's groups, less the domains this owner has turned off."""
     if not getattr(request.user, "is_authenticated", False):
@@ -35,8 +31,6 @@ def navigation(request):
     from records.registries import NAV_GROUPS
 
     off = disabled_domains(request.user)
-    matched = request.resolver_match.url_name if request.resolver_match else None
-    current = _page(matched) if matched else None
     groups = []
     for index, (label, rows) in enumerate(NAV_GROUPS, start=1):
         kept = [row for row in rows if row[2] is None or row[2] not in off]
@@ -46,12 +40,17 @@ def navigation(request):
             {
                 "label": label,
                 "id": f"nav-group-{index}",
-                "current": bool(current)
-                and any(current.startswith(_page(name)) for _, name, _ in kept),
+                "current": False,
                 "rows": [
-                    {"title": title, "url": reverse(name), "current": current == _page(name)}
+                    {"title": title, "url": reverse(name), "current": False}
                     for title, name, _ in kept
                 ],
             }
         )
+    here = [row for group in groups for row in group["rows"] if request.path.startswith(row["url"])]
+    if here:
+        current = max(here, key=lambda row: len(row["url"]))
+        current["current"] = True
+        for group in groups:
+            group["current"] = any(row is current for row in group["rows"])
     return {"nav_groups": groups, "domains_off": off}
