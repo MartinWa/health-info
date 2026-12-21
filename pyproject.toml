@@ -10,7 +10,7 @@ dependencies = [
     "Django==5.2.20",
     "django-axes[ipware]==9.1.0",
     "django-ninja==1.8.0",
-    "filelock==4.3.3",
+    "filelock==4.6.0",
     "tzdata==2026.6",
     "waitress==3.0.2",
     "whitenoise==6.12.0",
@@ -20,7 +20,7 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "pytest-django==4.14.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
 ]
 
 [tool.uv]
