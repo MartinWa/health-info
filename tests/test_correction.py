@@ -1574,19 +1574,22 @@ def _dose_form(user, logged_in):
 
 
 def _correction_form(user, logged_in):
+    # Both timestamps follow the clock: a correction may not be observed before the claim
+    # it corrects, so a fixed date here stops being a valid correction once it passes.
+    observed = timezone.localtime().replace(second=0, microsecond=0)
     entry = M.MemoryEntry._default_manager.create(
         user=user,
         kind="fact",
         subject="training",
         statement="Mornings.",
-        observed_at=timezone.now(),
+        observed_at=observed - timedelta(days=1),
     )
     return (
         reverse("records:memory_correct", args=[entry.pk]),
         {
             "subject": "training",
             "statement": "Trains three mornings a week.",
-            "observed_at": "2026-12-20T08:00",
+            "observed_at": observed.strftime("%Y-%m-%dT%H:%M"),
             "importance": "3",
             "source_ref": "",
             "tags": "",
